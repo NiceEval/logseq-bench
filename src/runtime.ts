@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 const repo = resolve(process.cwd(), "../logseq");
 export const cli = pathToFileURL(resolve(repo, "static/logseq-cli.js"));
 export const worker = pathToFileURL(resolve(repo, "static/db-worker-node.js"));
+export const skillDir = "../logseq/.agents/skills/logseq-cli";
+export const skillFile = pathToFileURL(resolve(skillDir, "SKILL.md"));
 const cliBytes = readFileSync(cli);
 const workerBytes = readFileSync(worker);
 const revision = cliBytes.toString().match(/\brevision(?:\$\d+)?\s*=\s*[`'"]([^`'"]+)['"`]/)?.[1];

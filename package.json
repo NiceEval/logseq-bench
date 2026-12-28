@@ -7,16 +7,15 @@
     "node": ">=24.15.0"
   },
   "devDependencies": {
-    "@types/dockerode": "^4.0.2",
     "@types/node": "^24",
-    "dockerode": "^5.0.1",
     "niceeval": "0.24.3",
+    "ssh2": "1.17.0",
     "typescript": "^6.0.0"
   },
   "scripts": {
     "ne": "NICEEVAL_HOME=\"${NICEEVAL_HOME:-$PWD/.niceeval-local}\" niceeval",
     "check": "tsc && pnpm run ne exp --dry=check",
     "smoke": "pnpm run ne exp reference --rerun=all",
-    "plan": "DOCKER_DEFAULT_PLATFORM=\"${DOCKER_DEFAULT_PLATFORM:-linux/amd64}\" pnpm run ne exp ab/ --dry"
+    "plan": "pnpm run ne exp ab/ --dry"
   }
 }

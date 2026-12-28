@@ -17,7 +17,9 @@ or changing that checkout.
   be standalone bundles with the same embedded revision. The experiment records
   their SHA-256 digests and revision. The reference pair was built from
   `7c4ff7aff0`. A checkout's HEAD can differ from its staged bundles.
-- `../logseq/.agents/skills/logseq-cli/SKILL.md` supplies the treatment arm.
+- `../logseq/.agents/skills/logseq-cli/SKILL.md` is installed under
+  `/opt/logseq/.agents/skills/` so `logseq skill show` works in both arms.
+  Only the treatment also gets the Skill in the Codex workspace.
 
 If the bundles are missing, the Logseq checkout provides `pnpm cli:release`
 and `pnpm db-worker-node:release:bundle`. Build both at the same commit with
@@ -36,8 +38,7 @@ two isolated graphs per case under `/tmp/agent-runs/logseq-bench/reference`,
 stops each worker and removes its temporary root. Each case must accept the
 correct result and reject a plausible mistake. These are rubric checks and
 must be excluded from model scores. `plan` previews eight attempts without
-calling a model or starting containers. It assumes Linux amd64 for planning
-unless you set `DOCKER_DEFAULT_PLATFORM` to match the intended Docker host.
+calling a model or starting a machine.
 
 ## Pilot contract
 
@@ -48,7 +49,7 @@ unless you set `DOCKER_DEFAULT_PLATFORM` to match the intended Docker host.
 | outline | Append an ordered handoff subtree to the existing release | Flatten the children |
 | tag | Associate the existing Confirmed tag with the original QA block | Append hashtag text |
 
-Each model attempt gets a new Docker sandbox and a synthetic graph named Bench.
+Each model attempt gets a fresh Instabox machine and a synthetic graph named Bench.
 The host sends the same Chinese request and seeds the same data for each arm.
 Only the CLI, worker and requested agent setup enter the sandbox. The host
 checks page and block IDs, titles, order, nesting, tag IDs and structured task
@@ -57,10 +58,25 @@ state, including unrelated notes. Transient edits, arbitrary custom properties
 and hidden system pages are outside this projection. All assertions must pass.
 No judge, personal data, sync or remote result reporting is required.
 
+## Instabox installation
+
+NiceEval runs on the host. The two arms use the same Linux x64 `minimal`
+template with 2 vCPU and 4 GiB RAM. NiceEval connects over SSH, installs
+Node 26.15.1 and Codex CLI 0.178.0 from verified release archives, and copies
+the two matching Logseq bundles to the machine. The command `logseq` runs
+the CLI with its DB worker beside it. No desktop session or Docker is needed.
+Preparation may be cached in Instabox snapshots. The graph is created after
+preparation and the worker is stopped in teardown. NiceEval deletes each
+machine after the attempt, with a 15-minute lifetime as a backstop.
+
 ## Run a model pair
 
-This step uses model credits. Use a reachable Docker daemon and a project-specific
-`CODEX_API_KEY`. Set `CODEX_BASE_URL` to an endpoint serving `gpt-6.3-astra`.
+This step uses Instabox and model credits. Put project credentials in an
+untracked host `.env` or export them in the host shell. Set `INSTABOX_API_KEY`
+for an account with access to the minimal template, `CODEX_API_KEY` for the
+model, and `CODEX_BASE_URL` for an endpoint serving `gpt-6.3-astra`.
+Keep credentials out of machine images and setup scripts. The host needs
+network access to the Instabox API and SSH gateway.
 Both arms use Codex CLI 0.178.0, medium reasoning and one attempt per case.
 The adapter checks the installation state before sending the prompt.
 
