@@ -9,24 +9,21 @@ product or establish whether the model actually read the Skill.
 
 ## Run the free checks
 
-Use Node 24.15+ (tested with 26.15.1) and pnpm 10.33.0. Keep this repository
-beside a Logseq checkout. The pilot reads the following inputs without building
-or changing that checkout.
-
-- `../logseq/static/logseq-cli.js` and `../logseq/static/db-worker-node.js` must
-  be standalone bundles with the same embedded revision. The experiment records
-  their SHA-256 digests and revision. The reference pair was built from
-  `7c4ff7aff0`. A checkout's HEAD can differ from its staged bundles.
-- `../logseq/.agents/skills/logseq-cli/SKILL.md` is installed under
-  `/opt/logseq/.agents/skills/` so `logseq skill show` works in both arms.
-  Only the treatment also gets the Skill in the Codex workspace.
-
-If the bundles are missing, the Logseq checkout provides `pnpm cli:release`
-and `pnpm db-worker-node:release:bundle`. Build both at the same commit with
-the repository's toolchain before running the pilot.
+Use Node 24.15+ (tested with 26.15.1), pnpm 10.33.0, curl, tar and unzip.
+The host downloads the [Logseq 2.0.4 Linux release](https://github.com/logseq/logseq/releases/download/2.0.4/Logseq-linux-x86_64-2.0.4.zip)
+once and verifies the archive SHA-256. It extracts the CLI and DB worker
+from `resources/app.asar`, the matching Skill and keytar 7.9.0. On macOS,
+the host uses the matching prebuilt keytar binding from its GitHub release.
+Linux x64 hosts also need libsecret-1.so.0 for the local controls.
+No Logseq checkout, compilation, Electron session or system installation
+is required. The JS runs on the host with Node, including on macOS.
+`src/runtime.ts` pins the URL, revision and checksums. The project runner
+rechecks the cached files in `.niceeval-runtime/` before each run
+and downloads the release again if any file is missing or changed.
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm run setup:logseq
 pnpm run check
 pnpm run smoke
 pnpm run plan
@@ -63,18 +60,30 @@ No judge, personal data, sync or remote result reporting is required.
 NiceEval runs on the host. The two arms use the same Linux x64 `minimal`
 template with 2 vCPU and 4 GiB RAM. NiceEval connects over SSH, installs
 Node 26.15.1 and Codex CLI 0.178.0 from verified release archives, and copies
-the two matching Logseq bundles to the machine. The command `logseq` runs
-the CLI with its DB worker beside it. No desktop session or Docker is needed.
-Preparation may be cached in Instabox snapshots. The graph is created after
-preparation and the worker is stopped in teardown. NiceEval deletes each
-machine after the attempt, with a 15-minute lifetime as a backstop.
+the Logseq bundles, keytar and Skill to the machine. It installs libsecret
+when missing. The command `logseq` runs the CLI with its DB worker beside it.
+No desktop session or Docker is needed.
+Snapshot caching is disabled so the key needs no image permissions.
+The graph is created after preparation and the worker is stopped in teardown.
+NiceEval deletes each machine after the attempt, with a 15-minute lifetime
+as a backstop.
+
+NiceEval reads `INSTABOX_API_KEY` from the host shell or untracked `.env`.
+The Instabox CLI login can issue a dedicated key. Grant `machines:read`,
+`machines:write` and `machines:delete` in a workspace that supports the
+minimal template. Keep the host file private (mode 0600).
+
+Run `pnpm run smoke:box` to exercise the Skill arm on one real machine.
+It checks Codex, Logseq and task persistence across a worker restart.
+It consumes machine time without sending any model requests. Exclude
+this installation control from model scores.
 
 ## Run a model pair
 
-This step uses Instabox and model credits. Put project credentials in an
-untracked host `.env` or export them in the host shell. Set `INSTABOX_API_KEY`
-for an account with access to the minimal template, `CODEX_API_KEY` for the
-model, and `CODEX_BASE_URL` for an endpoint serving `gpt-6.3-astra`.
+This step uses Instabox and model credits. Add `CODEX_API_KEY` for the
+model and `CODEX_BASE_URL` for an endpoint serving `gpt-6.3-astra` to
+the host environment. For a Cloudflare Access protected gateway, also
+set project-specific `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`.
 Keep credentials out of machine images and setup scripts. The host needs
 network access to the Instabox API and SSH gateway.
 Both arms use Codex CLI 0.178.0, medium reasoning and one attempt per case.

@@ -11,6 +11,19 @@ export function command(execute: (...args: string[]) => Promise<string>): Run {
   };
 }
 
+// When startup fails, "server not found" must not hide the original CLI error.
+export async function withWorker<T>(run: Run, work: () => Promise<T>) {
+  let result: T;
+  try {
+    result = await work();
+  } catch (error) {
+    await run("server", "stop").catch(() => {});
+    throw error;
+  }
+  await run("server", "stop");
+  return result;
+}
+
 type Entity = {
   "db/id": number;
   "block/title": string;

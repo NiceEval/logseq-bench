@@ -1,4 +1,4 @@
-import { runtime } from "./runtime.ts";
+import { keytarFiles, runtime } from "./runtime.ts";
 
 export const codexVersion = "0.178.0";
 const nodeVersion = "26.15.1";
@@ -29,6 +29,14 @@ test "$(codex --version)" = "codex-cli ${codexVersion}"`;
 export const installLogseq = `set -eu
 echo "${runtime.cli}  /tmp/logseq-cli.js" | sha256sum -c -
 echo "${runtime.worker}  /tmp/db-worker-node.js" | sha256sum -c -
+echo "${runtime.skillDigest}  /tmp/logseq-skill.md" | sha256sum -c -
+if ! /sbin/ldconfig -p | grep -q libsecret-1.so.0; then
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsecret-1-0
+fi
+${Object.entries(keytarFiles).map(([path, digest]) => `echo "${digest}  /tmp/logseq-keytar/${path}" | sha256sum -c -
+install -D -m 644 /tmp/logseq-keytar/${path} /opt/logseq/node_modules/keytar/${path}`).join("\n")}
+node -e "require('/opt/logseq/node_modules/keytar')"
 install -D -m 644 /tmp/logseq-skill.md /opt/logseq/.agents/skills/logseq-cli/SKILL.md
 install -m 644 /tmp/logseq-cli.js /tmp/db-worker-node.js /opt/logseq/
 rm /tmp/logseq-cli.js /tmp/db-worker-node.js /tmp/logseq-skill.md

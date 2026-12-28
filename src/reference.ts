@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { defineAdapter } from "niceeval";
 import { cli } from "./runtime.ts";
-import { command, fixture, named, seed, snapshot, type Graph, type Run } from "./graph.ts";
+import { command, fixture, named, seed, snapshot, withWorker, type Graph, type Run } from "./graph.ts";
 import type { Case } from "./cases.ts";
 
 const exec = promisify(execFile);
@@ -57,12 +57,14 @@ export const reference = defineAdapter({
         };
         const run = command((...args) => invoke(args, ctx.signal));
         try {
-          await seed(run);
-          const before = await snapshot(run);
-          const reply = await operate(run, key, before, correct);
-          return { before, after: await snapshot(run), reply };
+          const cleanup = command((...args) => invoke(args));
+          return await withWorker(cleanup, async () => {
+            await seed(run);
+            const before = await snapshot(run);
+            const reply = await operate(run, key, before, correct);
+            return { before, after: await snapshot(run), reply };
+          });
         } finally {
-          await invoke(["server", "stop"]);
           await rm(dir, { recursive: true });
         }
       },
