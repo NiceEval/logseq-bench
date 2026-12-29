@@ -10,14 +10,16 @@ const data = JSON.stringify({ prompts, groups: scoreboard(readResults()) }).repl
       <select id="model" aria-label="模型和推理强度"></select>
     </div>
     <div class="panels">
+      <div class="panel bg-logseq-700" id="trends">
+        <div id="plot"></div>
+        <div class="axis-tabs" role="tablist" aria-label="横轴指标">
+          <button type="button" class="axis-tab active" data-axis="cost" role="tab" aria-selected="true">花销</button>
+          <button type="button" class="axis-tab" data-axis="tokens" role="tab" aria-selected="false">Token</button>
+          <button type="button" class="axis-tab" data-axis="speed" role="tab" aria-selected="false">耗时</button>
+        </div>
+      </div>
       <div class="panel bg-logseq-700">
         <div id="ranking"></div>
-      </div>
-      <div class="panel bg-logseq-700" id="trends">
-        <div class="panel-head">
-          <select id="metric" aria-label="趋势指标"><option value="total">通过率</option></select>
-        </div>
-        <div id="plot"></div>
       </div>
     </div>
   </section>

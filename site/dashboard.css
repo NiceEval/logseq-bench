@@ -30,13 +30,18 @@ header{max-width:1330px}
 #ranking .earned{font-weight:650;font-size:17px}
 #ranking .pending{color:var(--muted);font-size:13px}
 #ranking button:hover{color:white;text-decoration:underline;text-underline-offset:3px;opacity:1}
-#plot{position:relative;display:grid;place-items:center;margin:8px 18px 20px}
-#plot svg{width:100%;height:auto;max-height:222px;stroke:none;display:block;fill:var(--muted);font-size:12px;font-weight:400}
+#plot{position:relative;display:grid;place-items:center;padding:24px 24px 8px}
+#plot svg{width:100%;height:auto;max-height:320px;stroke:none;display:block;fill:var(--muted);font-size:12px;font-weight:400}
 #plot line{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
-#plot path{stroke:var(--active);fill:none;stroke-width:2.8}
-#plot circle{fill:var(--active);stroke:#01222a;stroke-width:2}
-#plot .mark{fill:var(--active);font-weight:600}
-#plot span{position:absolute;margin:0 0 4px 30px;background:#002b36;padding:6px 12px;color:var(--link);font-size:14px}
+#plot path{stroke:var(--active);fill:none;stroke-width:2.4}
+#plot circle{stroke:#01222a;stroke-width:2}
+#plot .mark{font-weight:600}
+#plot span{position:absolute;background:#002b36;padding:6px 12px;color:var(--link);font-size:14px;border-radius:6px}
+.axis-tabs{display:flex;justify-content:center;gap:8px;padding:8px 0 20px}
+.axis-tab{padding:6px 14px;border-radius:999px;font-size:13px;color:var(--muted);border:1px solid transparent;cursor:pointer}
+.axis-tab:hover{color:#d1e8e8}
+.axis-tab.active{color:#fff;background:#023643;border-color:var(--line)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:8px;vertical-align:middle}
 #cases,#graph,footer{max-width:none;margin-top:58px}
 #cases h2,#graph h2{font-size:27px}
 #cases>p,#graph>p{margin-bottom:18px;font-size:15px}

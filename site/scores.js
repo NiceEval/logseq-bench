@@ -32,6 +32,8 @@ function score(run) {
   values.passed = passed;
   values.caseCount = cases.length;
   values.avgDurationMs = durationCount ? durationSum / durationCount : null;
+  values.avgTokens = tokenCount ? tokenSum / tokenCount : null;
+  values.avgCostUsd = costCount ? costSum / costCount : null;
   values.totalTokens = tokenCount ? tokenSum : null;
   values.totalCostUsd = costCount ? costSum : null;
   return values;
