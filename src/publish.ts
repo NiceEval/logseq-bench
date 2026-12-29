@@ -52,8 +52,10 @@ function browserAsset(path: string, bytes: Buffer) {
     const deferred = replaceOnce(js, idle, "!$APP.m(i1b.J(yq()))&&" + idle);
     const publishing = '"\\x26publishing\\x3d"+$APP.Q.J(!0)';
     const versioned = replaceOnce(deferred, publishing, publishing + '+"&snapshot="+window.logseqBenchSnapshot');
-    // Only the home item's title changes. Keep its route and Atlas references.
-    return replaceOnce(versioned, 'up,"home-nav",Ao,N,pkd,HB', 'up,"home-nav",Ao,"Logseq Bench",pkd,HB');
+    // Publish can switch to journals-nav after returning home from a page.
+    // Change both titles without altering the navigation handlers or Atlas.
+    const home = replaceOnce(versioned, 'up,"home-nav",Ao,N,pkd,HB', 'up,"home-nav",Ao,"Logseq Bench",pkd,HB');
+    return replaceOnce(home, 'Ao,T.Z($APP.A([gS],0)),pkd,function(O)', 'Ao,"Logseq Bench",pkd,function(O)');
   }
   return bytes;
 }

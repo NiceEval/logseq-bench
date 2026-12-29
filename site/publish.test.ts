@@ -53,6 +53,7 @@ test("the published bundles batch the snapshot and defer indexing during restore
   assert.ok(worker.includes("new R(null,2,[VJa,!0,HUa,!0],null);Nlb?"), "missing batch reset");
   assert.ok(main.includes("!$APP.m(i1b.J(yq()))&&$APP.m(Zbb("), "missing index scheduler guard");
   assert.ok(main.includes('up,"home-nav",Ao,"Logseq Bench",pkd,HB'));
+  assert.match(main, /"journals-nav".{0,100}Ao,"Logseq Bench",pkd/);
   assert.ok(main.includes('"&snapshot="+window.logseqBenchSnapshot'));
   assert.ok(worker.includes("benchSearch.open(t(H0),path=>"));
   assert.ok(worker.includes('b.exec("PRAGMA user_version \\x3d "+w.h(6));void benchSearch.save(t(H0),b);'));
