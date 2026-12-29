@@ -37,7 +37,26 @@
 .gate-badge,.check-score{display:inline-block;margin-left:8px;font-size:12px;vertical-align:middle}
 .gate-badge{padding:1px 6px;border-radius:4px;color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
 .check-score{color:var(--muted)}
+.gate-badge.neutral{color:var(--muted);background:#8ec2c21f}
 .check-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.muted,.raw-note,#evals .split{color:var(--muted)}
+.raw-note,#evals .split{font-size:12px}
+#evals .split{display:block;margin-top:3px}
+.result-cell{display:inline-grid;gap:5px;min-width:112px}
+.result-cell .gate-badge{margin-left:0;justify-self:start}
+.totals .score-bar{margin-top:8px;max-width:360px}
+.trace-filters{display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 16px}
+.trace-filters:empty{display:none}
+.trace-filters button{padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--muted)}
+.trace-filters button span{margin-left:2px;font-variant-numeric:tabular-nums;opacity:.75}
+.trace-filters [aria-pressed=true]{color:#e3f7f6;background:#104752;border-color:#104752}
+.trace-filters [data-filter=zeroed][aria-pressed=true]{background:color-mix(in srgb,var(--bad) 22%,transparent);border-color:transparent;color:var(--bad)}
+#evals .no-match{padding:28px;text-align:center;color:var(--muted)}
+.check-summary{display:grid;gap:8px;margin:0 0 10px;padding:12px 14px;border-radius:9px;background:#01232c;color:var(--soft);font-size:13px}
+.check-summary>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.check-summary strong{color:#fff;font-size:16px;font-weight:600}
+.check-summary .score-bar{max-width:420px}
+.checks li.lost{background:color-mix(in srgb,var(--bad) 6%,transparent);border-radius:6px}
 .empty{padding:52px;text-align:center}
 .empty p,.warning{margin:16px;color:var(--muted)}
 .empty a{color:var(--active)}
@@ -93,6 +112,7 @@ html:has(#trace-dialog[open]){overflow:hidden}
 .timing-heading strong{color:#fff;font-size:17px;font-weight:600}
 .timing-heading span{display:inline-block;margin-left:18px}
 .timing-heading span strong,.steps [data-kind=agent]>div{color:var(--good)}
+.timing-heading span strong.prepare{color:#78b5eb}
 .timing-view{display:flex;gap:2px;padding:3px;border-radius:9px;background:#001f28;font-size:13px;color:var(--muted)}
 .timing-view button{border-radius:6px;padding:4px 14px}
 .timing-view [aria-pressed=true]{background:#104752;color:#e3f7f6}
@@ -157,6 +177,8 @@ html:has(#trace-dialog[open]){overflow:hidden}
   #evals td:last-child{margin-left:auto}
   #evals button{padding:0}
   #trace-body{padding:0 14px 18px}
+  .trace-filters{padding:0 16px 14px}
+  .result-cell{min-width:0}
   #traces .timeline{padding-left:12px}
   .timeline>li:before{left:-16px;width:7px;height:7px}
   .timeline .user{padding:9px 10px}

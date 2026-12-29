@@ -2,6 +2,7 @@ export const metrics = {
   cost: { key: "totalCostUsd", label: "总花销", direction: "花销更低" },
   tokens: { key: "totalTokens", label: "总 Token", direction: "Token 更少" },
   speed: { key: "totalDurationMs", label: "总耗时", direction: "耗时更短" },
+  agent: { key: "totalAgentMs", label: "Agent 耗时", direction: "Agent 耗时更短" },
 };
 
 export function availableAxes({ rows }) {

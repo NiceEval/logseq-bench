@@ -1,4 +1,5 @@
 import { availableAxes, metrics } from "./efficiency.js";
+import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } from "./score-view.js";
 
 // Runs have already been filtered by fixture and experiment on the host.
 {
@@ -9,6 +10,9 @@ import { availableAxes, metrics } from "./efficiency.js";
   const model = $("#model");
   const palette = { "2.0.3": "#8ea4c8", "2.0.4": "#f29e61", lui: "#55d6be" };
   let activeAxis = "cost";
+  const params = new URLSearchParams(location.search);
+  let scoreMode = params.get("score") === "raw" ? "raw" : "final";
+  const modeButtons = $$("#score-mode button");
 
   const traceLink = $("nav a[href$='/traces/']");
   const tracePath = traceLink.href;
@@ -21,18 +25,30 @@ import { availableAxes, metrics } from "./efficiency.js";
   const scope = entry => byModel ? entry.reasoning : entry.model + "/" + entry.reasoning;
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
-  const percent = n => n == null ? "-" : Number(n.toFixed(1)) + "%";
-  const formatScoreNum = n => {
-    if (n == null || !Number.isFinite(n)) return "-";
-    const rounded = Math.round(n * 10) / 10;
-    const normalized = Object.is(rounded, -0) ? 0 : rounded;
-    return Number.isInteger(normalized) ? String(normalized) : normalized.toFixed(1);
-  };
+  const total = row => modeTotal(selected(row)?.scores, scoreMode);
   const scoreSummary = scores => {
-    if (!scores || !Number.isFinite(scores.total)) return null;
-    const pct = percent(scores.total);
-    if (!scores.scored || !Number.isFinite(scores.earned) || !Number.isFinite(scores.possible)) return pct;
-    return pct + " (" + formatScoreNum(scores.earned) + "/" + formatScoreNum(scores.possible) + ")";
+    const value = modeTotal(scores, scoreMode);
+    if (value == null) return null;
+    const earned = modeEarned(scores, scoreMode);
+    if (earned == null || !Number.isFinite(scores.possible)) return percent(value);
+    return percent(value) + " (" + formatScore(earned) + "/" + formatScore(scores.possible) + ")";
+  };
+  // 得分单元格：得分率、进度条、点数，以及红线归零题数与另一种计分方式的对照
+  const scoreCell = scores => {
+    const value = modeTotal(scores, scoreMode);
+    const raw = scores.scored ? scores.rawTotal : scores.total;
+    const bar = scoreMode === "final" ? scoreBar(scores.total / 100, raw / 100) : scoreBar(value / 100);
+    const earned = modeEarned(scores, scoreMode);
+    const points = earned == null ? "" : '<span class="points">' + formatScore(earned) + " / " + formatScore(scores.possible) + " 分</span>";
+    const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' + scores.zeroedByGate + " 题红线归零 · " +
+      (scoreMode === "final" ? "原始 " + percent(scores.rawTotal) : "最终 " + percent(scores.total)) + "</span>" : "";
+    return '<div class="score-cell"><span class="pct">' + percent(value) + "</span>" + bar + "</div>" + points + gate;
+  };
+  // 耗时单元格：总耗时，阶段明细齐全时补充 Agent 执行与环境准备
+  const durationCell = scores => {
+    const split = Number.isFinite(scores?.totalAgentMs) && Number.isFinite(scores?.totalPrepareMs)
+      ? '<span class="split">Agent ' + formatSpeed(scores.totalAgentMs) + " · 准备 " + formatSpeed(scores.totalPrepareMs) + "</span>" : "";
+    return formatSpeed(scores?.totalDurationMs ?? null) + split;
   };
   const formatSpeed = ms => {
     if (ms == null) return "-";
@@ -76,7 +92,14 @@ import { availableAxes, metrics } from "./efficiency.js";
     else url.searchParams.delete("compare");
     if (model.selectedIndex > 0) url.searchParams.set("scope", model.value);
     else url.searchParams.delete("scope");
+    if (scoreMode === "raw") url.searchParams.set("score", "raw");
+    else url.searchParams.delete("score");
     history.replaceState(null, "", url);
+    // 只有计分题才区分原始分与最终分，旧版通过制记录隐藏切换
+    const scored = group().rows.some(row => selected(row)?.scores?.scored);
+    $("#score-mode").hidden = !scored;
+    for (const btn of modeButtons) btn.setAttribute("aria-pressed", String(btn.dataset.mode === scoreMode));
+    $("#score-axis").textContent = (scored ? scoreModes[scoreMode] : "得分率") + " ↑";
     const traces = new URL(tracePath);
     if (byModel) traces.searchParams.set("compare", "models");
     if (model.selectedIndex > 0) traces.searchParams.set("scope", model.value);
@@ -87,7 +110,7 @@ import { availableAxes, metrics } from "./efficiency.js";
 
   function renderRanking() {
     const currentGroup = group();
-    const rows = currentGroup.rows.map((row, i) => ({ row, i, total: points(row, "total") }));
+    const rows = currentGroup.rows.map((row, i) => ({ row, i, total: total(row) }));
     rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.i - b.i);
     let rank;
     const header = ["#", byModel ? "模型" : "Logseq", "得分", "总花销", "总 Token", "总耗时", "执行轨迹"];
@@ -95,11 +118,7 @@ import { availableAxes, metrics } from "./efficiency.js";
       '</tr></thead><tbody>' + rows.map(({ row, i, total }, index) => {
         if (!index || rows[index - 1].total !== total) rank = index + 1;
         const scores = selected(row)?.scores;
-        const note = total === null ? (row.history.length ? "未完整" : "-") : (
-          percent(total) + (scores?.scored && Number.isFinite(scores.earned) && Number.isFinite(scores.possible)
-            ? '<span class="points">' + formatScoreNum(scores.earned) + "/" + formatScoreNum(scores.possible) + "</span>"
-            : "")
-        );
+        const note = total === null ? (row.history.length ? "未完整" : "-") : scoreCell(scores);
         const color = colorFor(row, i);
         const run = selected(row) ?? row.history[0];
         const url = new URL(traceLink.href);
@@ -111,11 +130,11 @@ import { availableAxes, metrics } from "./efficiency.js";
           '<td class="' + (total === null ? "pending" : "earned") + '">' + note + '</td>' +
           '<td>' + formatCost(points(row, "totalCostUsd")) + '</td>' +
           '<td>' + formatTokens(points(row, "totalTokens")) + '</td>' +
-          '<td>' + formatSpeed(points(row, "totalDurationMs")) + '</td><td>' + link + '</td></tr>';
+          '<td>' + durationCell(scores) + '</td><td>' + link + '</td></tr>';
       }).join("") + '</tbody></table>';
   }
 
-  const formats = { cost: formatCost, tokens: formatTokens, speed: formatSpeed };
+  const formats = { cost: formatCost, tokens: formatTokens, speed: formatSpeed, agent: formatSpeed };
   const buttons = $$(".axis-tab");
   let chart;
   let revision = 0;
@@ -141,17 +160,18 @@ import { availableAxes, metrics } from "./efficiency.js";
     // Keep the leaderboard usable while loading the chart, and skip it for single runs.
     const { renderChart } = await import("./efficiency-chart.js");
     if (request !== revision) return;
-    const minutes = activeAxis === "speed" && group().rows.some(row => points(row, key) >= 60000);
+    const minutes = (activeAxis === "speed" || activeAxis === "agent") && group().rows.some(row => points(row, key) >= 60000);
     const tick = minutes ? value => value + " 分" : formats[activeAxis];
     const data = group().rows.flatMap((row, i) => {
       const scores = selected(row)?.scores;
       const tr = $('#ranking tr[data-row="' + i + '"]');
       tr.classList.remove("highlight");
       tr.onpointerenter = tr.onpointerleave = tr.onfocusin = tr.onfocusout = null;
-      if (!Number.isFinite(scores?.[key]) || !Number.isFinite(scores.total)) return [];
+      const y = modeTotal(scores, scoreMode);
+      if (!Number.isFinite(scores?.[key]) || y == null) return [];
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
-        x: minutes ? scores[key] / 60000 : scores[key], y: scores.total, rate: scoreSummary(scores),
+        x: minutes ? scores[key] / 60000 : scores[key], y, rate: scoreSummary(scores),
         details: Object.entries(metrics).map(([axis, metric]) =>
           ({ label: metric.label, value: formats[axis](scores[metric.key]) })),
       }];
@@ -166,7 +186,13 @@ import { availableAxes, metrics } from "./efficiency.js";
     };
   }
 
+  for (const btn of modeButtons) {
+    btn.onclick = () => {
+      scoreMode = btn.dataset.mode;
+      showModel();
+    };
+  }
+
   model.onchange = showModel;
-  const params = new URLSearchParams(location.search);
   switchTab(params.get("compare") === "models" ? "models" : "versions", params.get("scope"));
 }

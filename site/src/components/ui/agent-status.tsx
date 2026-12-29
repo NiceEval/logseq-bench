@@ -19,7 +19,7 @@ function Step({ span, steps }: { span: TraceSpan; steps: TraceSpan[] }) {
 
 export function AgentStatus({ spans, duration }: { spans: Timing[]; duration: number | null }) {
   const [flame, setFlame] = useState(false);
-  const { elapsedMs, groups, steps, agentMs } = buildTiming(spans);
+  const { elapsedMs, groups, steps, agentMs, prepareMs } = buildTiming(spans);
   if (!elapsedMs && !steps.some(s => s.status === "error")) {
     return duration == null ? null : <div className="timing-note">榜单记录 {formatMs(duration)}，暂无阶段明细。</div>;
   }
@@ -27,7 +27,8 @@ export function AgentStatus({ spans, duration }: { spans: Timing[]; duration: nu
   return <section aria-label="运行阶段与耗时" className="run-timing">
     <div className="timing-heading">
       <div>完整轨迹 <strong>{formatMs(elapsedMs)}</strong>
-        {agentMs != null && <span>其中 Codex <strong>{formatMs(agentMs)}</strong></span>}</div>
+        {prepareMs != null && <span>环境准备 <strong className="prepare">{formatMs(prepareMs)}</strong></span>}
+        {agentMs != null && <span>Agent 执行 <strong>{formatMs(agentMs)}</strong></span>}</div>
       <div className="timing-view" role="group" aria-label="耗时视图">
         <button aria-pressed={!flame} onClick={() => setFlame(false)}>阶段</button>
         <button aria-pressed={flame} onClick={() => setFlame(true)}>火焰图</button>

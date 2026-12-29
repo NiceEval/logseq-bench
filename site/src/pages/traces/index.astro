@@ -6,10 +6,10 @@ import "../../../traces.css";
 import Header from "../../components/Header.astro";
 import { availableAxes } from "../../../efficiency.js";
 import { comparisons } from "../../../scores.js";
-import { readTraces } from "../../../traces.js";
+import { publicSummary, readTraces } from "../../../traces.js";
 import { prompts } from "../../../../src/cases.ts";
 import { lui } from "../../../../src/runtime.ts";
-const records = (await readTraces()).map(record => record.summary);
+const records = (await readTraces()).map(publicSummary);
 const { groups, models } = comparisons(records);
 const chartScopes = [...groups, ...models].filter(group => availableAxes(group).length)
   .map(group => group.model ? group.model + "/" + group.reasoning : group.reasoning);
@@ -38,6 +38,7 @@ const index = JSON.stringify({
       <>
         <section class="surface" aria-label="实验结果">
           <div id="summary"></div>
+          <div id="filters" class="trace-filters" role="group" aria-label="筛选结果"></div>
           <div id="evals"></div>
         </section>
         <dialog id="trace-dialog" aria-labelledby="trace-title">

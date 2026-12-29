@@ -10,6 +10,17 @@
 .filters,.axis-tabs{display:flex;align-items:center;gap:12px}
 .filters{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
 .filters h2{font-size:22px;letter-spacing:0;font-weight:600}
+.comparison-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto}
+.score-mode{display:flex;gap:2px;padding:3px;border-radius:9px;background:#001f28;font-size:13px;color:var(--muted)}
+.score-mode button{border-radius:6px;padding:4px 12px;white-space:nowrap}
+.score-mode [aria-pressed=true]{background:#104752;color:#e3f7f6}
+.score-mode[hidden]{display:none}
+.score-bar{position:relative;display:block;height:6px;min-width:64px;overflow:hidden;border-radius:3px;background:var(--line);--fill:#65d5b4}
+.score-bar.partial{--fill:#eac280}
+.score-bar.failed{--fill:#ff9f8d}
+.score-bar i,.score-bar b{position:absolute;inset-block:0;left:0}
+.score-bar i{background:var(--fill);border-radius:3px}
+.score-bar b{background:repeating-linear-gradient(135deg,#ff9f8d99 0 3px,transparent 3px 6px)}
 #model{font:inherit;font-size:14px;color:#c6dfdf;padding:5px 8px;border:1px solid var(--line);background:#01222a;border-radius:6px;max-width:100%;cursor:pointer}
 #ranking{overflow-x:auto;border-block:1px solid var(--line)}
 #ranking table{border-collapse:collapse;width:100%;font-size:15px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;background:#002b3680}
@@ -20,7 +31,10 @@
 #ranking tbody tr:has(a):is(:hover,:focus-within,.highlight){background:#195d6c44}
 #ranking tbody tr:last-child>*{border-bottom:0}
 #ranking .earned{color:var(--active);font-size:17px;font-weight:600}
-#ranking .points{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
+#ranking .score-cell{display:flex;align-items:center;justify-content:center;gap:10px}
+#ranking .score-cell .score-bar{width:84px}
+#ranking .points,#ranking .gate-note,#ranking .split{display:block;margin-top:3px;font-size:12px;font-weight:400;color:var(--muted)}
+#ranking .gate-note{color:#ff9f8d}
 #ranking .pending{color:var(--muted)}
 #ranking a{color:#b7d5d5}
 #ranking a::after{content:"";position:absolute;inset:0}
@@ -64,6 +78,11 @@
   #ranking thead th:nth-child(3){width:20%}
   #ranking thead th:last-child{width:23%}
   #ranking .earned{font-size:14px}
+  #ranking .score-cell{flex-direction:column;gap:4px}
+  #ranking .score-cell .score-bar{width:100%;min-width:0}
+  .comparison-controls{width:100%;margin-left:0}
+  .score-mode{width:100%}
+  .score-mode button{flex:1;padding:4px 6px}
   .dot{margin-right:6px}
   #trends{margin-top:32px}
   #plot{--ts-chart-tooltip-padding:10px 12px;--ts-chart-tooltip-font:500 12px/1.6 system-ui,sans-serif}

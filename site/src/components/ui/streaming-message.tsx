@@ -39,3 +39,12 @@ export function StreamingMessage({ content, truncated }: {
     </div>
   </article>;
 }
+
+// 用户题面：多轮题标注轮次，只展示与题库一致的已核实文本
+export function UserPrompt({ label, prompt }: { label: string; prompt?: string }) {
+  return <>
+    <header className="tool"><b>{label}</b>
+      {prompt && <CopyAction content={prompt} label="消息" />}</header>
+    <p>{prompt ?? "题面未核实"}</p>
+  </>;
+}

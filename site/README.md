@@ -30,12 +30,25 @@ same details. Keep labels clickable while the tooltip is open.
 The dashboard owns the selected comparison and metric. The chart module
 owns the TanStack Charts host and releases it when the chart is hidden.
 
+### Scored rubrics
+
+Scored runs (`verdict: "scored"`) rank by the final score, where a failed red
+line zeroes its eval. `?score=raw` switches the table and chart to the raw
+rubric score, and each row shows how many evals a red line zeroed. Score bars
+hatch the points a red line removed. Legacy pass/fail runs hide this toggle
+and score each eval as 1 or 0. When every published trace carries timing
+spans, the duration column and the `Agent 耗时` axis add the agent execution
+and sandbox preparation totals; otherwise only the recorded duration shows.
+
 ## Agent traces
 
 A ranking link opens `/traces/?run=<runId>`. Each experiment lists all
 pilot evals in benchmark order, showing missing results explicitly.
 Adding `attempt=<key>` opens one native dialog with a chronological trace,
-checks and timing. Closing returns to the same run and preserves the
+checks and timing. `filter=deducted|perfect|zeroed` keeps only evals that lost
+points, scored full marks or were zeroed by a red line; the last filter appears
+only for scored runs. Checks show earned and possible points, and a multi-turn
+eval labels each user prompt by turn. Closing returns to the same run and preserves the
 comparison tab. A stale link must never select a different run.
 Only published cells from the current graph, artifact and SDK default
 plan qualify. Tool outcomes and grading are independent.
