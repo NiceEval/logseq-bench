@@ -16,7 +16,7 @@ test("the landing page contains one comparison and links to Publish", () => {
     assert.deepEqual(group.rows.map((row: { label: string }) => row.label),
       ["2.0.3", "2.0.4", "LUI · " + lui.revision]);
   }
-  assert.match(page, /<iframe[^>]*src="\/graph\/index\.html#\/page\/Atlas"/);
+  assert.match(page, /<iframe[^>]*src="\/graph\/index\.html"/);
   assert.doesNotMatch(page, /如何比较版本|查看运行命令|id="method"|href="#method"|id="cases"/);
   assert.equal(page.match(/<button[^>]*data-run/g)?.length, 1);
   assert.match(page, /<dialog[^>]*id="run".*?pnpm run bench.*?<\/dialog>/s);
@@ -26,7 +26,7 @@ test("the landing page contains one comparison and links to Publish", () => {
 test("Publish includes the shared notebook and its browser dependencies", () => {
   const html = readFileSync(new URL("index.html", graph), "utf8");
   assert.ok(html.includes("window.logseq_db=") && html.includes("window.logseq_state="));
-  for (const marker of ["Atlas", "十二月调班", "林玫", "河狸书店", "设计心理学", "2026 年终总结", "设备索引"]) {
+  for (const marker of ["Atlas", "十二月调班", "林玫", "河狸书店", "设计心理学", "2026 年终总结", "我的设备", "稍后读"]) {
     assert.ok(html.includes(marker), "Missing page marker for " + marker);
   }
   for (const tag of ["已拍板", "People", "Place", "Project", "Meeting", "Book", "Movie", "TV", "Device", "事件"]) {
