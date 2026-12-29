@@ -3,7 +3,7 @@ import { luiModels } from "../src/lui-models.ts";
 import { cases } from "../src/cases.ts";
 
 const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
-const targets = [
+export const targets = [
   ...versions.map(version => ({ version, label: version })),
   { version: "lui", label: "LUI " + lui.revision, revision: lui.revision },
   { version: "lui-cli", label: "LUI " + lui.revision + " (CLI)", revision: lui.revision },

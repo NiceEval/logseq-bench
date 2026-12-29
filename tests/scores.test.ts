@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreboard } from "../site/scores.js";
-import { lui, modelConfig } from "../src/runtime.ts";
+import { scoreboard, targets } from "../site/scores.js";
+import { modelConfig } from "../src/runtime.ts";
 import { cases } from "../src/cases.ts";
 
 function run(day: number, outcomes: string[], experiment="2.0.4") {
@@ -32,19 +32,18 @@ test("missing, errored and duplicate attempts cannot substitute for a complete t
   assert.equal(latest.history.at(-1).scores.total,100);
 });
 
-test("one comparison per model and effort, with only four scored experiments", () => {
+test("one comparison per model and effort, matching only configured targets", () => {
   const groups = scoreboard([run(1,["failed",...pass.slice(1)]),
     run(2,pass,"ab/baseline"),run(3,pass,"reference"),{...run(4,pass),reasoning:"high"},
     {...run(5,pass),model:"other"},run(6,pass,"lui"),run(7,fail,"2.0.3"),
     run(10,pass,"lui-cli"),
     {...run(8,pass),skill:false},{...run(9,pass,"lui"),skill:true},{...run(11,pass,"lui-cli"),skill:false}]);
   assert.equal(groups.length,3);
-  const [older, current, native, nativeCli] = groups[0].rows;
-  const rows = [older, current, native, nativeCli];
-  assert.equal(groups[0].rows.length, 4);
-  assert.deepEqual(rows.map(row => row.label), ["2.0.3", "2.0.4", "LUI " + lui.revision, "LUI " + lui.revision + " (CLI)"]);
-  assert.deepEqual(rows.map(row => row.history.length), [1,1,1,1]);
-  assert.deepEqual(rows.map(row => row.history[0].scores.total), [0, ((pass.length - 1) * 100) / pass.length, 100, 100]);
+  const rows = groups[0].rows;
+  assert.deepEqual(rows.map((row: { label: string }) => row.label), targets.map(target => target.label));
+  assert.deepEqual(rows.map((row: { history: unknown[] }) => row.history.length), targets.map(() => 1));
+  assert.deepEqual(rows.map((row: { history: { scores: { total: number } }[] }) => row.history[0].scores.total),
+    [0, ((pass.length - 1) * 100) / pass.length, 100, 100]);
   assert.equal(rows[1].history[0].scores.handoff,0);
 });
 

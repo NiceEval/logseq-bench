@@ -1,7 +1,7 @@
 import { cellScore, filterCounts, formatScore, matchesFilter, percent, scoreBar, totals, traceFilters } from "./score-view.js";
 
 const $ = id => document.getElementById(id);
-const { records, prompts, revision, chartScopes, defaultScope, modelScope } = JSON.parse($("trace-index").textContent);
+const { records, prompts, revision, labels, chartScopes, defaultScope, modelScope } = JSON.parse($("trace-index").textContent);
 const stateLabels = { scored: "已计分", passed: "通过", partial: "部分得分", failed: "未通过", error: "异常", unknown: "未知", completed: "完成" };
 const symbol = { scored: "★", passed: "✓", partial: "◐", failed: "×", error: "!", unknown: "?", completed: "✓" };
 function icon(state) {
@@ -39,7 +39,7 @@ function dateText(date) {
   return date ? new Date(date).toLocaleString("zh-CN", { hour12: false }) : "时间未知";
 }
 const esc = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const version = r => r.version === "lui" ? "LUI " + revision : r.version === "lui-cli" ? "LUI " + revision + " (CLI)" : "Logseq " + r.version;
+const version = r => labels?.[r.version] ?? (r.version === "lui" ? "LUI " + revision : "Logseq " + r.version);
 const experiment = r => [version(r), r.model, r.reasoning].join(" · ");
 const verdict = state => '<span class="verdict ' + state + '">' + icon(state) + stateLabels[state] + '</span>';
 const tokens = r => r?.tokens?.toLocaleString("en-US") ?? "-";

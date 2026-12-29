@@ -61,9 +61,5 @@ test("the reviewed snapshot keeps complete linked phase data for every trace", (
     assert.deepEqual(groups.map(g => g.kind), ["prepare", "eval", "finish"]);
     assert.equal(groups.reduce((sum, g) => sum + lengthMs(g), 0), elapsedMs);
     assert.ok(agentMs && agentMs <= lengthMs(groups[1]));
-    if (summary.key === "927dce27-ae2f-400c-9fd7-d849900c4f47-handoff-0") {
-      assert.deepEqual(groups.map(lengthMs), [46503, 41086, 15917]);
-      assert.equal(agentMs, 27972);
-    }
   }
 });

@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractFile } from "@electron/asar";
-import { compactDatabase, current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
+import { compactDatabase, current, keytarFiles, lui, nativeBundle, releaseFiles, releases, type Release } from "./runtime.ts";
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const valid = (file: URL, digest: string) => existsSync(file) && sha256(readFileSync(file)) === digest;
@@ -165,7 +165,7 @@ function prepareLui() {
 if (process.argv.includes("--lui")) {
   prepareLui();
 } else {
-  const versions: Release[] = process.argv.includes("--versions") ? ["2.0.3", current] : [current];
+  const versions: Release[] = process.argv.includes("--versions") ? (Object.keys(releases) as Release[]) : [current];
   for (const version of versions) {
     prepareRelease(version);
     prepareHost(version);

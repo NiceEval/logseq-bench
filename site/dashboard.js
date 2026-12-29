@@ -8,7 +8,8 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
   const data = JSON.parse($("#scores-data").textContent);
   const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
   const model = $("#model");
-  const palette = { "2.0.3": "#8ea4c8", "2.0.4": "#f29e61", lui: "#55d6be" };
+  const versionColors = ["#8ea4c8", "#f29e61", "#55d6be", "#df9fce", "#e9cf7c"];
+  const modelColors = ["#55d6be", "#f29e61", "#8ea4c8", "#df9fce", "#e9cf7c"];
   let activeAxis = "cost";
   const params = new URLSearchParams(location.search);
   let scoreMode = params.get("score") === "raw" ? "raw" : "final";
@@ -20,8 +21,7 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
   let byModel = false;
   const entries = () => byModel ? data.models : data.groups;
   const group = () => entries()[model.selectedIndex];
-  const colorFor = (row, i) => byModel
-    ? ["#55d6be", "#f29e61", "#8ea4c8", "#df9fce", "#e9cf7c"][i % 5] : palette[row.version];
+  const colorFor = (_row, i) => (byModel ? modelColors : versionColors)[i % versionColors.length];
   const scope = entry => byModel ? entry.reasoning : entry.model + "/" + entry.reasoning;
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
