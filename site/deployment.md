@@ -19,7 +19,18 @@ NiceEval/logseq-bench 的 main 注册短期 tag:ci 节点。app-deployer
 只发布站点已有的白名单投影。原始 NiceEval 数据库、环境变量、命令、
 诊断、定位符及本地运行日志不进入仓库和镜像。图谱来自合成 SQLite 固件。
 
-已确认按上述范围启用独立发布身份，不共享其他仓库的 Tailscale 凭据。
+## 自动发布
+
+向 main 推送非纯 Markdown 变更时，检查通过后自动部署。手动运行
+`gh workflow run release-site.yml --ref main -f deploy=true` 可重新发布，
+设为 `deploy=false` 则只构建并推送镜像。缺少发布配置时部署应报错。
+
+Tailscale 中的 `LogseqBenchRelease` 使用 GitHub 发行方，Subject 为
+`repo:NiceEval@299011141/logseq-bench@1516107302:ref:refs/heads/main`，
+仅授予限定 `tag:ci` 的 Auth Keys 读写权限。仓库改名或转移时需要重新核对
+Subject 和发布器登记。公开的 Client ID 与 Audience 分别存放在仓库变量
+`APP_RELEASE_TS_CLIENT_ID` 和 `APP_RELEASE_TS_AUDIENCE`，
+发布器地址存放在 `APP_RELEASE_DEPLOYER_URL`。
 
 ## 更新公开成绩
 
@@ -32,5 +43,3 @@ NiceEval/logseq-bench 的 main 注册短期 tag:ci 节点。app-deployer
 CI 使用 `dev/reference` 和 `dev/reference-203` 检查实验与沙箱的连接。
 云端 pilot 导入时会读取未入库的二进制文件，LUI 还依赖有期限的上游制品。
 准备好对应版本、压缩图谱和 LUI 后，在评测环境运行 `pnpm run check:all`。
-启用推送发布需配置仓库变量 `APP_RELEASE_TS_CLIENT_ID`、
-`APP_RELEASE_TS_AUDIENCE` 和 `APP_RELEASE_DEPLOYER_URL`。
