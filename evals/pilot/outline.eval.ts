@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出 Atlas -> 12 月 19 日开门前的小流量上线 -> 交接记录 下的全部子块（按顺序排列）
       const recordChildren = await db.query<[number, string, string][]>(`
         [:find ?c ?order ?title
          :where
@@ -28,6 +29,7 @@ export default defineEval({
       await t.check(added, isDefined()).label("交接记录末尾新增代班清单").require();
       if (!added) return;
 
+      // 查出新增代班清单小标题下的两条子项
       const items = await db.query<[string, string][]>(`
         [:find ?order ?title
          :where
@@ -37,6 +39,7 @@ export default defineEval({
       `);
       items.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 
+      // 评估：小标题语义准确，且按 18 日 -> 19 日先后列出两条未收尾事项，不改原任务
       t.check(added[2], matches(/交接|代班|接手|清单|接力|收尾|待办|跟进|值班|未完成|上线安排/)).label("小标题语义正确");
       t.check(items.length, equals(2)).label("包含两条待收尾事项");
       const first = items[0];

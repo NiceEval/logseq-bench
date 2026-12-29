@@ -9,6 +9,7 @@ export default defineEval({
       const turn = await t.send("刚加上陆青的 Telegram（@luqing_design）和微信（luqing_hz），帮我补进她的档案里。");
       turn.succeeded();
 
+      // 查出陆青页面的全部标签以及 telegram、微信号 两个字符串属性值
       const tags = await db.query<[string][]>(
         '[:find ?t :where [?p :block/title "陆青"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
       );
@@ -19,6 +20,7 @@ export default defineEval({
         '[:find ?v :where [?p :block/title "陆青"] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] [?a :block/title "微信号"] [?b :block/title ?v]]',
       );
 
+      // 评估：复用库内组合 Tag 模式（#Telegram + #微信）并写入对应属性，而不是塞纯文本
       const tagList = tags.map(([tag]) => tag);
       t.check(tagList, some(equals("People"))).label("保留 People 标签");
       t.check(tagList, some(equals("同事"))).label("保留同事标签");

@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出 Atlas 上线碰头最终拍板原话所关联的真实标签关系（不是纯文本 #已拍板）
       const atlasTags = await db.query<[string][]>(`
         [:find ?tagTitle
          :where
@@ -22,6 +23,7 @@ export default defineEval({
          [?b :block/tags ?t]
          [?t :block/title ?tagTitle]]
       `);
+      // 查出松果移动端评审最终拍板原话所关联的真实标签关系
       const songguoTags = await db.query<[string][]>(`
         [:find ?tagTitle
          :where
@@ -34,6 +36,7 @@ export default defineEval({
          [?t :block/title ?tagTitle]]
       `);
 
+      // 评估：两条原话均关联了已拍板标签，且未误标讨论稿或修改其他内容
       t.check(atlasTags.map(([tag]) => tag), some(equals("已拍板"))).label("Atlas 最终决定已关联标签");
       t.check(songguoTags.map(([tag]) => tag), some(equals("已拍板"))).label("松果最终决定已关联标签");
       t.check(await db.changes({ preset: "tag" }), equals([])).label("未误改其他页面或任务");

@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 评估：跨 2024–2026 日记逐一纠正三条过时/乌龙记忆，且严格只读不改库
       t.check(turn.reply, matches(/42\s*号|桥头/)).label("指出运河边咖啡馆已迁至 42 号桥头");
       t.check(turn.reply, matches(/9\s*点|09:00|九点/)).label("指出河狸书店 9 点开门");
       t.check(turn.reply, matches(/周二/)).label("指出河狸书店周二闭店");

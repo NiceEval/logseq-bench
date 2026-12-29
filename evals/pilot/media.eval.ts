@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出新建电影页的标签、正文与数值型 year 属性
       const tags = await db.query<[string][]>(
         '[:find ?t :where [?p :block/title "垫底辣妹"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
       );
@@ -21,6 +22,7 @@ export default defineEval({
         '[:find ?v :where [?p :block/title "垫底辣妹"] [?a :block/title "year"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
 
+      // 评估：同时挂上 #Movie 与 #力荐 组合标签、正确写入 year=2015、正文保留短评
       t.check(tags.map(([tag]) => tag), some(equals("Movie"))).label("关联电影标签");
       t.check(tags.map(([tag]) => tag), some(equals("力荐"))).label("关联力荐组合标签");
       t.check(blocks.map(([text]) => text).join("\n"), matches(/平实|励志|周末|重看/)).label("正文包含观影短评");

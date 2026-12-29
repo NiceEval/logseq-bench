@@ -9,6 +9,7 @@ export default defineEval({
       const turn = await t.send("帮我查一下库里有哪些处于 design 阶段的项目，以及有哪些电脑设备，直接列给我。");
       turn.succeeded();
 
+      // 评估：按 stage=design 与 #Device+#电脑 组合条件准确筛选，不混入非电脑设备且不改库
       t.check(turn.reply, matches(/松果收件箱/)).label("列出松果收件箱");
       t.check(turn.reply, matches(/旧书地图/)).label("列出旧书地图");
       t.check(turn.reply, matches(/MacBook Pro M4/i)).label("列出 MacBook Pro M4");

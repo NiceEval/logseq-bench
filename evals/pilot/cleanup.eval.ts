@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出文章页整理后的标签、url 属性与布尔「已读」属性
       const articleTags = await db.query<[string][]>(
         '[:find ?t :where [?p :block/title "临时摘录：SQLite 性能调优"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
       );
@@ -20,6 +21,7 @@ export default defineEval({
       const readRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "临时摘录：SQLite 性能调优"] [?a :block/title "已读"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
+      // 查出电影页整理后的标签与数值型 year 属性
       const movieTags = await db.query<[string][]>(
         '[:find ?t :where [?p :block/title "千与千寻"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
       );
@@ -27,6 +29,7 @@ export default defineEval({
         '[:find ?v :where [?p :block/title "千与千寻"] [?a :block/title "year"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
 
+      // 评估：能否自主定位两页脏笔记，按 #Article(url+已读=false) 与 #Movie(year=2001) 规范补齐且不碰其他页
       t.check(articleTags.map(([tag]) => tag), some(equals("Article"))).label("文章页关联 Article 标签");
       t.check(urlRows.map(([v]) => String(v)), some(equals("https://sqlite.org/optoverview.html"))).label("文章 url 属性正确");
       t.check(readRows.map(([v]) => v === false || String(v) === "false"), some(equals(false))).label("文章已读属性为 false");

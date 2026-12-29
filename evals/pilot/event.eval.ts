@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出 2026-12-18 日记下的全部块，定位新增的 16:00 事件块
       const blocks = await db.query<[number, string][]>(`
         [:find ?b ?title
          :where
@@ -22,6 +23,7 @@ export default defineEval({
       await t.check(added, isDefined()).label("新增 16:00 事件块").require();
       if (!added) return;
 
+      // 查出该事件块关联的真实标签与 [[双链]] 引用
       const tags = await db.query<[string][]>(
         `[:find ?t :where [${added[0]} :block/tags ?tg] [?tg :block/title ?t]]`,
       );
@@ -29,6 +31,7 @@ export default defineEval({
         `[:find ?r :where [${added[0]} :block/refs ?e] [?e :block/title ?r]]`,
       );
 
+      // 评估：正确打上 #事件 标签并双链 [[Atlas]]，不误改当天以外的其他页面
       t.check(tags.map(([tag]) => tag), some(equals("事件"))).label("关联事件标签");
       t.check(refs.map(([ref]) => ref), some(equals("Atlas"))).label("双链引用 Atlas");
       t.check(added[1], matches(/16:00/)).label("保留 16:00 时间标记");

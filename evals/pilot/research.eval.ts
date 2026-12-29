@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出新建研究页的标签、全部正文块以及真实的 [[双链]] 引用目标
       const tags = await db.query<[string][]>(`
         [:find ?tagTitle
          :where
@@ -34,6 +35,7 @@ export default defineEval({
          [?r :block/title ?refTitle]]
       `);
 
+      // 评估：页面关联已有研究/复盘标签、用双链引用至少两篇一手笔记、汇总原因与最终方案且不改其他页
       const body = blocks.map(([text]) => text).join("\n");
       const sources = new Set([
         "Atlas", "河狸书店", "Atlas 上线碰头", "Atlas 周二试用回访", "港湾剪藏", "林玫",

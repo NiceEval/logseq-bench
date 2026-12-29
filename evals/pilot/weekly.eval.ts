@@ -11,6 +11,7 @@ export default defineEval({
       );
       turn.succeeded();
 
+      // 查出新建周报页的标签、周次属性以及全部正文块
       const tags = await db.query<[string][]>(
         '[:find ?t :where [?p :block/title "2026-W51 周报"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
       );
@@ -22,6 +23,7 @@ export default defineEval({
       );
       const body = blocks.map(([text]) => text).join("\n");
 
+      // 评估：遵循 #Weekly 与周报模板结构，写入正确周次与用户指定的两项本周目标
       t.check(tags.map(([tag]) => tag), some(equals("Weekly"))).label("关联 Weekly 标签");
       t.check(weekRows.map(([v]) => String(v)), some(equals("2026-W51"))).label("周次属性为 2026-W51");
       t.check(body, matches(/时间范围|本周目标|复盘|下周/)).label("包含周报模板结构");
