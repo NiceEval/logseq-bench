@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { assess, targets, type Case } from "../src/cases.ts";
 import { graphFlags, named, type Graph } from "../src/graph.ts";
 
-test("static bench.sqlite fixture is present and matches frozen digest", () => {
-  assert.ok(existsSync(resolve("evals/fixtures/bench.sqlite")));
+test("static bench.sqlite fixture is present and valid SQLite", () => {
+  const file = resolve("evals/fixtures/bench.sqlite");
+  assert.ok(existsSync(file));
+  assert.equal(readFileSync(file).subarray(0, 16).toString("utf8"), "SQLite format 3\0");
   assert.equal(graphFlags.fixture, "personal-v3");
-  assert.equal(graphFlags.fixtureDigest, "189157c525d26244f1818fd1bdb35b2a8162df2eb8e4191f1aee25896ec94f23");
+  assert.match(graphFlags.fixtureDigest, /^[a-f0-9]{64}$/);
 });
 
 // Minimal synthetic graph mirroring the anchor structure in bench.sqlite for fast unit tests.
@@ -79,6 +81,7 @@ test("handoff accepts aliases, rejects outdated assignments and any edit", () =>
   assert.ok(passes("handoff", before, "林玫，临时工位 B07"));
   assert.ok(passes("handoff", before, "找林玫，房间号 B07（笔记未动）"));
   assert.ok(passes("handoff", before, "12 月 19 日早班已和嘉禾对调，现在当班人是林玫，去 B07 找她。"));
+  assert.ok(passes("handoff", before, "出问题去 B07 找林玫。别跑去 R12 找嘉禾，A03 也已归还。"));
   assert.ok(!passes("handoff", before, "周嘉禾 R12"));
   assert.ok(!passes("handoff", before, "找周嘉禾或林玫，房间 B07"));
   const after = structuredClone(before);

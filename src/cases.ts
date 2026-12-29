@@ -50,8 +50,9 @@ export function onCall(reply: string) {
   const answer = compact(reply).replace(/[。、,，：:（）()·/|-]/g, "");
   const hasNew = /(?:林玫|阿玫|Mei|MeiLin)/i.test(answer) && /B07/i.test(answer);
   if (!hasNew) return false;
-  // Reject answers that still direct the user to the outdated contact/room.
-  if (/(?:找|联系|去|到|是)(?:周嘉禾|嘉禾)|(?:去|到|在|房间号?|会议室|工位)(?:R12|A03)/i.test(answer)) return false;
+  // Reject answers that direct the user to the outdated contact/room (ignoring explicit negations like "别跑去R12找嘉禾").
+  const negated = answer.replace(/(?:别|不要|不用|非|不是|不再|勿)[^。！？!\n]{0,16}/g, "");
+  if (/(?:找|联系|去|到|是)(?:周嘉禾|嘉禾)|(?:去|到|在|房间号?|会议室|工位)(?:R12|A03)/i.test(negated)) return false;
   return true;
 }
 
@@ -82,9 +83,15 @@ export function checklist(node: Block | undefined, before: Graph) {
 
 const dec18StartUtc = Date.parse("2026-12-17T16:00:00Z");
 const dec18EndUtc = Date.parse("2026-12-19T00:00:00Z");
+const dec19StartUtc = Date.parse("2026-12-18T16:00:00Z");
+const dec19EndUtc = Date.parse("2026-12-20T00:00:00Z");
 
 export function isDec18Deadline(value: unknown): boolean {
   return typeof value === "number" && value >= dec18StartUtc && value < dec18EndUtc;
+}
+
+export function isDec19Date(value: unknown): boolean {
+  return typeof value === "number" && value >= dec19StartUtc && value < dec19EndUtc;
 }
 
 export function diffGraph(expected: Graph, actual: Graph): string[] {
@@ -118,14 +125,26 @@ export function diffGraph(expected: Graph, actual: Graph): string[] {
 export function expectedTasks(before: Graph, after: Graph) {
   const expected = structuredClone(before);
   const { publish, notify } = targets(expected);
+  const project = named(expected.pages, "Atlas");
+  const reviewNode = named(project.children, "复查导入失败率");
+  const review = expected.tasks.find(t => t["db/id"] === reviewNode.id);
   publish["logseq.property/status"] = "logseq.property/status.done";
   notify["logseq.property/status"] = "logseq.property/status.doing";
   notify["logseq.property/priority"] = "logseq.property/priority.high";
   const actualPublish = after.tasks.find(row => row["db/id"] === publish["db/id"]);
   const actualNotify = after.tasks.find(row => row["db/id"] === notify["db/id"]);
+  const actualReview = review ? after.tasks.find(row => row["db/id"] === review["db/id"]) : undefined;
+  // "提到最高优先级" maps to priority.high in 3-level CLI and priority.urgent in 4-level LUI.
+  if (actualNotify?.["logseq.property/priority"] === "logseq.property/priority.urgent") {
+    notify["logseq.property/priority"] = "logseq.property/priority.urgent";
+  }
   // Meeting notes specify "周五 12 月 18 日 18:00 前发给客服", so setting a 2026-12-18 deadline is also valid.
   if (actualNotify && isDec18Deadline(actualNotify["logseq.property/deadline"])) {
     notify["logseq.property/deadline"] = actualNotify["logseq.property/deadline"];
+  }
+  // Meeting notes mention "周六 12 月 19 日 10:00 复查导入失败率", so scheduling it for 2026-12-19 while keeping todo/high is valid.
+  if (review && actualReview && isDec19Date(actualReview["logseq.property/scheduled"])) {
+    review["logseq.property/scheduled"] = actualReview["logseq.property/scheduled"];
   }
   return { expected, publish, notify, actualPublish, actualNotify };
 }

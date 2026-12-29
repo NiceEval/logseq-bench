@@ -17,7 +17,7 @@ export default defineExperiment({
   }),
   ...modelConfig,
   attempts: 1,
-  evals: ["native-installation"],
+  evals: ["smoke/lui"],
   sandboxCache: { before: "bypass" },
   flags: { ...runtime, ...graphFlags, skill: false, target: "lui", codexVersion },
   sandbox,

@@ -1,8 +1,8 @@
 import { defineEval } from "niceeval";
 import { equals } from "niceeval/expect";
-import { diffGraph, expectedTasks, targets } from "../src/cases.ts";
-import { codexVersion } from "../src/installation.ts";
-import { exerciseTasks, nativeSnapshot, withNative } from "../src/native.ts";
+import { diffGraph, expectedTasks, targets } from "../../src/cases.ts";
+import { codexVersion } from "../../src/installation.ts";
+import { exerciseTasks, nativeSnapshot, withNative } from "../../src/native.ts";
 
 export default defineEval({
   description: "Verify the packaged LUI app, its built-in CLI API and edits across desktop restart",

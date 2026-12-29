@@ -1,8 +1,8 @@
 import { defineEval } from "niceeval";
 import { equals, includes } from "niceeval/expect";
-import { diffGraph, expectedTasks, targets } from "../src/cases.ts";
-import { loadGraph, remoteCli, snapshot, withWorker } from "../src/graph.ts";
-import { codexVersion } from "../src/installation.ts";
+import { diffGraph, expectedTasks, targets } from "../../src/cases.ts";
+import { loadGraph, remoteCli, snapshot, withWorker } from "../../src/graph.ts";
+import { codexVersion } from "../../src/installation.ts";
 
 export default defineEval({
   description: "Check the Instabox runtime and persisted task edits without sending a model request",

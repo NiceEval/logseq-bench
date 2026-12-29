@@ -17,7 +17,7 @@ export default defineExperiment({
   }),
   ...modelConfig,
   attempts: 1,
-  evals: ["installation"],
+  evals: ["smoke/cli"],
   sandboxCache: { before: "bypass" },
   flags: { ...runtime, ...graphFlags, skill: true, target: current, codexVersion },
   sandbox,

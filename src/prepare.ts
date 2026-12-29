@@ -5,22 +5,40 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractFile } from "@electron/asar";
-import { graphFlags } from "./graph.ts";
-import { publish } from "./publish.ts";
 import { current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
-
-// Flush WAL if local Logseq Desktop has the symlinked LogseqBench graph open.
-const localDb = resolve(homedir(), "logseq/graphs/LogseqBench/db.sqlite");
-if (existsSync(localDb + "-wal")) {
-  try {
-    execFileSync("sqlite3", [localDb, "PRAGMA wal_checkpoint(PASSIVE);"], { stdio: "ignore", timeout: 5_000 });
-  } catch {
-    // Ignore if sqlite3 CLI is unavailable or DB is busy.
-  }
-}
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const valid = (file: URL, digest: string) => existsSync(file) && sha256(readFileSync(file)) === digest;
+
+// Auto-flush live local LogseqBench edits in-place (preserving any symlink) before reading fixtureDigest.
+function syncLocalGraph() {
+  const localDir = resolve(homedir(), "logseq/graphs/LogseqBench");
+  const cli = fileURLToPath(releaseFiles(current).cli);
+  const target = fileURLToPath(releaseFiles(current).database);
+  if (!existsSync(localDir) || !existsSync(cli) || !existsSync(target)) return;
+  const tmp = "/tmp/logseq-bench-sync.sqlite";
+  try {
+    execFileSync(process.execPath, [
+      cli, "graph", "export", "--type", "sqlite", "--file", tmp,
+      "--graph", "LogseqBench", "--root-dir", resolve(homedir(), "logseq"), "--output", "json",
+    ], { stdio: "ignore", timeout: 15_000 });
+    const exported = readFileSync(tmp);
+    const currentBytes = readFileSync(target);
+    if (sha256(exported) !== sha256(currentBytes)) {
+      writeFileSync(target, exported);
+      console.log("Synced local LogseqBench edits into evals/fixtures/bench.sqlite");
+    }
+  } catch {
+    // Ignore when local LogseqBench is not running or inaccessible.
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
+syncLocalGraph();
+
+const { graphFlags } = await import("./graph.ts");
+const { publish } = await import("./publish.ts");
 function save(file: URL, bytes: Buffer, digest: string) {
   if (sha256(bytes) !== digest) throw new Error("Checksum mismatch for " + file);
   mkdirSync(new URL(".", file), { recursive: true });

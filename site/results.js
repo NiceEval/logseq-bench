@@ -36,6 +36,8 @@ const reasons = new Map([
   ["Saturday morning contact and temporary room", "当班人、临时房间或回复格式不符合要求"],
   ["把回滚包放到值班机", "回滚包任务未按最新进展更新"],
   ["给客服发灰度说明", "客服通知任务的状态或优先级不符合要求"],
+  ["给客服发灰度说明状态", "客服通知任务的状态不符合要求"],
+  ["给客服发灰度说明优先级", "客服通知任务的优先级不符合要求"],
   ["Two pending actions in chronological order under one new heading", "交接清单的层级、顺序、时间或事项不符合要求"],
   ["New tagged research page citing original notes and final decision", "新建研究页的标签、双链引用或最终方案总结不符合要求"],
   ["Exact projected graph including archive and unrelated items", "图谱变更与允许的修改范围不一致"],
