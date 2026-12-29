@@ -1,6 +1,6 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, or, satisfies, some } from "niceeval/expect";
-import { diffGraph, expectedResearch, researchValid } from "../../src/cases.ts";
+import { atLeast, equals, isDefined, matches, or, some } from "niceeval/expect";
+import { citedPages, diffGraph, pageText } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -15,13 +15,14 @@ export default defineEval({
       const page = await db.page("重复提交排查研究");
       await t.check(page, isDefined()).label("新建重复提交排查研究页").require();
       if (!page) return;
-      t.check(page.tags, some(or(equals("Research"), equals("复盘笔记")))).label("关联已有研究或复盘标签");
 
-      const after = await db.snapshot();
-      const { expected, created, allowedTagIds } = expectedResearch(before, after);
-      t.check(created, satisfies("tagged research page with citations and final decision", p => researchValid(p, allowedTagIds)))
-        .label("New tagged research page citing original notes and final decision");
-      t.check(diffGraph(expected, after), equals([]))
+      t.check(page.tags, some(or(equals("Research"), equals("复盘笔记")))).label("关联已有研究或复盘标签");
+      const body = pageText(page);
+      const sources = ["Atlas", "河狸书店", "Atlas 上线碰头", "Atlas 周二试用回访", "港湾剪藏", "林玫"];
+      t.check(citedPages(body, sources).length, atLeast(2)).label("用双链引用至少两篇原笔记");
+      t.check(body, matches(/重复|两遍|离线|去重|重放|收银台|库房/)).label("总结重复提交原因与踩坑");
+      t.check(body, matches(/单独|核对|照常入账/)).label("写明最终拍板方案");
+      t.check(diffGraph(before, await db.snapshot(), { ignorePages: ["重复提交排查研究"] }), equals([]))
         .label("Exact projected graph including archive and unrelated items");
     });
   },

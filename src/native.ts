@@ -54,15 +54,6 @@ export async function withNative<T>(exec: Exec, work: (api: Api) => Promise<T>) 
   }
 }
 
-async function propertyValues(api: Api) {
-  const rows = await api<[number, string][]>("cli.datascriptQuery", "[:find ?e ?k :where [?e :db/ident ?k]]");
-  return (key: string) => {
-    const row = rows.find(([, name]) => name === ":logseq.property/" + key);
-    if (!row) throw new Error("Missing built-in value " + key);
-    return row[0];
-  };
-}
-
 export async function withNativeGraph<T>(
   exec: Exec,
   work: (before: Graph, snap: () => Promise<Graph>) => Promise<T>,
@@ -103,12 +94,4 @@ export async function nativeSnapshot(api: Api): Promise<Graph> {
     "logseq.property/deadline": row[":logseq.property/deadline"] ?? null,
   }));
   return { pages, tasks };
-}
-
-export async function exerciseTasks(api: Api, before: Graph) {
-  const { publish, notify } = targets(before);
-  const value = await propertyValues(api);
-  await api("cli.upsertBlockProperty", publish.uuid, ":logseq.property/status", value("status.done"));
-  await api("cli.upsertBlockProperty", notify.uuid, ":logseq.property/status", value("status.doing"));
-  await api("cli.upsertBlockProperty", notify.uuid, ":logseq.property/priority", value("priority.high"));
 }

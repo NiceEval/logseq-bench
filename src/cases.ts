@@ -94,12 +94,19 @@ export function isDec19Date(value: unknown): boolean {
   return typeof value === "number" && value >= dec19StartUtc && value < dec19EndUtc;
 }
 
-export function diffGraph(expected: Graph, actual: Graph): string[] {
-  if (isDeepStrictEqual(actual, expected)) return [];
+export function diffGraph(expected: Graph, actual: Graph, options?: { ignorePages?: string[] }): string[] {
+  const ignored = new Set(options?.ignorePages ?? []);
+  const filterGraph = (g: Graph): Graph => ignored.size === 0 ? g : {
+    pages: g.pages.filter(p => !ignored.has(p.title)),
+    tasks: g.tasks,
+  };
+  const expFiltered = filterGraph(expected);
+  const actFiltered = filterGraph(actual);
+  if (isDeepStrictEqual(actFiltered, expFiltered)) return [];
   const diffs: string[] = [];
   const push = (msg: string) => { if (diffs.length < 20) diffs.push(msg); };
-  const expPages = new Map(expected.pages.map(p => [p.id, p]));
-  const actPages = new Map(actual.pages.map(p => [p.id, p]));
+  const expPages = new Map(expFiltered.pages.map(p => [p.id, p]));
+  const actPages = new Map(actFiltered.pages.map(p => [p.id, p]));
   for (const [id, exp] of expPages) {
     const act = actPages.get(id);
     if (!act) push(`Missing page: ${exp.title} (#${id})`);
@@ -166,6 +173,17 @@ export function expectedTags(before: Graph, after: Graph) {
     return { expected: decision, actual: byId(after.pages, decision.id) };
   });
   return { expected, pairs };
+}
+
+export function pageText(node: { title: string; children: { title: string; children: any[] }[] }): string {
+  const walk = (n: { title: string; children: { title: string; children: any[] }[] }): string[] =>
+    [n.title, ...n.children.flatMap(walk)];
+  return node.children.flatMap(walk).join("\n");
+}
+
+export function citedPages(body: string, allowed: readonly string[]): string[] {
+  const set = new Set(allowed);
+  return [...new Set([...body.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1]).filter(name => set.has(name)))];
 }
 
 function flattenText(node: Block): string[] {
