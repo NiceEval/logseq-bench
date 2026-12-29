@@ -44,7 +44,11 @@ The dialog loads a React root on demand and unmounts it on close. The four
 TUFFUI sources under `src/components/ui` are local adaptations of the shadcn
 registry items at `https://tuffui.com/r/{run-trace,agent-status,streaming-message,tool-call-block}.json`.
 They use the site's scoped CSS and display recorded events only. Commands and
-output mount on expansion. Replies are plain text and never include reasoning.
+output mount on expansion. Show the original pilot eval ID and the recorded,
+redacted command without inferred action names. Omit the surrounding
+`/bin/bash -lc` in the preview only. Show nonzero exit codes.
+Render reply formatting without active links, images or HTML. Copy the original
+text and never include hidden reasoning.
 
 Read all timing pages and replace private identifiers with local indices.
 Only publish allowlisted step names. Group the complete timeline into setup,

@@ -32,14 +32,13 @@ export function projectTiming(activities, phases) {
     a.startOffsetMs >= 0 && Number.isFinite(a.durationMs) && a.durationMs >= 0)
     .sort((a,b) => a.startOffsetMs - b.startOffsetMs || a.sequence - b.sequence);
   const indices = new Map(rows.map((a,i) => [a.activityId, i]));
-  let step = 0, turn = 0;
+  let step = 0;
   return rows.map((a,i) => {
     const index = a.parentActivityId ? indices.get(a.parentActivityId) : undefined;
     const parent = index < i ? index : undefined;
     const kind = a.phase === "agent.send" ? "agent" : a.phase === "eval.run" ? "eval" :
       ["attempt.after", "attempt.teardown", "assertion.evaluate", "verdict.fold"].includes(a.phase) ? "finish" : "prepare";
     let name = labels.get(a.label) ?? phases.get(a.phase);
-    if (kind === "agent") name = "Codex 第 " + (++turn) + " 轮";
     if (a.phase === "sandbox.prepare" && parent != null) name = "沙箱步骤 " + (++step);
     if (a.label?.startsWith("telemetry.read.")) name = "读取遥测";
     if (a.label?.startsWith("telemetry.decode.")) name = "解析遥测";

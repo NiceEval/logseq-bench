@@ -1,54 +1,35 @@
 import { createRoot } from "react-dom/client";
 import { AgentStatus } from "./ui/agent-status";
 import { CopyAction, StreamingMessage } from "./ui/streaming-message";
-import { ToolCallBlock } from "./ui/tool-call-block";
+import { ToolCallBlock, type ToolCall } from "./ui/tool-call-block";
 import type { Timing } from "./timing-model";
 
 type Message = {
-  sequence: number; role: "user" | "assistant"; turn: number; prompt?: string;
+  sequence: number; role: "user" | "assistant"; prompt?: string;
   text?: string; truncated?: boolean; terms?: string[];
 };
-type Call = {
-  sequence: number | null; command?: string; output?: string | null; state: string;
-  actions: string[]; inputTerms: string[]; outputTerms: string[]; exitCode?: number;
-  truncated: boolean; outputTruncated: boolean;
-};
 type Detail = {
-  calls: Call[]; messages: Message[]; spans: Timing[]; truncated: boolean;
+  calls: ToolCall[]; messages: Message[]; spans: Timing[]; truncated: boolean;
   checks: { state: string; name: string; reason?: string }[];
 };
 
-function Conversation({ message: m, model }: { message: Message; model: string }) {
+function Conversation({ message: m }: { message: Message }) {
   if (m.role === "user") return <li className="message user">
-    <header className="tool"><b>第 {m.turn} 轮 · 用户</b>
+    <header className="tool"><b>用户</b>
       {m.prompt && <CopyAction content={m.prompt} label="消息" />}</header>
     <p>{m.prompt ?? "题面未核实"}</p>
   </li>;
   const content = m.text ?? (m.terms?.length ? "提及 " + m.terms.join("、") : "未记录回复");
   return <li className="message assistant">
-    <StreamingMessage content={content} model={model} truncated={m.truncated} />
+    <StreamingMessage content={content} truncated={m.truncated} />
   </li>;
 }
 
-function CallBlock({ call }: { call: Call }) {
-  const name = call.actions.join(" · ");
-  const shell = "command" in call || "output" in call;
-  return <li>
-    <ToolCallBlock data={{
-      name: name === "其他工具调用" && shell ? "Shell" : name,
-      status: call.state === "completed" ? "success" : call.state === "failed" ? "error" : "unknown",
-      args: shell ? call.command : call.inputTerms?.join("、"),
-      result: shell ? call.output : call.outputTerms?.join("、"),
-      exitCode: call.exitCode, truncated: call.truncated, outputTruncated: call.outputTruncated,
-    }} />
-  </li>;
-}
-
-function TraceDetail({ detail, model, duration }: { detail: Detail; model: string; duration: number | null }) {
+function TraceDetail({ detail, duration }: { detail: Detail; duration: number | null }) {
   const { checks, calls, messages, spans } = detail;
   const events = [
-    ...messages.map(m => ({ sequence: m.sequence, node: <Conversation key={"m" + m.sequence} message={m} model={model} /> })),
-    ...calls.map((c, i) => ({ sequence: c.sequence ?? Infinity, node: <CallBlock key={"c" + i} call={c} /> })),
+    ...messages.map(m => ({ sequence: m.sequence, node: <Conversation key={"m" + m.sequence} message={m} /> })),
+    ...calls.map((c, i) => ({ sequence: c.sequence ?? Infinity, node: <li key={"c" + i}><ToolCallBlock data={c} /></li> })),
   ].sort((a,b) => a.sequence - b.sequence);
   return <>
     <AgentStatus spans={spans} duration={duration} />
@@ -66,8 +47,8 @@ function TraceDetail({ detail, model, duration }: { detail: Detail; model: strin
   </>;
 }
 
-export function mountDetail(host: HTMLElement, detail: Detail, model: string, duration: number | null) {
+export function mountDetail(host: HTMLElement, detail: Detail, duration: number | null) {
   const root = createRoot(host);
-  root.render(<TraceDetail detail={detail} model={model} duration={duration} />);
+  root.render(<TraceDetail detail={detail} duration={duration} />);
   return () => root.unmount();
 }

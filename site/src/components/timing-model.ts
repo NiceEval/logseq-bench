@@ -79,7 +79,7 @@ export function buildTiming(rows: Timing[]) {
       const endMs = turn?.startMs ?? group.endMs;
       if (endMs > cursor) steps.push({
         ...group, id: group.id + "-gap-" + i, parentId: group.id, status: "ok",
-        name: i === 0 ? "请求前" : turn ? "两轮之间" : "请求后", startMs: cursor, endMs,
+        name: i === 0 ? "请求前" : turn ? "请求间隔" : "请求后", startMs: cursor, endMs,
       });
       cursor = Math.max(cursor, turn?.endMs ?? endMs);
     }

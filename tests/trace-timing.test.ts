@@ -21,6 +21,7 @@ test("timing follows continuation and keeps a nested request without leaking its
   const { spans } = await loadDetail(query, "handoff", "@test");
   assert.deepEqual(pages, [undefined, "next"]);
   assert.equal(spans[1].parent, 0);
+  assert.equal(spans[1].name, "Codex 处理请求");
   assert.equal(spans[2].name, "销毁沙箱");
   assert.ok(!JSON.stringify(spans).includes("private"));
   const { groups, agentMs, elapsedMs } = buildTiming(spans);
@@ -53,6 +54,7 @@ test("the reviewed snapshot keeps complete linked phase data for every trace", (
   assert.ok(records.length);
   for (const { detail, summary } of records) {
     const rows: Timing[] = detail.spans;
+    assert.ok([...rows, ...detail.checks].every(item => !item.name.includes("轮")));
     const { groups, elapsedMs, agentMs } = buildTiming(rows);
     assert.ok(rows.every((s,i) => s.parent == null || (s.parent >= 0 && s.parent < i)));
     assert.equal(rows.at(-1)?.name, "销毁沙箱");

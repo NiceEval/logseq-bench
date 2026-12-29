@@ -1,11 +1,5 @@
 const $ = id => document.getElementById(id);
 const { records, prompts, revision, chartScopes, defaultScope, modelScope } = JSON.parse($("trace-index").textContent);
-const names = {
-  handoff: "调班查询", tasks: "同步待办", outline: "交接清单", tag: "标记决策", research: "研究笔记",
-  media: "电影笔记", event: "日记事件", query: "项目与设备", "read-later": "稍后读",
-  "mixin-tag": "补充联系人", "fact-check": "核对旧信息", weekly: "周报框架", cleanup: "整理笔记",
-  "missing-entity": "缺失信息", "error-guard": "归档防误改",
-};
 const stateLabels = { passed: "通过", failed: "未通过", error: "异常", unknown: "未知", completed: "完成" };
 const symbol = { passed: "✓", failed: "×", error: "!", unknown: "?", completed: "✓" };
 function icon(state) {
@@ -67,7 +61,7 @@ function start() {
     request = new AbortController();
     const { signal } = request;
     sync(r.run, r.key);
-    $("trace-title").textContent = names[r.task] + " · pilot/" + r.task;
+    $("trace-title").textContent = "pilot/" + r.task;
     $("trace-meta").textContent = experiment(r) + " · " + r.run.slice(0,8);
     body.textContent = "正在读取轨迹…";
     if (!dialog.open) dialog.showModal();
@@ -84,7 +78,7 @@ function start() {
       body.innerHTML = '<div class="metrics">' + verdict(r.verdict) +
         '<span>' + tokens(r) + ' Token</span><span>' + cost(r) +
         '</span><span>' + detail.calls.length + ' 次调用</span></div><div class="detail-content"></div>';
-      unmount = mountDetail(body.lastElementChild, detail, r.model, r.duration);
+      unmount = mountDetail(body.lastElementChild, detail, r.duration);
     } catch {
       if (signal.aborted) return;
       body.innerHTML = '轨迹加载失败。<button id="retry">重试</button>';
@@ -111,11 +105,10 @@ function start() {
       cells.filter(cell => cell.verdict === "failed").length + ' 未通过</span></div>';
     const rows = tasks.map((task, i) => {
       const cell = cells.find(c => c.task === task);
-      const label = names[task] ?? task;
+      const label = "pilot/" + task;
       const action = cell ? '<button type="button" data-key="' + esc(cell.key) + '" aria-haspopup="dialog" aria-label="查看' +
         esc(label) + '轨迹">查看轨迹 <span>›</span></button>' : "-";
-      return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><b>' + esc(label) +
-        '</b><code>pilot/' + esc(task) + '</code><p>' + esc(prompts[task]) + '</p></th>' +
+      return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><code>' + esc(label) + '</code><p>' + esc(prompts[task]) + '</p></th>' +
         '<td>' + (cell ? verdict(cell.verdict) : "-") + '</td><td>' + duration(cell?.duration) +
         '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> Token</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>';
     });

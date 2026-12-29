@@ -49,7 +49,7 @@ export async function listSummaries(query, includeHistory = false) {
 }
 
 export const reasons = new Map([
-  ["Agent completed the turn", "Codex 未正常完成本轮任务"],
+  ["Agent completed the turn", "Codex 未正常完成任务"],
   ["Saturday morning contact and temporary room", "当班人、临时房间或回复格式不符合要求"],
   ["当班人与临时房间正确", "当班人或临时房间不符合最新调班记录"],
   ["把回滚包放到值班机", "回滚包任务未按最新进展更新"],
@@ -208,7 +208,7 @@ async function projectAttempt(id, attempt, query) {
   } else if (["carried", "regraded", "accepted"].includes(state)) {
     verdict = "skipped";
     steps.push("沿用历史记录");
-    messages.push("本轮没有独立执行，不纳入排名");
+    messages.push("此次未独立执行，不纳入排名");
   } else {
     if (query) steps.push(...await timeline(attempt, query));
     steps.push(state === "interrupted" ? "运行中断" : "没有有效判分");

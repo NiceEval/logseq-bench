@@ -1,5 +1,12 @@
-// TUFFUI Streaming Message, restricted to published plain-text replies. See LICENSE.
+// TUFFUI Streaming Message, restricted to published replies. See LICENSE.
 import { useEffect, useRef, useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const formatting = [
+  "p", "br", "strong", "em", "del", "ul", "ol", "li", "blockquote", "pre", "code",
+  "h1", "h2", "h3", "h4", "h5", "h6", "hr", "table", "thead", "tbody", "tr", "th", "td",
+];
 
 export function CopyAction({ content, label }: { content: string; label: string }) {
   const [feedback, setFeedback] = useState("");
@@ -19,14 +26,16 @@ export function CopyAction({ content, label }: { content: string; label: string 
   }}>{feedback || "复制"}</button>;
 }
 
-export function StreamingMessage({ content, model, truncated }: {
-  content: string; model: string; truncated?: boolean;
+export function StreamingMessage({ content, truncated }: {
+  content: string; truncated?: boolean;
 }) {
-  return <article aria-label={model + " 回复"}>
+  return <article aria-label="Codex 回复">
     <header className="tool">
-      <b>Codex · {model}{truncated && " · 消息已截断"}</b>
+      <b>Codex{truncated && " · 消息已截断"}</b>
       {content && <CopyAction content={content} label="消息" />}
     </header>
-    <p dir="auto">{content}</p>
+    <div className="reply" dir="auto">
+      <Markdown remarkPlugins={[remarkGfm]} allowedElements={formatting} unwrapDisallowed>{content}</Markdown>
+    </div>
   </article>;
 }

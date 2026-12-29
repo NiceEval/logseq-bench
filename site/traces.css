@@ -21,8 +21,7 @@
 #evals tr>:last-child{padding-right:24px}
 #evals tr>:nth-child(n+4){text-align:right}
 #evals tbody th{white-space:normal;width:58%}
-#evals b{font-size:15px;font-weight:600}
-#evals code{margin-left:12px;font-size:12px}
+#evals code{font-size:15px;font-weight:600;color:var(--soft)}
 #evals p{margin:5px 0 0;color:var(--muted);line-height:1.55;font-size:13px;overflow-wrap:anywhere}
 #evals tr{position:relative}
 #evals tr:has(button):is(:hover,:focus-within){background:#083f48}
@@ -49,25 +48,35 @@ html:has(#trace-dialog[open]){overflow:hidden}
 #traces .hint{margin:0 0 16px}
 #traces :is(ul,ol){list-style:none;margin:0;padding:0}
 #traces .timeline{margin-left:5px;border-left:1px solid #8ec2c24a;padding-left:20px}
-.timeline li{position:relative;padding:10px 0}
-.timeline li:before{content:"";position:absolute;width:9px;height:9px;left:-25px;top:17px;border-radius:50%;background:#70b9c1;box-shadow:0 0 0 4px #002b36}
+.timeline>li{position:relative;padding:10px 0}
+.timeline>li:before{content:"";position:absolute;width:9px;height:9px;left:-25px;top:14px;border-radius:50%;background:#70b9c1;box-shadow:0 0 0 4px #002b36}
 .timeline p,#traces .checks p{margin:3px 0 0;line-height:1.6}
 .timeline p{color:var(--muted);font-size:13px}
 .timeline .user{padding:12px 15px;background:#01232c;border-radius:9px}
-.timeline li+li{margin-top:8px}
+.timeline>li+li{margin-top:8px}
 .timeline .assistant{padding:6px 0}
 .message b{color:var(--active);font-size:13px}
-.message p{color:var(--soft);font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
-.tool-call{border:1px solid var(--line);border-radius:9px;background:#01232c}
-.tool-call>button{padding:10px 14px;display:flex;align-items:center;gap:10px;width:100%;text-align:left;color:var(--muted);font-size:12px}
-.tool-call>button strong{margin-right:auto;color:var(--soft);font-size:14px;font-weight:500;overflow-wrap:anywhere}
-.tool-call>button span{flex:none}
+.message p,.reply{color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+.message p{white-space:pre-wrap}
+#traces .reply :is(ul,ol){list-style:revert;padding-left:1.5em}
+#traces .reply>*+*{margin-top:9px}
+#traces .reply :is(h1,h2,h3,h4,h5,h6){font-size:16px;line-height:1.5;margin:14px 0 5px}
+.reply strong,.reply :is(h1,h2,h3,h4,h5,h6){color:#f0f6f7;font-weight:600}
+.reply blockquote{margin:0;padding-left:12px;border-left:2px solid var(--active)}
+#traces .reply code{padding:2px 4px;border-radius:4px;background:#01232c;color:var(--soft)}
+.reply pre,.reply table{display:block;overflow:auto;max-width:100%;font-size:14px}
+.reply :is(th,td){padding:5px 9px;border:1px solid var(--line);text-align:left}
+.tool-call{border-radius:6px;background:#01232c}
+.tool-call>button{padding:7px 10px;display:flex;align-items:center;gap:10px;width:100%;text-align:left;color:var(--muted);font-size:12px}
+#traces .tool-call>button code{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
+.tool-call>button :is(span,small){flex:none}
 .tool-call .caret{font-size:20px;line-height:1}
 .tool-call [aria-expanded=true] .caret{transform:rotate(90deg)}
 .tool-call section{border-top:1px solid var(--line);padding:8px 12px;color:var(--muted);font-size:13px}
 .tool-call pre{max-height:38dvh;overflow:auto;margin:4px 0;padding:9px 12px;background:#001c23;border-radius:6px;color:var(--soft);font:13px/1.6 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 .copy-trace{font-size:12px;color:var(--link);padding:3px 5px;white-space:nowrap}
-.timeline li:has(.tool-call){padding:0}
+.timeline>li:has(.tool-call){padding:0}
+.timeline>li:has(.tool-call)+li:has(.tool-call){margin-top:3px}
 .checks li{padding:6px 0}
 .checks .state{align-self:flex-start;margin-top:2px}
 
@@ -145,7 +154,7 @@ html:has(#trace-dialog[open]){overflow:hidden}
   #evals button{padding:0}
   #trace-body{padding:0 14px 18px}
   #traces .timeline{padding-left:12px}
-  .timeline li:before{left:-16px;width:7px;height:7px}
+  .timeline>li:before{left:-16px;width:7px;height:7px}
   .timeline .user{padding:9px 10px}
   .tool-call pre{font-size:12px}
   .tool{gap:6px}
