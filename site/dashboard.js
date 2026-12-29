@@ -22,6 +22,18 @@ import { availableAxes, metrics } from "./efficiency.js";
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
   const percent = n => n == null ? "-" : Number(n.toFixed(1)) + "%";
+  const formatScoreNum = n => {
+    if (n == null || !Number.isFinite(n)) return "-";
+    const rounded = Math.round(n * 10) / 10;
+    const normalized = Object.is(rounded, -0) ? 0 : rounded;
+    return Number.isInteger(normalized) ? String(normalized) : normalized.toFixed(1);
+  };
+  const scoreSummary = scores => {
+    if (!scores || !Number.isFinite(scores.total)) return null;
+    const pct = percent(scores.total);
+    if (!scores.scored || !Number.isFinite(scores.earned) || !Number.isFinite(scores.possible)) return pct;
+    return pct + " (" + formatScoreNum(scores.earned) + "/" + formatScoreNum(scores.possible) + ")";
+  };
   const formatSpeed = ms => {
     if (ms == null) return "-";
     const s = Math.round(ms / 1000);
@@ -78,11 +90,16 @@ import { availableAxes, metrics } from "./efficiency.js";
     const rows = currentGroup.rows.map((row, i) => ({ row, i, total: points(row, "total") }));
     rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.i - b.i);
     let rank;
-    const header = ["#", byModel ? "模型" : "Logseq", "通过率", "总花销", "总 Token", "总耗时", "执行轨迹"];
+    const header = ["#", byModel ? "模型" : "Logseq", "得分", "总花销", "总 Token", "总耗时", "执行轨迹"];
     $("#ranking").innerHTML = '<table><thead><tr>' + header.map(h => '<th scope="col">' + h + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(({ row, i, total }, index) => {
         if (!index || rows[index - 1].total !== total) rank = index + 1;
-        const note = total === null ? (row.history.length ? "未完整" : "-") : percent(total);
+        const scores = selected(row)?.scores;
+        const note = total === null ? (row.history.length ? "未完整" : "-") : (
+          percent(total) + (scores?.scored && Number.isFinite(scores.earned) && Number.isFinite(scores.possible)
+            ? '<span class="points">' + formatScoreNum(scores.earned) + "/" + formatScoreNum(scores.possible) + "</span>"
+            : "")
+        );
         const color = colorFor(row, i);
         const run = selected(row) ?? row.history[0];
         const url = new URL(traceLink.href);
@@ -134,7 +151,7 @@ import { availableAxes, metrics } from "./efficiency.js";
       if (!Number.isFinite(scores?.[key]) || !Number.isFinite(scores.total)) return [];
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
-        x: minutes ? scores[key] / 60000 : scores[key], y: scores.total, rate: percent(scores.total),
+        x: minutes ? scores[key] / 60000 : scores[key], y: scores.total, rate: scoreSummary(scores),
         details: Object.entries(metrics).map(([axis, metric]) =>
           ({ label: metric.label, value: formats[axis](scores[metric.key]) })),
       }];

@@ -14,7 +14,7 @@ function record(experimentId: string = current, state = "completed") {
   const target = experimentId === "lui" ? "lui" : experimentId.endsWith("2.0.3") ? "2.0.3" : current;
   const flags = {
     ...graphFlags, ...(target === "lui" ? lui : { ...releases[target], release: target }),
-    target, skill: experimentId === "ab/with-skill",
+    target, skill: experimentId === "ab/with-skill" ? true : target !== "lui",
   };
   const execution = { ...modelConfig, model: String(modelConfig.model), adapter: { name: "codex" }, flags };
   const summary = { runId, experimentId, state };
@@ -141,4 +141,21 @@ test("ranking uses only SDK list and run projections with cache-inclusive usage 
     return { run };
   } }, { details: false });
   assert.deepEqual(results[0].cases, [{ id: "handoff", verdict: "passed", durationMs: 823, tokens: 102, costUsd: 0.045 }]);
+});
+
+test("scored attempts expose earned points, possible max and gate-zeroed state", async () => {
+  const { run, summary } = record("pilot/2.0.4");
+  Object.assign(run.plannedAttempts[0], {
+    verdict: "scored",
+    score: { state: "available", value: 7.5, bounds: { min: 0, max: 10 }, zeroedByGate: false },
+  });
+  const results = await readResults({ inspect({ kind }: { kind: string }) {
+    if (kind === "run.list") return { runs: [summary] };
+    assert.equal(kind, "run.get");
+    return { run };
+  } }, { details: false });
+  assert.deepEqual(results[0].cases, [{
+    id: "handoff", verdict: "scored", earned: 7.5, possible: 10, zeroedByGate: false,
+    durationMs: 823, tokens: null, costUsd: null,
+  }]);
 });

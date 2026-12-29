@@ -10,6 +10,7 @@ import { lui, modelConfig, releases } from "../src/runtime.ts";
 // Astro's dev daemon runs in site/ and its static build bundles this module
 // into a temporary directory. Use the project root in both execution modes.
 export const root = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
+export const expectedSkill = version => version !== "lui";
 const experiments = new Map([
   ...Object.keys(releases).map(v => ["versions/" + v, v]),
   ...Object.keys(releases).map(v => ["pilot/" + v, v]),
@@ -85,8 +86,12 @@ async function failureReasons(attempt, query) {
   if (/^@[a-z0-9]+$/i.test(locator)) {
     const { assertions } = await query.inspect({ kind: "attempt.assertions", locator, projection: "compact" });
     for (const assertion of assertions) {
-      if (assertion.entry?.decision?.gate !== "failed") continue;
-      const label = assertion.display?.label;
+      const gateFailed = assertion.entry?.decision?.gate === "failed";
+      const contrib = assertion.entry?.contribution;
+      const lostPoints = contrib?.state === "scored" && Number.isFinite(contrib.earned) &&
+        Number.isFinite(contrib.points) && contrib.earned < contrib.points;
+      if (!gateFailed && !lostPoints) continue;
+      const label = assertion.display?.label ?? assertion.check?.label;
       if (reasons.has(label)) problems.add(reasons.get(label));
       if (typeof label === "string" && label.startsWith("Existing tag on original decision: ")) {
         problems.add("原纪要中的决策块未正确关联已有标签");
@@ -191,17 +196,28 @@ function extractUsage(attempt) {
   return { tokens: total, costUsd: cost };
 }
 
+function extractScore(attempt) {
+  const score = attempt.score;
+  if (!score || typeof score !== "object") return { earned: null, possible: null, zeroedByGate: false };
+  const earned = availableNumber(score);
+  const possible = score.state === "available" && Number.isFinite(score.bounds?.max) ? score.bounds.max : null;
+  return { earned, possible, zeroedByGate: score.zeroedByGate === true };
+}
+
 async function projectAttempt(id, attempt, query) {
   const { state, durationMs: time } = attempt;
   const durationMs = (availableNumber(time) ?? -1) >= 0 ? time.value : null;
   const { tokens, costUsd } = extractUsage(attempt);
+  const { earned, possible, zeroedByGate } = extractScore(attempt);
   const steps = [];
   let messages = [];
   let verdict = "error";
-  if (state === "executed" && attempt.outcome === "completed" && ["passed", "failed"].includes(attempt.verdict)) {
+  if (state === "executed" && attempt.outcome === "completed" && ["scored", "passed", "failed"].includes(attempt.verdict)) {
     verdict = attempt.verdict;
     if (query) steps.push(...await timeline(attempt, query));
-    if (query && verdict === "failed") messages = await failureReasons(attempt, query);
+    if (query && (verdict === "failed" || (verdict === "scored" && earned !== null && possible !== null && earned < possible))) {
+      messages = await failureReasons(attempt, query);
+    }
   } else if (attempt.verdict === "skipped" || state === "not-dispatched") {
     verdict = "skipped";
     steps.push("本题未执行");
@@ -214,7 +230,8 @@ async function projectAttempt(id, attempt, query) {
     steps.push(state === "interrupted" ? "运行中断" : "没有有效判分");
     messages.push("请在本地检查 NiceEval 运行记录");
   }
-  const result = { id, verdict, durationMs, tokens, costUsd };
+  const scoreFields = verdict === "scored" ? { earned, possible, zeroedByGate } : {};
+  const result = { id, verdict, ...scoreFields, durationMs, tokens, costUsd };
   return query ? { ...result, steps, actions: await toolCalls(attempt, query), reasons: messages } : result;
 }
 
@@ -224,7 +241,7 @@ export function eligibleVersion({ runId, experimentId, state, adapter, flags, mo
   if (!version || !["active", "completed", "failed", "interrupted"].includes(state)) return;
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runId)) return;
   const expected = version === "lui" ? lui : { ...releases[version], release: version };
-  if (adapter?.name !== "codex" || flags?.target !== version || flags.skill !== false ||
+  if (adapter?.name !== "codex" || flags?.target !== version || flags.skill !== expectedSkill(version) ||
       !Object.entries(expected).every(([key, val]) => flags[key] === val)) return;
   if (!Object.entries(graph).every(([key, val]) => flags[key] === val)) return;
   if (typeof model !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,95}$/i.test(model) || /^(sk-|gh[pousr]_|github_pat_)/i.test(model) ||

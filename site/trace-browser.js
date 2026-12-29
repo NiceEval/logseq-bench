@@ -1,9 +1,24 @@
 const $ = id => document.getElementById(id);
 const { records, prompts, revision, chartScopes, defaultScope, modelScope } = JSON.parse($("trace-index").textContent);
-const stateLabels = { passed: "通过", failed: "未通过", error: "异常", unknown: "未知", completed: "完成" };
-const symbol = { passed: "✓", failed: "×", error: "!", unknown: "?", completed: "✓" };
+const stateLabels = { scored: "已计分", passed: "通过", partial: "部分得分", failed: "未通过", error: "异常", unknown: "未知", completed: "完成" };
+const symbol = { scored: "★", passed: "✓", partial: "◐", failed: "×", error: "!", unknown: "?", completed: "✓" };
 function icon(state) {
   return '<span class="state ' + state + '" role="img" aria-label="' + stateLabels[state] + '">' + symbol[state] + '</span>';
+}
+function fmtScore(n) {
+  if (n == null || !Number.isFinite(n)) return "-";
+  const rounded = Math.round(n * 10) / 10;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return Number.isInteger(normalized) ? String(normalized) : normalized.toFixed(1);
+}
+function cellResult(record) {
+  if (record.verdict !== "scored") return verdict(record.verdict);
+  const earned = record.earned;
+  const possible = record.possible;
+  if (!Number.isFinite(earned) || !Number.isFinite(possible) || possible <= 0) return verdict("unknown");
+  const tone = earned >= possible ? "passed" : earned > 0 ? "partial" : "failed";
+  const gateTag = record.zeroedByGate ? '<span class="gate-badge">红线归零</span>' : "";
+  return '<span class="verdict ' + tone + '">' + icon(tone) + fmtScore(earned) + " / " + fmtScore(possible) + '</span>' + gateTag;
 }
 const seconds = ms => (ms / 1000).toFixed(1) + " 秒";
 function duration(ms) {
@@ -80,7 +95,7 @@ function start() {
         import("./src/components/TraceDetail.tsx"),
       ]);
       if (signal.aborted) return;
-      body.innerHTML = '<div class="metrics">' + verdict(r.verdict) +
+      body.innerHTML = '<div class="metrics">' + cellResult(r) +
         '<span>' + tokens(r) + ' Token</span><span>' + cost(r) +
         '</span><span>' + detail.calls.length + ' 次调用</span></div><div class="detail-content"></div>';
       unmount = mountDetail(body.lastElementChild, detail, r.duration);
@@ -102,22 +117,33 @@ function start() {
     sync(id);
     const [r] = cells;
     const tasks = Object.keys(prompts);
-    const passed = cells.filter(cell => cell.verdict === "passed").length;
+    const scoredCells = cells.filter(cell => cell.verdict === "scored" && Number.isFinite(cell.earned) && Number.isFinite(cell.possible) && cell.possible > 0);
+    const totalsHtml = scoredCells.length > 0 ? (() => {
+      const earned = scoredCells.reduce((sum, cell) => sum + cell.earned, 0);
+      const possible = scoredCells.reduce((sum, cell) => sum + cell.possible, 0);
+      const ratio = possible > 0 ? Number(((earned * 100) / possible).toFixed(1)) + "%" : "-";
+      const gated = scoredCells.filter(cell => cell.zeroedByGate).length;
+      return (r.state === "active" ? "评测中 · " : "") + tasks.length + ' 道 eval　<span class="passed">总分 ' +
+        fmtScore(earned) + " / " + fmtScore(possible) + "（" + ratio + "）</span>" +
+        (gated ? '　<span class="failed">' + gated + " 题红线归零</span>" : "");
+    })() : (
+      (r.state === "active" ? "评测中 · " : "") + tasks.length + ' 道 eval　<span class="passed">' +
+      cells.filter(cell => cell.verdict === "passed").length + ' 通过</span>　<span class="failed">' +
+      cells.filter(cell => cell.verdict === "failed").length + ' 未通过</span>'
+    );
     $("summary").innerHTML = '<div><h2>' + esc(r.experiment) + '</h2><div class="meta">' +
       esc(experiment(r)) + ' · ' + dateText(r.date) + ' · ' + id.slice(0,8) +
-      '</div></div><div class="totals">' + (r.state === "active" ? "评测中 · " : "") +
-      tasks.length + ' 道 eval　<span class="passed">' + passed + ' 通过</span>　<span class="failed">' +
-      cells.filter(cell => cell.verdict === "failed").length + ' 未通过</span></div>';
+      '</div></div><div class="totals">' + totalsHtml + '</div>';
     const rows = tasks.map((task, i) => {
       const cell = cells.find(c => c.task === task);
       const label = "pilot/" + task;
       const action = cell ? '<button type="button" data-key="' + esc(cell.key) + '" aria-haspopup="dialog" aria-label="查看' +
         esc(label) + '轨迹">查看轨迹 <span>›</span></button>' : "-";
       return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><code>' + esc(label) + '</code><p>' + esc(prompts[task]) + '</p></th>' +
-        '<td>' + (cell ? verdict(cell.verdict) : "-") + '</td><td>' + duration(cell?.duration) +
+        '<td>' + (cell ? cellResult(cell) : "-") + '</td><td>' + duration(cell?.duration) +
         '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> Token</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>';
     });
-    $("evals").innerHTML = '<table><thead><tr><th>#</th><th>Eval</th><th>结果</th><th>耗时</th>' +
+    $("evals").innerHTML = '<table><thead><tr><th>#</th><th>Eval</th><th>' + (scoredCells.length > 0 ? "得分" : "结果") + '</th><th>耗时</th>' +
       '<th>Token</th><th>花销</th><th>Trace</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>';
   }
   $("evals").onclick = event => {

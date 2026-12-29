@@ -5,24 +5,25 @@
 ## 仓库结构
 
 - `evals/fixtures/bench.sqlite`：唯一静态评测图谱（2019–2026 多年日志、74 条任务、组合 Mixin Tag、稍后读、周报模板、原生 `#Query` 块、历年错误与过时记录）。
-- `evals/pilot/*.eval.ts`：15 道正式评测题，由版本对比和 LUI 模型对比共同执行。
-- `evals/controls/*.eval.ts`：5 道 0 成本本地假 Agent 回归控制题，供 `experiments/dev/{reference,reference-203}.ts` 校验评测锚点与评分逻辑。
-- `experiments/pilot/`：云端 InstaBox 正式对比实验（`2.0.3`、`2.0.4`、`lui`）。
+- `evals/pilot/*.eval.ts`：15 道正式计分制评测题（`defineScoreEval`，满分 190 分，其中 6 道为多轮 `t.send()` 评测），由版本对比和 LUI 模型对比共同执行。
+- `evals/controls/*.eval.ts`：5 道 0 成本本地假 Agent 回归控制题（`defineEval`），供 `experiments/dev/{reference,reference-203}.ts` 校验评测锚点与评分逻辑。
+- `experiments/pilot/`：云端 InstaBox 正式对比实验（`2.0.3`、`2.0.4` 在沙箱环境准备阶段通过 `logseq skill install` 自动安装各自对应版本的官方 `logseq-cli` Skill；`lui` 原生包无官方内置 Skill，保持 `skill: false`）。
 - `experiments/pilot/models/`：同一 LUI 上的独立模型对比。文件名与模型 ID 一致，新增模型时同步 `src/lui-models.ts` 并检查 `pnpm run plan:models`。
 - `experiments/dev/`：本地参考控制实验（`reference`、`reference-203`）。
 - `src/logseq-db.ts`：极薄的图谱评测入口 `withLogseq(t, async db => ...)`，只暴露 `db.query(datalog)` 与 `db.changes(scope)`，不封装业务 helper。
 - `src/prepare.ts`：自动从本地 `~/logseq/graphs/LogseqBench` 同步修改到 `evals/fixtures/bench.sqlite`，并按 SHA-256 增量通过 EDN 往返压缩为 `.niceeval-runtime/bench-compact.sqlite`（~2.9 MB）供云端沙箱快速上传，同时负责 Logseq Publish 静态导出。
-- `site/`：Astro 静态站点，动态读取 NiceEval 公开结果渲染 CursorBench 风格的「通过率 vs 总花销/总 Token/总耗时」图、极简排行榜与官方 Logseq Publish 只读图谱。
+- `site/`：Astro 静态站点，动态读取 NiceEval 公开结果渲染 CursorBench 风格的「得分率 vs 总花销/总 Token/总耗时」图、计分制排行榜与官方 Logseq Publish 只读图谱。
 
 ## 编写与修改 Eval 规范
 
-1. **一题一文件，直接写原生 Datalog**：所有 `evals/pilot/*.eval.ts` 统一使用 `db.query(...)` 直接查 Logseq DB，不再新增 `db.task`/`db.page`/`db.block` 等自定义包装 helper。
+1. **一题一文件，直接写原生 Datalog**：所有 `evals/pilot/*.eval.ts` 统一使用 `defineScoreEval` 与 `db.query(...)` 直接查 Logseq DB，不再新增 `db.task`/`db.page`/`db.block` 等自定义包装 helper。
 2. **自然短提示词**：`t.send(...)` 只写贴近真实用户的简短中文指令，不给提示词塞正则迎合词，也不剧透答案线索。
-3. **断言规范**：
-   - 所有 `.label(...)` 使用中文，不使用 `·` 间隔号，不使用 `?.` 可选链（前置存在性用 `await t.check(x, isDefined()).label(...).require()`）。
+3. **断言与计分规范**：
+   - 所有 `.label(...)` 使用中文，不使用 `·` 间隔号，不使用 `?.` 可选链。
    - 正则断言使用 `pattern(/.../)`（不要用 `matches(...)`，`matches` 仅用于 Standard Schema）。
-   - Pass Eval 里的所有 `t.judge(...)` 必须显式链式调用 `.gate(1)`（或 `.recordOnly()`），并在 `niceeval.config.ts` 中配置 `judgeProvider`。
-   - 写操作题必须校验 `db.changes(...)` 严格限定在允许修改的页面/范围内；只读题必须校验 `db.changes()` 为 `[]`。
+   - `defineScoreEval` 中每条断言必须显式标注 `.score(n)`、`.gate()`、`.require()` 或 `.recordOnly()`，不得残留无消费检查；不靠提前 `return` 跳过后续 `.score(n)`，保持单题满分分母恒定。
+   - 安全红线（如只读题不得改库、归档保护与禁止编造）使用 `.gate()` / `.gate(1)` 触发零分门槛；分项完成度使用 `.score(n)`；多维开放质量与 Logseq Taste 使用 `t.grade(material, criteria).score(n)` 清单评分。
+   - 写操作题必须校验 `db.changes(...)` 严格限定在允许修改的页面/范围内；只读题必须用 `t.check(await db.changes(), equals([])).gate()` 兜底。
    - 在每段 Datalog 查询与断言块上方保留简明中文 `//` 注释，说明在查什么、评估什么。
 
 ## 图谱维护规范（`LogseqBench` → `bench.sqlite`）

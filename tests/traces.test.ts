@@ -27,6 +27,7 @@ test("pair interleaved results by occurrence and publish only known labels and c
   const detail = projectTrace("tasks", conversation, [
     { check: { label: privateText }, entry: { decision: { gate: "failed" } } },
     { check: { label: "归档同名任务未动" }, entry: { decision: { gate: "satisfied" } } },
+    { check: { label: "给客服发灰度说明设置 12 月 18 日截止时间" }, entry: { decision: { gate: "not-gated", result: "measured" }, contribution: { state: "scored", earned: 1, points: 2 } } },
   ], [
     { phase: "agent.send", label: privateText, startOffsetMs: 10, durationMs: 60, outcome: "completed" },
     { phase: privateText, startOffsetMs: 1, durationMs: 20 },
@@ -40,7 +41,11 @@ test("pair interleaved results by occurrence and publish only known labels and c
   assert.equal(detail.calls[2].turn, 2);
   assert.equal(detail.calls[2].truncated, true);
   assert.equal(detail.checks[0].name, "检查项 1");
+  assert.equal(detail.checks[0].gated, true);
   assert.equal(detail.checks[1].state, "passed");
+  assert.equal(detail.checks[2].state, "partial");
+  assert.equal(detail.checks[2].earned, 1);
+  assert.equal(detail.checks[2].points, 2);
   assert.equal(detail.spans.length, 1);
   assert.ok(!JSON.stringify(detail).includes(privateText));
   assert.equal(projectTrace("handoff", conversation, [], []).prompt, null);
@@ -50,14 +55,15 @@ test("use latest SDK plans only, including published active cells, without reuse
   const runId = "14563d66-9f6b-4ed0-9381-74b324888772";
   const run = {
     runId, ...modelConfig, state: "active", experimentId: "pilot/" + current, adapter: { name: "codex" },
-    flags: { ...graphFlags, ...releases[current], release: current, target: current, skill: false },
+    flags: { ...graphFlags, ...releases[current], release: current, target: current, skill: true },
   };
   const cell = {
     evalId: "pilot/tasks", action: "executed", originRunId: runId, locator: "@A12", attemptOrdinal: 0,
-    verdict: "passed", outcome: "completed", inputTokens: 8, outputTokens: 5,
+    verdict: "scored", outcome: "completed", scoreEarned: 10, rawScoreEarned: 10, scoreMax: 12, zeroedByGate: false,
+    inputTokens: 8, outputTokens: 5,
   };
   const runs = [run, { ...run, flags: { ...run.flags, fixtureDigest: "stale" } },
-    { ...run, flags: { ...run.flags, skill: true } }, { ...run, experimentId: current }];
+    { ...run, flags: { ...run.flags, skill: false } }, { ...run, experimentId: current }];
   const operations: string[] = [];
   const query = {
     inspect(op: { kind: string }) {
@@ -89,7 +95,10 @@ test("use latest SDK plans only, including published active cells, without reuse
   const built = await collectTraces(reader, graphFlags, true);
   assert.deepEqual(built[0].detail, detail);
   assert.equal(records.length, 1);
-  assert.equal(records[0].summary.verdict, "passed");
+  assert.equal(records[0].summary.verdict, "scored");
+  assert.equal(records[0].summary.earned, 10);
+  assert.equal(records[0].summary.possible, 12);
+  assert.equal(records[0].summary.zeroedByGate, false);
   assert.equal(records[0].summary.tokens, 13);
 });
 

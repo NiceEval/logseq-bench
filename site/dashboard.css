@@ -20,6 +20,7 @@
 #ranking tbody tr:has(a):is(:hover,:focus-within,.highlight){background:#195d6c44}
 #ranking tbody tr:last-child>*{border-bottom:0}
 #ranking .earned{color:var(--active);font-size:17px;font-weight:600}
+#ranking .points{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
 #ranking .pending{color:var(--muted)}
 #ranking a{color:#b7d5d5}
 #ranking a::after{content:"";position:absolute;inset:0}

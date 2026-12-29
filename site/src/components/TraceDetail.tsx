@@ -5,17 +5,29 @@ import { ToolCallBlock, type ToolCall } from "./ui/tool-call-block";
 import type { Timing } from "./timing-model";
 
 type Message = {
-  sequence: number; role: "user" | "assistant"; prompt?: string;
+  sequence: number; turn?: number; role: "user" | "assistant"; prompt?: string;
   text?: string; truncated?: boolean; terms?: string[];
 };
+type Check = {
+  state: "passed" | "partial" | "failed" | "unknown"; name: string; reason?: string;
+  earned?: number | null; points?: number; gated?: boolean;
+};
 type Detail = {
-  calls: ToolCall[]; messages: Message[]; spans: Timing[]; truncated: boolean;
-  checks: { state: string; name: string; reason?: string }[];
+  calls: ToolCall[]; messages: Message[]; spans: Timing[]; truncated: boolean; checks: Check[];
 };
 
-function Conversation({ message: m }: { message: Message }) {
+const checkStates = {
+  passed: ["✓", "通过"], partial: ["◐", "部分得分"], failed: ["×", "未通过"], unknown: ["?", "未知"],
+} as const;
+// 保留一位小数，整数不带小数点
+const formatScore = (n: number) => {
+  const rounded = Math.round(n * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+};
+
+function Conversation({ message: m, multiTurn }: { message: Message; multiTurn: boolean }) {
   if (m.role === "user") return <li className="message user">
-    <header className="tool"><b>用户</b>
+    <header className="tool"><b>{multiTurn ? "第 " + (m.turn ?? 1) + " 轮 · 用户" : "用户"}</b>
       {m.prompt && <CopyAction content={m.prompt} label="消息" />}</header>
     <p>{m.prompt ?? "题面未核实"}</p>
   </li>;
@@ -27,8 +39,10 @@ function Conversation({ message: m }: { message: Message }) {
 
 function TraceDetail({ detail, duration }: { detail: Detail; duration: number | null }) {
   const { checks, calls, messages, spans } = detail;
+  const multiTurn = messages.filter(m => m.role === "user").length > 1;
   const events = [
-    ...messages.map(m => ({ sequence: m.sequence, node: <Conversation key={"m" + m.sequence} message={m} /> })),
+    ...messages.map(m => ({ sequence: m.sequence,
+      node: <Conversation key={"m" + m.sequence} message={m} multiTurn={multiTurn} /> })),
     ...calls.map((c, i) => ({ sequence: c.sequence ?? Infinity, node: <li key={"c" + i}><ToolCallBlock data={c} /></li> })),
   ].sort((a,b) => a.sequence - b.sequence);
   return <>
@@ -38,11 +52,16 @@ function TraceDetail({ detail, duration }: { detail: Detail; duration: number | 
     <ol className="timeline">{events.length ? events.map(e => e.node) : <li>暂无执行记录</li>}</ol>
     <h3>判分依据</h3>
     <ul className="checks">{checks.length ? checks.map((c,i) => <li key={i}>
-      <span className={"state " + c.state} role="img"
-        aria-label={c.state === "passed" ? "通过" : c.state === "failed" ? "未通过" : "未知"}>
-        {c.state === "passed" ? "✓" : c.state === "failed" ? "×" : "?"}
+      <span className={"state " + c.state} role="img" aria-label={checkStates[c.state][1]}>
+        {checkStates[c.state][0]}
       </span>
-      <div>{c.name}{c.reason && <p className="failed">{c.reason}</p>}</div>
+      <div>
+        <div className="check-head"><span>{c.name}</span>
+          {c.points != null && <span className="check-score">{formatScore(c.earned ?? 0)} / {formatScore(c.points)} 分</span>}
+          {c.gated && <span className="gate-badge">红线</span>}
+        </div>
+        {c.reason && <p className="failed">{c.reason}</p>}
+      </div>
     </li>) : <li>暂无检查记录</li>}</ul>
   </>;
 }

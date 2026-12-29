@@ -47,6 +47,27 @@ test("partial attempts can open their run but cannot form a score together", () 
   assert.equal(active.history[0].id, "active");
 });
 
+test("comparisons preserves scored attempt totals and percentages across tabs", () => {
+  const scored = (run: string, model: string, version: string, earned: number, possible: number) =>
+    cases.map(task => ({
+      run, model, version, task, reasoning: modelConfig.reasoningEffort, state: "completed",
+      verdict: "scored", earned, rawEarned: earned, possible, zeroedByGate: false,
+      tokens: 10, duration: 500, cost: 1, date: "2026-12-29T00:00:00Z",
+    }));
+  const { groups, models } = comparisons([
+    ...scored("v204", modelConfig.model, "2.0.4", 9, 12),
+    ...scored("lui-run", modelConfig.model, "lui", 10, 12),
+    ...scored("ds-run", luiModels[0], "lui", 6, 12),
+  ]);
+  const v204 = groups[0].rows.find((r: { version: string }) => r.version === "2.0.4")!;
+  assert.equal(v204.history[v204.selected].scores.scored, true);
+  assert.equal(v204.history[v204.selected].scores.total, 75);
+  assert.equal(v204.history[v204.selected].scores.earned, 9 * cases.length);
+  assert.equal(v204.history[v204.selected].scores.possible, 12 * cases.length);
+  const ds = models[0].rows.find((r: { label: string }) => r.label === luiModels[0])!;
+  assert.equal(ds.history[ds.selected].scores.total, 50);
+});
+
 test("dialog events retain order, public terms and verified prompts without raw content", () => {
   const hidden = "PRIVATE-command-or-diagnostic";
   const { messages, calls } = projectTrace("handoff", { items: [

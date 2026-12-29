@@ -21,11 +21,11 @@ The notebook loads only when its section enters the viewport.
 ### Score and efficiency chart
 
 The scatter plot uses the same selected runs, colors and trace links as the
-leaderboard. Plot pass rate against cost, tokens or duration, with lower usage
+leaderboard. Plot score rate against cost, tokens or duration, with lower usage
 on the right. Omit missing observations and hide the chart for a comparison
 with fewer than two scored runs. Do not connect independent runs.
 Keep point labels to the run name. Hovering a point, its label or its table
-row shows pass rate, cost, tokens and duration. Keyboard focus exposes the
+row shows score, cost, tokens and duration. Keyboard focus exposes the
 same details. Keep labels clickable while the tooltip is open.
 The dashboard owns the selected comparison and metric. The chart module
 owns the TanStack Charts host and releases it when the chart is hidden.

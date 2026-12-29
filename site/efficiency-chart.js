@@ -75,7 +75,7 @@ export function scatter(data, format) {
       },
       content: ([{ datum }]) => ({
         title: datum.label, color: datum.color,
-        rows: [{ label: "通过率", value: datum.rate }, ...datum.details],
+        rows: [{ label: "得分", value: datum.rate }, ...datum.details],
       }),
     },
   });
@@ -83,7 +83,7 @@ export function scatter(data, format) {
 
 export function renderChart(host, data, label, format) {
   const options = {
-    ariaLabel: "通过率与" + label + "，方向键切换实验，回车查看执行轨迹",
+    ariaLabel: "得分率与" + label + "，方向键切换实验，回车查看执行轨迹",
     definition: scatter(data, format),
     onRender: positionLabels,
     onFocusChange(point) {

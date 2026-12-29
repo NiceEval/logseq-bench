@@ -5,8 +5,9 @@
 ## 特性亮点
 
 - **真实多年演化图谱（`evals/fixtures/bench.sqlite`）**：包含 2019–2026 年 41 篇日志、74 条含历史遗留/搁置/取消状态的任务、23 位从大学到工作的人物档案、历年年终总结、过时/乌龙/已推翻的历史信息、稍后读队列、组合 Mixin Tag（`#Telegram`、`#GitHub`、`#保修中`、`#公司资产`、`#力荐` 等）、周报模板与原生 `#Query` 视图。
-- **15 道高区分度评测题（`evals/pilot/`）**：全部直接使用原生 Logseq Datalog `db.query(...)` 校验结果，覆盖只读多跳检索、跨年事实纠偏、两轮稍后读讨论与状态流转、任务同步、大纲整理、决策归档、研究写作、组合标签写入、周报模板新建、脏页发现与整理、缺失实体拒答与归档防误改，并对写操作叠加 **Logseq Taste Agent-as-Judge（`t.judge(...).gate(1)`）** 评审。
-- **可视化站点与只读图谱（`site/`）**：Astro 静态站动态读取 NiceEval 公开结果，提供「通过率 vs 总花销 / 总 Token / 总耗时」对比图、极简排行榜，以及由官方 Logseq 2.0.4 Publish 导出的可交互只读图谱。
+- **15 道高区分度计分制评测题（`evals/pilot/`，满分 190 分，含 6 道多轮 `t.send()` 题）**：全部采用 NiceEval `defineScoreEval` 并直接使用原生 Logseq Datalog `db.query(...)` 校验结果；只读与归档安全红线采用 `.gate()` 零分门槛，其余任务按多轮上下文承接、原位编辑、嵌套子块、跨页双链、强类型属性、范围洁净度与 `t.grade(...)` 清单评分累计得分。
+- **环境准备阶段自动安装对应版本 Skill**：`2.0.3` 与 `2.0.4` 在沙箱 `sandbox.prepare` 阶段直接通过对应发行版的 `logseq skill install` 将官方 `logseq-cli` Skill 安装到工作区并校验一致性；`LUI` 原生包不附带官方 HTTP API Skill，如实保持 `skill: false`。
+- **可视化站点与只读图谱（`site/`）**：Astro 静态站动态读取 NiceEval 公开结果，提供「得分率 vs 总花销 / 总 Token / 总耗时」对比图、计分制排行榜与官方 Logseq 2.0.4 Publish 只读图谱。
 
 ## 评测题一览（15 题）
 

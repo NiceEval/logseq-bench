@@ -32,8 +32,12 @@
 .verdict{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .state{width:19px;height:19px;flex:none;display:inline-grid;place-items:center;background:color-mix(in srgb,currentColor 12%,transparent);border-radius:50%;font-size:14px;font-weight:600;line-height:1}
 .passed,.completed{color:var(--good)}
+.partial,.unknown{color:#eac280}
 .failed,.error{color:var(--bad)}
-.unknown{color:#eac280}
+.gate-badge,.check-score{display:inline-block;margin-left:8px;font-size:12px;vertical-align:middle}
+.gate-badge{padding:1px 6px;border-radius:4px;color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.check-score{color:var(--muted)}
+.check-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
 .empty{padding:52px;text-align:center}
 .empty p,.warning{margin:16px;color:var(--muted)}
 .empty a{color:var(--active)}
