@@ -5,6 +5,8 @@ import { lui } from "../src/runtime.ts";
 
 const dist = new URL("./dist/", import.meta.url);
 const graph = new URL("graph/", dist);
+const release = process.env.LOGSEQ_BENCH_RELEASE === "1";
+const base = release ? "/logseq-bench/" : "/";
 
 test("the landing page contains one comparison and links to Publish", () => {
   const page = readFileSync(new URL("index.html", dist), "utf8");
@@ -16,7 +18,8 @@ test("the landing page contains one comparison and links to Publish", () => {
     assert.deepEqual(group.rows.map((row: { label: string }) => row.label),
       ["2.0.3", "2.0.4", "LUI " + lui.revision]);
   }
-  assert.match(page, /<iframe[^>]*src="\/graph\/index\.html"/);
+  assert.ok(page.match(/<iframe[^>]+>/)?.[0].includes(`src="${base}graph/index.html"`));
+  assert.ok(page.includes(`href="${base}traces/"`));
   assert.doesNotMatch(page, /如何比较版本|查看运行命令|id="method"|href="#method"|id="cases"/);
   assert.equal(page.match(/<button[^>]*data-run/g)?.length, 1);
   assert.match(page, /<dialog[^>]*id="run".*?pnpm run bench.*?<\/dialog>/s);
@@ -47,4 +50,23 @@ test("the published bundles batch the snapshot and defer indexing during restore
   const main = readFileSync(new URL("static/js/main.js", graph), "utf8");
   assert.ok(worker.includes("new R(null,2,[VJa,!0,HUa,!0],null);Nlb?"), "missing batch reset");
   assert.ok(main.includes("!$APP.m(i1b.J(yq()))&&$APP.m(Zbb("), "missing index scheduler guard");
+});
+
+test("release pages and trace details resolve under the same site prefix", { skip: !release }, () => {
+  const page = readFileSync(new URL("traces/index.html", dist), "utf8");
+  assert.ok(page.includes(`href="${base}#scores"`));
+  for (const html of [page, readFileSync(new URL("index.html", dist), "utf8")]) {
+    for (const [, path] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
+      assert.ok(path.startsWith(base), "Escaped site prefix: " + path);
+      if (path.includes("/_astro/")) assert.ok(existsSync(new URL(path.slice(base.length), dist)));
+    }
+  }
+  const index = page.match(/<script[^>]*id="trace-index"[^>]*>(.*?)<\/script>/s);
+  assert.ok(index);
+  const { records } = JSON.parse(index[1]);
+  assert.ok(records.length > 0);
+  for (const { key } of records) {
+    const detail = JSON.parse(readFileSync(new URL(`traces/${key}.json`, dist), "utf8"));
+    assert.ok(Array.isArray(detail.calls) && Array.isArray(detail.checks));
+  }
 });

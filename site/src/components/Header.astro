@@ -1,14 +1,14 @@
 ---
 import logo from "../../vendor/logseq.png";
 const { traces = false } = Astro.props;
-const home = traces ? "/" : "";
+const home = traces ? import.meta.env.BASE_URL : "";
 ---
 <header id="top">
   <a href={home || "#top"} class="brand"><img class="app-logo-link" src={logo.src} width="32" height="32" alt="">Logseq Bench</a>
   <nav aria-label="站点导航">
     <a href={home + "#scores"}>排行榜</a>
     <a href={home + "#trends"}>成绩趋势</a>
-    <a href="/traces/" aria-current={traces ? "page" : undefined}>执行轨迹</a>
+    <a href={import.meta.env.BASE_URL + "traces/"} aria-current={traces ? "page" : undefined}>执行轨迹</a>
     <a href={home + "#graph"}>图谱</a>
   </nav>
   <button class="run bg-logseq-600 rounded-lg" data-run><span aria-hidden="true">›_</span> 运行评测</button>

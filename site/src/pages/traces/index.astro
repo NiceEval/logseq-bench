@@ -23,7 +23,7 @@ const index = JSON.stringify({ records, prompts, revision: lui.revision }).repla
 <body>
   <Header traces />
   <main id="traces">
-    <a id="back" href="/#scores">← 返回排行榜</a>
+    <a id="back" href={import.meta.env.BASE_URL + "#scores"}>← 返回排行榜</a>
     <div class="trace-heading">
       <h1>执行轨迹 <span>Agent Trace</span></h1>
       {records.length > 0 && <label>实验<select id="experiment"></select></label>}
@@ -46,7 +46,7 @@ const index = JSON.stringify({ records, prompts, revision: lui.revision }).repla
       <section class="surface empty">
         <h2>暂无可展示的执行轨迹</h2>
         <p>完成一次 Codex 评测后，重新构建站点即可查看逐题记录。</p>
-        <a href="/#scores">返回排行榜 →</a>
+        <a href={import.meta.env.BASE_URL + "#scores"}>返回排行榜 →</a>
       </section>
     )}
     <noscript>请启用 JavaScript 查看执行轨迹。</noscript>

@@ -1,0 +1,97 @@
+name: Logseq Bench
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the published image
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: logseq-bench-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    # Logseq's pinned native keytar binary is built for Linux x64.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          runtime: node@26.15.1
+          cache: true
+          install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec tsc
+      - run: pnpm run check:site
+      - run: pnpm run lint
+      # Pilot imports require local sandbox uploads, including an expiring LUI artifact.
+      - name: Check both reference experiments without running attempts
+        run: pnpm run ne exp --experiment dev/reference --experiment dev/reference-203 --dry=check
+      - run: pnpm test
+      - name: Install Logseq runtime dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsecret-1-0
+      - name: Build and test the published site
+        env:
+          LOGSEQ_BENCH_RELEASE: "1"
+        run: pnpm run test:site
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: site
+          path: site/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && vars.APP_RELEASE_TS_CLIENT_ID != '' &&
+        vars.APP_RELEASE_TS_AUDIENCE != '' && vars.APP_RELEASE_DEPLOYER_URL != ''))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /site/Dockerfile
+            /site/nginx.conf
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: site/dist
+      - uses: CorrectRoadH/app-release-action@7dd0a914550b9ffac72ed1916db562dfadd15f6e
+        with:
+          app: logseq-bench
+          platform: linux/arm64
+          deploy: ${{ github.event_name == 'push' || inputs.deploy }}
+          network: tailscale
+          tailscale-client-id: ${{ vars.APP_RELEASE_TS_CLIENT_ID }}
+          tailscale-audience: ${{ vars.APP_RELEASE_TS_AUDIENCE }}
+          deployer-url: ${{ vars.APP_RELEASE_DEPLOYER_URL }}
+          components: |
+            - name: app
+              context: site
+              dockerfile: site/Dockerfile

@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { withInspectionReader } from "niceeval/inspection/host";
 import { graphFlags } from "../src/graph.ts";
 import { cases, prompts } from "../src/cases.ts";
-import { commandPreview, eligibleVersion, phases, reasons, readerOptions, hasRecord, currentGraph, listSummaries } from "./results.js";
+import { commandPreview, eligibleVersion, phases, reasons, readerOptions, root, hasRecord, currentGraph, listSummaries } from "./results.js";
 
 const followUp = "行，那 SQLite Is Not a Toy Database 我前两天其实扫完了，帮我标成已读，顺手把刚才聊到的重点记一句到那页里。";
 const operations = [
@@ -167,6 +169,14 @@ let cached;
 export async function readTraces() {
   // Keep the index and its JSON files on the same snapshot during a static build.
   if (import.meta.env?.PROD && cached) return cached.records;
+  if (process.env.LOGSEQ_BENCH_RELEASE === "1") {
+    const { fixtureDigest, records } = JSON.parse(readFileSync(resolve(root, "site/published.json"), "utf8"));
+    if (fixtureDigest !== graphFlags.fixtureDigest || !records.length) {
+      throw new Error("Refresh site/published.json with node site/export-results.js for this fixture");
+    }
+    cached = { revision: fixtureDigest, records };
+    return cached.records;
+  }
   if (!hasRecord()) return [];
   return withInspectionReader(readerOptions, async reader => {
     const graph = currentGraph();

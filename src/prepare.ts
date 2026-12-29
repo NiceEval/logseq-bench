@@ -67,8 +67,12 @@ function prepareCompactGraph() {
   }
 }
 
-syncLocalGraph();
-prepareCompactGraph();
+// Releases publish only the checked-in fixture. Never import desktop edits or
+// prepare an unrelated sandbox upload during the site build.
+if (process.env.LOGSEQ_BENCH_RELEASE !== "1") {
+  syncLocalGraph();
+  prepareCompactGraph();
+}
 
 const { graphFlags } = await import("./graph.ts");
 const { publish } = await import("./publish.ts");
