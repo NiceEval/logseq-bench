@@ -1,8 +1,7 @@
 export const metricKeys = {
   cost: "totalCostUsd",
   tokens: "totalTokens",
-  speed: "totalDurationMs",
-  agent: "totalAgentMs",
+  speed: "totalAgentMs",
 };
 
 export function availableAxes({ rows }) {

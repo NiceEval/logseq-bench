@@ -30,7 +30,6 @@ const data = JSON.stringify(comparisons((await readTraces()).map(publicSummary))
             <button type="button" class="axis-tab active" data-axis="cost" aria-pressed="true">{t.metrics.cost.tab}</button>
             <button type="button" class="axis-tab" data-axis="tokens" aria-pressed="false">{t.metrics.tokens.tab}</button>
             <button type="button" class="axis-tab" data-axis="speed" aria-pressed="false">{t.metrics.speed.tab}</button>
-            <button type="button" class="axis-tab" data-axis="agent" aria-pressed="false">{t.metrics.agent.tab}</button>
           </div>
         </div>
         <div class="chart-caption"><span id="score-axis">{t.scoreRate} ↑</span><span id="usage"></span></div>

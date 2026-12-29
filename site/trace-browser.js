@@ -25,8 +25,7 @@ function resultCell(record) {
 }
 function durationCell(record) {
   if (!record) return "-";
-  const agent = Number.isFinite(record.agentMs) ? '<span class="split">' + t.agentDuration(duration(record.agentMs)) + "</span>" : "";
-  return duration(record.duration) + agent;
+  return duration(record.agentMs ?? record.duration);
 }
 function duration(ms) {
   if (ms == null) return "-";

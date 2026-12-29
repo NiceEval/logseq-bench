@@ -48,12 +48,8 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
     const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' + t.gateZeroed(scores.zeroedByGate, alt) + "</span>" : "";
     return '<div class="score-cell"><span class="pct">' + label + "</span>" + bar + "</div>" + gate;
   };
-  // 耗时单元格：总耗时，阶段明细齐全时补充 Agent 执行与环境准备
-  const durationCell = scores => {
-    const split = Number.isFinite(scores?.totalAgentMs) && Number.isFinite(scores?.totalPrepareMs)
-      ? '<span class="split">' + t.agentSplit(formatSpeed(scores.totalAgentMs), formatSpeed(scores.totalPrepareMs)) + "</span>" : "";
-    return formatSpeed(scores?.totalDurationMs ?? null) + split;
-  };
+  // 耗时单元格：优先展示纯 Agent 执行总耗时，旧版缺阶段明细时回退总耗时
+  const durationCell = scores => formatSpeed(scores?.totalAgentMs ?? scores?.totalDurationMs ?? null);
   const formatSpeed = ms => {
     if (ms == null) return "-";
     const s = Math.round(ms / 1000);
@@ -139,7 +135,7 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
       }).join("") + '</tbody></table>';
   }
 
-  const formats = { cost: formatCost, tokens: formatTokens, speed: formatSpeed, agent: formatSpeed };
+  const formats = { cost: formatCost, tokens: formatTokens, speed: formatSpeed };
   const buttons = $$(".axis-tab");
   let chart;
   let revision = 0;
@@ -167,7 +163,7 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
     // Keep the leaderboard usable while loading the chart, and skip it for single runs.
     const { renderChart } = await import("./efficiency-chart.js");
     if (request !== revision) return;
-    const minutes = (activeAxis === "speed" || activeAxis === "agent") && group().rows.some(row => points(row, key) >= 60000);
+    const minutes = activeAxis === "speed" && group().rows.some(row => points(row, key) >= 60000);
     const tick = minutes ? value => value + " " + t.minutes : formats[activeAxis];
     const scored = group().rows.some(row => selected(row)?.scores?.scored);
     const data = group().rows.flatMap((row, i) => {
