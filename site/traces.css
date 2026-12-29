@@ -45,13 +45,6 @@
 .result-cell{display:inline-grid;gap:5px;min-width:112px}
 .result-cell .gate-badge{margin-left:0;justify-self:start}
 .totals .score-bar{margin-top:8px;max-width:360px}
-.trace-filters{display:flex;flex-wrap:wrap;gap:8px;padding:0 24px 16px}
-.trace-filters:empty{display:none}
-.trace-filters button{padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--muted)}
-.trace-filters button span{margin-left:2px;font-variant-numeric:tabular-nums;opacity:.75}
-.trace-filters [aria-pressed=true]{color:#e3f7f6;background:#104752;border-color:#104752}
-.trace-filters [data-filter=zeroed][aria-pressed=true]{background:color-mix(in srgb,var(--bad) 22%,transparent);border-color:transparent;color:var(--bad)}
-#evals .no-match{padding:28px;text-align:center;color:var(--muted)}
 .check-summary{display:grid;gap:8px;margin:0 0 10px;padding:12px 14px;border-radius:9px;background:#01232c;color:var(--soft);font-size:13px}
 .check-summary>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .check-summary strong{color:#fff;font-size:16px;font-weight:600}

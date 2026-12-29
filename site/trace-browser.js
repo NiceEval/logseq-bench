@@ -1,4 +1,4 @@
-import { cellScore, filterCounts, formatScore, matchesFilter, scoreBar, totals, traceFilters } from "./score-view.js";
+import { cellScore, formatScore, scoreBar, totals } from "./score-view.js";
 import { clientLocale, getHome } from "./src/i18n.ts";
 import { traceListMessages } from "./src/trace-list-messages.ts";
 
@@ -72,10 +72,8 @@ function start() {
     picker.add(new Option(experiment(r) + " · " + id.slice(0, 8), id));
   }
   let request;
-  let filter = traceFilters[url.searchParams.get("filter")] ? url.searchParams.get("filter") : "all";
   function sync(id, key) {
-    if (filter === "all") url.searchParams.delete("filter");
-    else url.searchParams.set("filter", filter);
+    url.searchParams.delete("filter");
     url.searchParams.set("run", id);
     if (key) url.searchParams.set("attempt", key);
     else url.searchParams.delete("attempt");
@@ -125,7 +123,6 @@ function start() {
     if (!cells) {
       $("summary").textContent = t.missingRun;
       $("evals").replaceChildren();
-      $("filters").replaceChildren();
       return;
     }
     const [r] = cells;
@@ -143,35 +140,23 @@ function start() {
     $("summary").innerHTML = '<div><h2>' + esc(r.experiment) + '</h2><div class="meta">' +
       esc(experiment(r)) + ' · ' + dateText(r.date) + ' · ' + id.slice(0,8) +
       '</div></div><div class="totals">' + totalsHtml + '</div>';
-    const counts = filterCounts(cells);
-    if (!counts.some(c => c.filter === filter)) filter = "all";
     sync(id);
-    $("filters").innerHTML = counts.map(c => '<button type="button" data-filter="' + c.filter + '" aria-pressed="' +
-      (c.filter === filter) + '">' + (t.filters[c.filter] ?? c.label) + ' <span>' + (c.filter === "all" ? tasks.length : c.count) + "</span></button>").join("");
-    const rows = tasks.flatMap((task, i) => {
+    const rows = tasks.map((task, i) => {
       const cell = cells.find(c => c.task === task);
-      if (filter !== "all" && !(cell && matchesFilter(cell, filter))) return [];
       const label = "pilot/" + task;
       const action = cell ? '<button type="button" data-key="' + esc(cell.key) + '" aria-haspopup="dialog" aria-label="' +
         esc(t.viewTask(label)) + '">' + t.view + ' <span>›</span></button>' : "-";
-      return ['<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><code>' + esc(label) + '</code><p lang="zh-CN" translate="no">' + esc(prompts[task]) + '</p></th>' +
+      return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><code>' + esc(label) + '</code><p lang="zh-CN" translate="no">' + esc(prompts[task]) + '</p></th>' +
         '<td>' + (cell ? resultCell(cell) : "-") + '</td><td>' + durationCell(cell) +
-        '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> ' + t.tokens + '</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>'];
+        '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> ' + t.tokens + '</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>';
     });
-    const empty = rows.length ? "" : '<tr><td colspan="7" class="no-match">' + t.noMatch + "</td></tr>";
     const headers = ["#", "Eval", sum.scored ? t.score : t.result, t.duration, t.tokens, t.cost, "Trace"];
     $("evals").innerHTML = '<table><thead><tr>' + headers.map(h => '<th scope="col">' + h + '</th>').join("") +
-      '</tr></thead><tbody>' + rows.join("") + empty + '</tbody></table>';
+      '</tr></thead><tbody>' + rows.join("") + '</tbody></table>';
   }
   $("evals").onclick = event => {
     const button = event.target.closest("tr")?.querySelector("button[data-key]");
     if (button) show(runs.get(picker.value).find(r => r.key === button.dataset.key));
-  };
-  $("filters").onclick = event => {
-    const button = event.target.closest("button[data-filter]");
-    if (!button) return;
-    filter = button.dataset.filter;
-    list(picker.value);
   };
   picker.onchange = () => list(picker.value);
   $("dismiss").onclick = () => dialog.close();
