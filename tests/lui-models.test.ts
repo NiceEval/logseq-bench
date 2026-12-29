@@ -2,12 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { luiModels } from "../src/lui-models.ts";
-import { modelConfig } from "../src/runtime.ts";
+import { compactDatabase, modelConfig, nativeBundle } from "../src/runtime.ts";
 import { collectTraces } from "../site/traces.js";
 import { eligibleVersion } from "../site/results.js";
-import native from "../experiments/pilot/lui.ts";
 
-test("each model gets exactly the same LUI pilot conditions and its own experiment identity", async () => {
+test("each model gets exactly the same LUI pilot conditions and its own experiment identity", async t => {
+  // NiceEval reads upload sources when an experiment is imported. This unit
+  // test checks metadata only, so give both sandbox inputs local test files.
+  for (const [source, fixture] of [[nativeBundle, "lui-models.test.ts"], [compactDatabase, "bench.test.ts"]] as const) {
+    const original = source.href;
+    t.after(() => { source.href = original; });
+    source.href = new URL(fixture, import.meta.url).href;
+  }
+  const { default: native } = await import("../experiments/pilot/lui.ts");
   const dir = new URL("../experiments/pilot/models/", import.meta.url);
   assert.deepEqual(readdirSync(dir).filter(name => name.endsWith(".ts")).sort(), luiModels.map(name => name + ".ts").sort());
   for (const model of luiModels) {
