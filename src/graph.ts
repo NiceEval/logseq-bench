@@ -75,7 +75,7 @@ type Block = {
   children: Block[];
 };
 
-export async function loadGraph(run: Run, path = "/tmp/personal.sqlite") {
+export async function loadGraph(run: Run, path = "/data/home/personal.sqlite") {
   await run("graph", "import", "--type", "sqlite", "--input", path, "--timeout-ms", "120000");
 }
 

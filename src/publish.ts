@@ -82,7 +82,7 @@ function assets(asar: string, dir: string) {
 async function exportHtml(cwd: string) {
   const run = command(async (...args) => (await exec(process.execPath, [fileURLToPath(cli),
     ...args, "--root-dir", cwd, "--graph", "Bench", "--output", "json", "--timeout-ms", "90000"],
-    { cwd, timeout: 100_000, env: { HOME: cwd, TZ: "UTC", PATH: dirname(process.execPath) + ":/usr/bin:/bin" } })).stdout);
+    { cwd, timeout: 100_000, env: { HOME: cwd, TZ: "UTC", PATH: dirname(process.execPath) + ":/usr/bin:/bin", ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}) } })).stdout);
   const graph = resolve(cwd, "graphs/Bench");
   mkdirSync(graph, { recursive: true });
   copyFileSync(database, resolve(graph, "db.sqlite"));

@@ -47,7 +47,7 @@ export function desktopSandbox(release: Release) {
       changeFrequency: changeFrequency.rare,
       command: "set -eu\nlogseq skill install\ncmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md",
     }))
-    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
   return { sandbox, runtime, skillDir };
 }
@@ -56,7 +56,7 @@ export function nativeSandbox() {
   const sandbox = base
     .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz", changeFrequency: changeFrequency.rare }))
     .before(shell({ id: "install-native", user: "root", changeFrequency: changeFrequency.rare, command: installNative }))
-    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));
   return { sandbox, runtime: lui };
 }
