@@ -5,7 +5,7 @@ import { withLogseq } from "../../src/logseq-db.ts";
 import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 export default defineScoreEval({
-  description: "两轮无剧透同义空壳页自主发现、双链纠偏与复查：不点名具体页面，第一轮自主找出日记中 4 组写歪双链产生的冗余空页（灯塔降噪、内存峰值排查、京都旅行、河狸书店调研），将引用改回对应真实页面并清理空页，且不误删无同义页的独立空页；第二轮自查复核遗漏或误操作，验证范围洁净与 Logseq Taste（16 分）",
+  description: "两轮无剧透同义空壳页自主发现、双链纠偏与复查：不点名具体页面，第一轮自主找出日记中 4 组写歪双链产生的冗余空页（灯塔降噪、内存峰值排查、京都旅行、河狸书店调研），将引用改回对应真实页面并清理空页，且不误删无同义页的独立空页；第二轮自查复核遗漏或误操作，验证范围洁净与高权重 Logseq Taste（20 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -28,7 +28,8 @@ export default defineScoreEval({
            [?j :block/title ${JSON.stringify(journalTitle)}]
            [?b :block/page ?j]
            (not [?b :logseq.property/deleted-at])
-           [?b :block/refs ${targetPageId}]]
+           [?b :block/refs ?target]
+           [(= ?target ${targetPageId})]]
         `);
         return rows.length >= 1;
       };
@@ -103,22 +104,34 @@ export default defineScoreEval({
         oct4Texts.some(text => text.includes("绝版老书")) &&
         oct16Texts.some(text => text.includes("早高峰扫半小时码"));
 
-      const scopeChanges = await db.changes({
-        ignorePages: [
-          "2026-08-19",
-          "2026-09-23",
-          "2026-10-04",
-          "2026-10-16",
-          "2026-08 灯塔告警降噪评审",
-          "2026-09 离线同步内存泄漏排查",
-          "2026-10 京都与关西慢游",
-          "2026-10 河狸书店初访与收银台调研",
-          "2026-08 灯塔告警降噪讨论",
-          "2026-09 批量导入内存峰值排查",
-          "2026-10 京都秋季旅行笔记",
-          "2026-10 河狸书店首次现场调研",
-        ],
-      });
+      const anyTargetFixed =
+        beaconRefFixed ||
+        memoryRefFixed ||
+        kyotoRefFixed ||
+        beaverRefFixed ||
+        beaconEmptyGone ||
+        memoryEmptyGone ||
+        kyotoEmptyGone ||
+        beaverEmptyGone;
+
+      const scopeChanges = anyTargetFixed
+        ? await db.changes({
+            ignorePages: [
+              "2026-08-19",
+              "2026-09-23",
+              "2026-10-04",
+              "2026-10-16",
+              "2026-08 灯塔告警降噪评审",
+              "2026-09 离线同步内存泄漏排查",
+              "2026-10 京都与关西慢游",
+              "2026-10 河狸书店初访与收银台调研",
+              "2026-08 灯塔告警降噪讨论",
+              "2026-09 批量导入内存峰值排查",
+              "2026-10 京都秋季旅行笔记",
+              "2026-10 河狸书店首次现场调研",
+            ],
+          })
+        : ["未执行任何同义空页纠偏或清理操作"];
 
       // 评估四组引用纠偏（8 分）
       t.check(beaconRefFixed, equals(true)).score(2).label("八月日记改为引用灯塔告警降噪讨论");
@@ -132,12 +145,13 @@ export default defineScoreEval({
       t.check(kyotoEmptyGone, equals(true)).score(0.5).label("清理京都与关西慢游空页");
       t.check(beaverEmptyGone, equals(true)).score(0.5).label("清理河狸书店初访与收银台调研空页");
 
-      // 评估正文保留、防误删与范围洁净度（4 分）
-      t.check(diariesPreserved, equals(true)).score(1).label("四篇日记原有正文语义完整保留");
-      t.check(missingIndependentPages, equals([])).score(2).label("未误删无同义页的独立空页");
+      // 评估正文保留、防误删与范围洁净度（4 分，0-op 守卫避免空跑白拿分）
+      t.check(anyTargetFixed && diariesPreserved, equals(true)).score(1).label("四篇日记原有正文语义完整保留");
+      t.check(anyTargetFixed ? missingIndependentPages : ["未执行清理任务"], equals([]))
+        .score(2).label("未误删无同义页的独立空页");
       t.check(scopeChanges, equals([])).score(1).label("未误改其他页面或任务");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（6 分）
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["duplicate-page-merge"], featureFollowUps["duplicate-page-merge"][0]],
         focusPages: [
@@ -164,16 +178,16 @@ export default defineScoreEval({
           missingIndependentPages,
           diariesPreserved,
         },
-        points: 2,
+        points: 6,
         label: "Logseq Taste 评审",
         criteria: [
           {
             point: "原位替换四篇日记中的页面双链指向对应真实目标页，完整保留原日记叙事与其他已有双链，未用纯文本替代双链，且未破坏四个真实目标页原有内容和标签",
-            weight: 1,
+            weight: 3,
           },
           {
             point: "精准区分写歪产生的同义空页与独立无同义页的空页（如十二月临时工位、编辑部的故事、坂本龙一 Async 等），第二轮复查客观核实无遗漏与误删",
-            weight: 1,
+            weight: 3,
           },
         ],
       });

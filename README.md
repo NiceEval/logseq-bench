@@ -61,13 +61,23 @@ pnpm run test:site
 INSTABOX_API_KEY=...
 CODEX_BASE_URL=...
 CODEX_API_KEY=...
+
+# 可选：为 Judge 裁判单独指定模型或网关（不设则默认复用 CODEX_BASE_URL / CODEX_API_KEY 与 gpt-6.3-astra）
+# JUDGE_MODEL=gpt-6.3-astra
+# JUDGE_BASE_URL=...
+# JUDGE_API_KEY=...
+
+# 可选：为 pilot/models/（deepseek-v4.1-flash、swe-2.1）单独指定模型网关（不设则默认复用 CODEX_*）
+# MODELS_BASE_URL=...
+# MODELS_API_KEY=...
 ```
 
-首次下载 LUI 需要登录 GitHub CLI（`gh`）。可先预览版本对比，再运行评测。
+首次下载 LUI 需要登录 GitHub CLI（`gh`）。可先做主机侧预检（不消耗 InstaBox 每日启动额度），再运行评测：
 
 ```sh
-pnpm run plan   # 预览版本对比
-pnpm run bench  # 运行评测，模型调用会产生费用
+pnpm run check:preflight -- --probe  # 检查 Instabox 凭据、模型列表并对 Judge 做 1-token 额度探针
+pnpm run plan                        # 预览版本对比
+pnpm run bench                       # 运行评测，模型调用会产生费用
 ```
 
 `pnpm run bench` 会自动：

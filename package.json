@@ -35,6 +35,7 @@
     "smoke": "pnpm run setup:logseq && pnpm run ne exp dev/reference --rerun=all",
     "setup:lui": "node src/prepare.ts --lui",
     "plan:models": "pnpm run ne exp --experiment pilot/models/ --dry",
+    "check:preflight": "node --env-file-if-exists=.env src/check-models.ts --pilot",
     "check:models": "node --env-file-if-exists=.env src/check-models.ts",
     "bench:models": "pnpm run check:models && pnpm run setup:logseq && pnpm run setup:lui && pnpm run ne exp --experiment pilot/models/",
     "plan": "pnpm run bench --dry",

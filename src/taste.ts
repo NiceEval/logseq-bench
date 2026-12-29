@@ -236,16 +236,40 @@ export async function collectTasteEvidence(
     }
   }
   const focusSet = new Set(options.focusPages ?? []);
-  const targetPages = allPageRows
-    .filter(([id, title]) => {
-      if (focusSet.has(title)) return true;
-      if (options.includeNewPages !== false && !baseline.pageIds.has(id) && !tagOrPropIds.has(id)) {
-        return true;
+  const focusPagesRows: [number, string][] = [];
+  const seenTargetIds = new Set<number>();
+  for (const row of allPageRows) {
+    if (focusSet.has(row[1])) {
+      focusPagesRows.push(row);
+      seenTargetIds.add(row[0]);
+    }
+  }
+  // Include journal pages explicitly named in focusPages (allPageRows excludes journals to keep createdPages clean).
+  const missingFocusTitles = [...focusSet].filter(title => !focusPagesRows.some(([, t]) => t === title));
+  if (missingFocusTitles.length > 0) {
+    const journalRows = await db.query<[number, string][]>(
+      `[:find ?p ?title
+        :where
+        [?p :block/name]
+        [?p :block/journal-day]
+        (not [?p :logseq.property/deleted-at])
+        [?p :block/title ?title]]`,
+    );
+    const missingSet = new Set(missingFocusTitles);
+    for (const row of journalRows) {
+      if (missingSet.has(row[1]) && !seenTargetIds.has(row[0])) {
+        focusPagesRows.push(row);
+        seenTargetIds.add(row[0]);
       }
-      return false;
-    })
-    .sort((a, b) => a[0] - b[0])
-    .slice(0, 12);
+    }
+  }
+  const extraNewPages = options.includeNewPages !== false
+    ? allPageRows.filter(([id]) => !seenTargetIds.has(id) && !baseline.pageIds.has(id) && !tagOrPropIds.has(id))
+    : [];
+  const targetPages = [
+    ...focusPagesRows.sort((a, b) => a[0] - b[0]),
+    ...extraNewPages.sort((a, b) => a[0] - b[0]),
+  ].slice(0, 16);
 
   // Pre-fetch closed-value IDs & entity titles/numeric values once so per-page property inspection takes 1 query.
   const cvIdSet = new Set(

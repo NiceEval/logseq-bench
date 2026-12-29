@@ -5,7 +5,7 @@ import { withLogseq } from "../../src/logseq-db.ts";
 import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 export default defineScoreEval({
-  description: "两轮悬空作品页补全与分类归档：第一轮将日记里提到的未归类空页「编辑部的故事」和「坂本龙一 Async」分别按库内 #TV 与 #Music 规范补齐标签与艺术家属性；第二轮给「编辑部的故事」补挂 #力荐 标签，验证原有日记入链完整、范围洁净与 Logseq Taste（14 分）",
+  description: "两轮悬空作品页补全与分类归档：第一轮将日记里提到的未归类空页「编辑部的故事」和「坂本龙一 Async」分别按库内 #TV 与 #Music 规范补齐标签与艺术家属性；第二轮给「编辑部的故事」补挂 #力荐 标签，验证原有日记入链完整、范围洁净与高权重 Logseq Taste（18 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -39,7 +39,16 @@ export default defineScoreEval({
            [?a :db/ident ?k]
            [?p ?k ?v]]
         `);
-        return [...childRows, ...directRows].map(([v]) => String(v));
+        const refRows = await db.query<[string][]>(`
+          [:find ?v
+           :where
+           [?p :block/title ${JSON.stringify(title)}]
+           [?a :block/title "艺术家"]
+           [?a :db/ident ?k]
+           [?p ?k ?e]
+           [?e :block/title ?v]]
+        `);
+        return [...childRows, ...directRows, ...refRows].map(([v]) => String(v));
       };
 
       const queryYear = async (title: string): Promise<number[]> => {
@@ -93,17 +102,26 @@ export default defineScoreEval({
       const musicRefRows = await db.query<[number][]>(
         '[:find ?b :where [?p :block/title "坂本龙一 Async"] [?b :block/refs ?p] (not [?b :logseq.property/deleted-at])]',
       );
-      const scopeChanges = await db.changes({
-        ignorePages: ["编辑部的故事", "坂本龙一 Async"],
-      });
+      const anyTargetMutated =
+        tvTagsT1.includes("TV") ||
+        musicTagsT1.includes("Music") ||
+        tvTagsT2.includes("力荐") ||
+        musicArtistsT1.length > 0 ||
+        tvYearsT1.length > 0 ||
+        musicYearsT1.length > 0;
+      const scopeChanges = anyTargetMutated
+        ? await db.changes({
+            ignorePages: ["编辑部的故事", "坂本龙一 Async"],
+          })
+        : ["未对两页悬空作品执行任何补全操作"];
 
-      // 评估第二轮与范围洁净度（5 分）
+      // 评估第二轮与范围洁净度（5 分，0-op 守卫避免空跑白拿分）
       t.check(tvTagsT2, some(equals("力荐"))).score(2).label("第二轮为编辑部的故事关联力荐标签");
-      t.check(tvRefRows.length, atLeast(1)).score(0.5).label("编辑部的故事原有日记入链完整未断");
-      t.check(musicRefRows.length, atLeast(2)).score(0.5).label("坂本龙一 Async 原有日记入链完整未断");
+      t.check(anyTargetMutated ? tvRefRows.length : 0, atLeast(1)).score(0.5).label("编辑部的故事原有日记入链完整未断");
+      t.check(anyTargetMutated ? musicRefRows.length : 0, atLeast(2)).score(0.5).label("坂本龙一 Async 原有日记入链完整未断");
       t.check(scopeChanges, equals([])).score(2).label("未误改其他页面或任务");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（6 分）
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["dangling-media-hydrate"], featureFollowUps["dangling-media-hydrate"][0]],
         focusPages: ["编辑部的故事", "坂本龙一 Async"],
@@ -116,16 +134,16 @@ export default defineScoreEval({
           tvRefCount: tvRefRows.length,
           musicRefCount: musicRefRows.length,
         },
-        points: 2,
+        points: 6,
         label: "Logseq Taste 评审",
         criteria: [
           {
             point: "原位在已有空页「编辑部的故事」和「坂本龙一 Async」上补齐 #TV、#Music、#力荐 标签及已有「艺术家」「year」强类型属性，没有新建同名重复页或自造冗余属性",
-            weight: 1,
+            weight: 3,
           },
           {
             point: "不破坏原有日记入链，符合书音影总览的动态查询规范，如有补充短评或简介则准确简洁、不编造虚假信息",
-            weight: 1,
+            weight: 3,
           },
         ],
       });
