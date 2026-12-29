@@ -14,7 +14,7 @@ export const featurePrompts = {
   "task-recurrence": "下周一开始每周都得盯着核对 Atlas 的门店对账延迟，高优，林玫和徐明一起负责。",
   "template-lifecycle": "以后写故障复盘基本都要记影响范围、根因和改进项，帮我配个模板，打上故障复盘标签就能自动带出来。",
   "page-alias-favorite": "「松果收件箱」名字太长，改成「松果箱」吧，不过搜老名字也要能找到，顺便把它钉进收藏夹。",
-  "duplicate-page-merge": "日记里好几个双链写歪多出空页 比如灯塔降噪和河狸书店调研 帮我把引用改回有内容那页 空页清掉",
+  "duplicate-page-merge": "日记里好几个双链写歪多出空页 帮我全找出来改回真正有内容那页 空页清掉",
   "dangling-media-hydrate": "日记里提过编辑部的故事和坂本龙一那张专辑 都没归进书音影 帮我按库里习惯补好标签和属性",
   "fuzzy-memory-recall": "我记得存过一篇文章说好的模块化不是为了复用 而是方便以后删掉重写 叫啥来着",
   "journal-coverage-audit": "帮我数一下库里每年各有几篇日记 哪一年一篇都没写",
@@ -70,7 +70,7 @@ export const featureFollowUps: Record<FeatureCase, readonly string[]> = {
     "Atlas 也放进收藏夹，顺便看下以前提到松果收件箱的笔记没断吧？",
   ],
   "duplicate-page-merge": [
-    "十月京都那篇好像也有个空页重了 顺手清掉吧",
+    "帮我复查一遍 看看有没有漏掉或者处理错的",
   ],
   "dangling-media-hydrate": [
     "编辑部的故事挺值得重刷的 顺手标个力荐",
