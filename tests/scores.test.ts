@@ -34,6 +34,6 @@ test("one comparison per model and effort, with only three scored experiments", 
   assert.equal(groups[0].rows.length, 3);
   assert.deepEqual(rows.map(row => row.label), ["2.0.3", "2.0.4", "LUI · " + lui.revision]);
   assert.deepEqual(rows.map(row => row.history.length), [1,1,1]);
-  assert.deepEqual(rows.map(row => row.history[0].scores.total), [0,80,100]);
+  assert.deepEqual(rows.map(row => row.history[0].scores.total), [0,87.5,100]);
   assert.equal(rows[1].history[0].scores.handoff,0);
 });

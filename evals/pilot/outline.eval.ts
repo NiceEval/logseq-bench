@@ -13,10 +13,9 @@ export default defineEval({
       turn.succeeded();
       const after = await db.snapshot();
       const { expected, added } = expectedOutline(before, after);
-      t.check(added, satisfies("chronological two-item handover checklist", node => checklist(node, before)))
-        .label("Two pending actions in chronological order under one new heading");
-      t.check(diffGraph(expected, after), equals([]))
-        .label("Exact projected graph including archive and unrelated items");
+      t.check(added, satisfies("按时间先后列出两项待收尾事项", node => checklist(node, before)))
+        .label("交接清单层级与时间顺序正确");
+      t.check(diffGraph(expected, after), equals([])).label("未误改其他页面或任务");
     });
   },
 });

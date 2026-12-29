@@ -11,6 +11,9 @@
     outline:["交接整理"],
     tag:["决策归档"],
     research:["研究写作"],
+    media:["书音影建卡"],
+    event:["日志事件"],
+    query:["属性查询"],
   };
   const group = () => data.groups[model.selectedIndex];
   const selected = row => row.history[row.selected];

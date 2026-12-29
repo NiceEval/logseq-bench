@@ -23,7 +23,7 @@ export default defineEval({
       t.check(body, matches(/重复|两遍|离线|去重|重放|收银台|库房/)).label("总结重复提交原因与踩坑");
       t.check(body, matches(/单独|核对|照常入账/)).label("写明最终拍板方案");
       t.check(diffGraph(before, await db.snapshot(), { ignorePages: ["重复提交排查研究"] }), equals([]))
-        .label("Exact projected graph including archive and unrelated items");
+        .label("未误改其他页面或任务");
     });
   },
 });
