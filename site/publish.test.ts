@@ -34,7 +34,7 @@ test("shared navigation links to the benchmark repository and omits the command 
     const nav = page.match(/<nav\b[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
     assert.match(page, /<link rel="icon" href="data:,">/);
     const header = page.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1] ?? "";
-    assert.match(header, /class="home-link"[^>]*>Bench<\/a>/);
+    assert.match(header, /class="home-link"[^>]*>NiceEval LogseqBench<\/a>/);
     assert.doesNotMatch(header, /<img\b/);
     assert.deepEqual([...nav.matchAll(/<a class="ref"[^>]*>([^<]+)<\/a>/g)].map(m => m[1]),
       ["排行榜", "效率对比", "执行轨迹", "图谱", "GitHub"]);

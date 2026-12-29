@@ -76,7 +76,7 @@ html:has(#trace-dialog[open]){overflow:hidden}
 .run-timing [data-kind=eval]{--tone:#5bd1b4}
 .run-timing [data-kind=agent]{--tone:#8cf3cd}
 .run-timing [data-kind=finish]{--tone:#e6b273}
-.timing-heading,.timing-note,.flame-scale{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.timing-heading,.flame-scale{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 .timing-heading strong{color:#fff;font-size:17px;font-weight:600}
 .timing-heading span{display:inline-block;margin-left:18px}
 .timing-heading span strong,.steps [data-kind=agent]>div{color:var(--good)}
@@ -99,8 +99,6 @@ html:has(#trace-dialog[open]){overflow:hidden}
 .steps strong,.steps>div span:last-child{min-width:84px;text-align:right;font-weight:400}
 #traces .steps ol ol{margin-left:12px;border-left:1px solid var(--line)}
 .timing-note{margin-top:6px}
-.timing-note label{display:flex;align-items:center;gap:6px;cursor:pointer;padding:3px 0}
-.timing-note input{accent-color:var(--active);width:13px;height:13px;margin:0}
 .flame{margin-top:12px}
 .zoom-path button{padding:4px 5px;color:var(--active)}
 .flame-scale{margin:5px 0}
