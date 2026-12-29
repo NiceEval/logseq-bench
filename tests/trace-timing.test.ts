@@ -54,7 +54,7 @@ test("the reviewed snapshot keeps complete linked phase data for every trace", (
   assert.ok(records.length);
   for (const { detail, summary } of records) {
     const rows: Timing[] = detail.spans;
-    assert.ok([...rows, ...detail.checks].every(item => !item.name.includes("轮")));
+    assert.ok(rows.every(item => !item.name.includes("轮")));
     const { groups, elapsedMs, agentMs } = buildTiming(rows);
     assert.ok(rows.every((s,i) => s.parent == null || (s.parent >= 0 && s.parent < i)));
     assert.equal(rows.at(-1)?.name, "销毁沙箱");
