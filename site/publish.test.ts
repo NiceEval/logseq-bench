@@ -14,7 +14,7 @@ test("the landing page contains one comparison and links to Publish", () => {
   assert.ok(groups.length);
   for (const group of groups) {
     assert.deepEqual(group.rows.map((row: { label: string }) => row.label),
-      ["2.0.3", "2.0.4", "LUI · " + lui.revision]);
+      ["2.0.3", "2.0.4", "LUI " + lui.revision]);
   }
   assert.match(page, /<iframe[^>]*src="\/graph\/index\.html"/);
   assert.doesNotMatch(page, /如何比较版本|查看运行命令|id="method"|href="#method"|id="cases"/);

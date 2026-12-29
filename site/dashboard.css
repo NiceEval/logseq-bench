@@ -8,15 +8,15 @@ header{max-width:1330px}
 .filters{margin-bottom:15px;justify-content:flex-end;font-size:14px;color:var(--muted)}
 #scores select,#cases select{font:inherit;font-size:14px;color:#c6dfdf;padding:8px 12px;border:1px solid var(--line);background-color:#01222a;border-radius:8px;max-width:100%;cursor:pointer}
 #scores select:hover,#cases select:hover{border-color:#8ec2c26b}
-.panels{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:18px}
+.panels{display:grid;grid-template-columns:1fr;gap:18px}
 .panel{border:1px solid var(--line);border-radius:14px;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-.panel-head{padding:20px 23px 13px;min-height:70px}
+.panel-head{padding:16px 20px 8px;justify-content:flex-end}
 .panel h2{font-size:22px;font-weight:600}
 .panel p,.panel-head span{font-size:13px;color:var(--muted)}
 .panel p{padding:16px 23px 19px;margin-top:auto;line-height:1.5}
 #ranking table{border-collapse:collapse;width:100%;font-size:14px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 #ranking thead{background:#02364380}
-#ranking th,#ranking td{border-bottom:1px solid var(--line);padding:0 5px}
+#ranking th,#ranking td{border-bottom:1px solid var(--line);padding:14px 16px}
 #ranking thead th,#ranking td:first-child{color:var(--muted);font-size:13px;font-weight:400}
 #ranking thead th{height:40px}
 #ranking th:first-child,#ranking td:first-child{padding-left:16px}
@@ -30,7 +30,7 @@ header{max-width:1330px}
 #ranking .earned{font-weight:650;font-size:17px}
 #ranking .pending{color:var(--muted);font-size:13px}
 #ranking button:hover{color:white;text-decoration:underline;text-underline-offset:3px;opacity:1}
-#plot{position:relative;display:grid;place-items:center;margin:0 18px}
+#plot{position:relative;display:grid;place-items:center;margin:8px 18px 20px}
 #plot svg{width:100%;height:auto;max-height:222px;stroke:none;display:block;fill:var(--muted);font-size:12px;font-weight:400}
 #plot line{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
 #plot path{stroke:var(--active);fill:none;stroke-width:2.8}
@@ -52,8 +52,8 @@ header{max-width:1330px}
 #tasks article .trace p{margin:0;color:var(--muted);font-size:14px}
 .run-info{overflow-wrap:anywhere;line-height:1.75;color:var(--link);font-size:13px;margin:0 0 16px}
 @media(max-width:1120px){
-.panels{grid-template-columns:minmax(0,1.75fr) minmax(305px,1fr)}
-#ranking th,#ranking td{padding:0 3px}
+.panels{grid-template-columns:1fr}
+#ranking th,#ranking td{padding:12px 10px}
 #ranking thead th{font-size:12px}
 .panel-head,.panel p{padding-inline:16px}
 }

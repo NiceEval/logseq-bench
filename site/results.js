@@ -143,9 +143,26 @@ function toolCalls(attempt,show) {
   return calls;
 }
 
+function extractUsage(attempt) {
+  const usage = attempt.usage?.value ?? attempt.usage;
+  if (!usage || typeof usage !== "object") return { tokens: null, costUsd: null };
+  const total = Number.isFinite(usage.totalTokens)
+    ? usage.totalTokens
+    : (Number.isFinite(usage.inputTokens) || Number.isFinite(usage.outputTokens))
+      ? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0)
+      : null;
+  const cost = Number.isFinite(usage.costUsd)
+    ? usage.costUsd
+    : Number.isFinite(usage.totalCostUsd)
+      ? usage.totalCostUsd
+      : null;
+  return { tokens: total, costUsd: cost };
+}
+
 function projectAttempt(id, attempt, show) {
   const { state, durationMs: time } = attempt;
   const durationMs = time?.state === "available" && Number.isFinite(time.value) && time.value >= 0 ? time.value : null;
+  const { tokens, costUsd } = extractUsage(attempt);
   const steps = [];
   let messages = [];
   let verdict = "error";
@@ -165,7 +182,7 @@ function projectAttempt(id, attempt, show) {
     steps.push(state === "interrupted" ? "运行中断" : "没有有效判分");
     messages.push("请在本地检查 NiceEval 运行记录");
   }
-  return { id, verdict, durationMs, steps, actions: toolCalls(attempt,show), reasons: messages };
+  return { id, verdict, durationMs, tokens, costUsd, steps, actions: toolCalls(attempt,show), reasons: messages };
 }
 
 function projectRun(summary, show) {

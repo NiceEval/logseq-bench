@@ -3,7 +3,7 @@ import { OpenAIProvider } from "niceeval/judge";
 
 export default defineConfig({
   name: "Logseq Bench",
-  maxConcurrency: 4,
+  maxConcurrency: 10,
   judgeProvider: OpenAIProvider({
     model: "gpt-6.3-astra",
     contextWindow: 128_000,

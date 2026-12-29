@@ -14,18 +14,25 @@
     media:["书音影建卡"],
     event:["日志事件"],
     query:["属性查询"],
+    "read-later":["稍后读"],
+    "mixin-tag":["组合标签"],
+    "fact-check":["纠偏核查"],
+    weekly:["周报模板"],
+    cleanup:["脏页整理"],
+    "missing-entity":["缺失拒答"],
+    "error-guard":["归档防误改"],
   };
   const group = () => data.groups[model.selectedIndex];
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
   const percent = n => n == null ? "—" : Number(n.toFixed(1))+"%";
+  const formatSpeed = ms => ms == null ? "—" : (ms / 1000).toFixed(1) + "s";
+  const formatTokens = n => n == null ? "—" : n >= 1_000_000 ? (n / 1_000_000).toFixed(2) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(Math.round(n));
+  const formatCost = usd => usd == null ? "—" : "$" + usd.toFixed(usd >= 1 ? 2 : 3);
   for (const id of ids) metric.add(new Option(directions[id][0],id));
-  for (const entry of data.groups) model.add(new Option(entry.model+" · "+entry.reasoning));
+  for (const entry of data.groups) model.add(new Option(entry.model+" "+entry.reasoning));
 
   function showModel() {
-    const {rows} = group();
-    const graded = rows.filter(selected);
-    $("#ranking-count").textContent = graded.length+" / "+rows.length+" 个实验已评分";
     renderRanking();
     plot();
   }
@@ -34,16 +41,20 @@
     const rows = group().rows.map((row,i)=>({row,i,total:points(row,"total")}));
     rows.sort((a,b)=>(b.total??-1)-(a.total??-1) || b.i-a.i);
     let rank;
-    const header = ["排名","Logseq","总分",...ids.map(id=>directions[id][0])];
-    $("#ranking").innerHTML = '<table><thead><tr>'+header.map((h,i)=>'<th scope="col">'+(i<3?h:h.slice(0,2)+'<span>'+h.slice(2)+'</span>')+'</th>').join("")+
+    const header = ["排名","Logseq","通过率","通过题数","平均耗时","Token","花销"];
+    $("#ranking").innerHTML = '<table><thead><tr>'+header.map(h=>'<th scope="col">'+h+'</th>').join("")+
       '</tr></thead><tbody>'+rows.map(({row,i,total},index)=>{
         if (!index || rows[index-1].total!==total) rank=index+1;
         const note = total===null ? (row.history.length?"未完整":"待评测") : percent(total);
-        const label = row.version==="lui" ? "LUI" : row.version;
+        const passed = points(row,"passed");
+        const count = points(row,"caseCount");
+        const ratio = passed == null || count == null ? "—" : passed + " / " + count;
         return '<tr data-row="'+i+'"><td>'+(total===null?"—":rank)+'</td><th scope="row">'+
-          esc(label)+'<small>'+(row.version==="lui"?"CLI · "+esc(row.revision):"CLI")+
-          '</small></th><td class="'+(total===null?"pending":"earned")+'">'+note+'</td>'+
-          ids.map(id=>'<td>'+percent(points(row,id))+'</td>').join("")+'</tr>';
+          esc(row.label)+'</th><td class="'+(total===null?"pending":"earned")+'">'+note+'</td>'+
+          '<td>'+ratio+'</td>'+
+          '<td>'+formatSpeed(points(row,"avgDurationMs"))+'</td>'+
+          '<td>'+formatTokens(points(row,"totalTokens"))+'</td>'+
+          '<td>'+formatCost(points(row,"totalCostUsd"))+'</td></tr>';
       }).join("")+'</tbody></table>';
   }
 
@@ -68,8 +79,6 @@
     const summary = rows.map((r,i)=>r.label+" "+(values[i]==null?"待评测":percent(values[i]))).join("，");
     $("#plot").innerHTML = '<svg viewBox="0 0 404 196" role="img" aria-label="'+esc(summary)+'">'+ticks+
       '<path d="'+path+'"/>'+marks+'</svg>'+(count?"":'<span>暂无完整成绩</span>');
-    $("#trend-note").textContent = !count ? "完成评测后，按 Logseq 版本展示得分。" :
-      count===1 ? "当前仅有一组完整成绩。" : "Logseq 版本 · "+metric.selectedOptions[0].text+"（%）";
   }
 
   model.onchange=showModel;

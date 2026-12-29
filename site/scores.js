@@ -4,19 +4,36 @@ import { cases } from "../src/cases.ts";
 const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
 const targets = [
   ...versions.map(version => ({ version, label: version })),
-  { version: "lui", label: "LUI · " + lui.revision, revision: lui.revision },
+  { version: "lui", label: "LUI " + lui.revision, revision: lui.revision },
 ];
 
 function score(run) {
   if (run.state && run.state !== "completed") return null;
   const values = {};
+  let passed = 0;
+  let durationSum = 0;
+  let durationCount = 0;
+  let tokenSum = 0;
+  let tokenCount = 0;
+  let costSum = 0;
+  let costCount = 0;
   for (const id of cases) {
     const attempts = run.cases.filter(item => item.id === id);
     if (attempts.length !== 1 || !["passed","failed"].includes(attempts[0].verdict)) return null;
-    values[id] = attempts[0].verdict === "passed" ? 100 : 0;
+    const item = attempts[0];
+    if (item.verdict === "passed") passed += 1;
+    values[id] = item.verdict === "passed" ? 100 : 0;
+    if (Number.isFinite(item.durationMs)) { durationSum += item.durationMs; durationCount += 1; }
+    if (Number.isFinite(item.tokens)) { tokenSum += item.tokens; tokenCount += 1; }
+    if (Number.isFinite(item.costUsd)) { costSum += item.costUsd; costCount += 1; }
   }
   if (run.cases.length !== cases.length) return null;
-  values.total = Object.values(values).reduce((sum,n)=>sum+n,0) / cases.length;
+  values.total = (passed * 100) / cases.length;
+  values.passed = passed;
+  values.caseCount = cases.length;
+  values.avgDurationMs = durationCount ? durationSum / durationCount : null;
+  values.totalTokens = tokenCount ? tokenSum : null;
+  values.totalCostUsd = costCount ? costSum : null;
   return values;
 }
 
