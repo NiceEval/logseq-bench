@@ -30,6 +30,10 @@ function score(run) {
   let tokenCount = 0;
   let costSum = 0;
   let costCount = 0;
+  let agentSum = 0;
+  let prepareSum = 0;
+  let splitCount = 0;
+  let deducted = 0;
   for (const id of cases) {
     const attempts = run.cases.filter(item => item.id === id);
     if (attempts.length !== 1) return null;
@@ -42,6 +46,7 @@ function score(run) {
       possibleSum += item.possible;
       if (item.zeroedByGate) zeroedByGate += 1;
       if (item.earned >= item.possible) passed += 1;
+      else deducted += 1;
       values[id] = (item.earned * 100) / item.possible;
     } else if (item.verdict === "passed" || item.verdict === "failed") {
       hasPassFail = true;
@@ -50,6 +55,7 @@ function score(run) {
       rawEarnedSum += point;
       possibleSum += 1;
       passed += point;
+      deducted += 1 - point;
       values[id] = point * 100;
     } else {
       return null;
@@ -57,19 +63,29 @@ function score(run) {
     if (Number.isFinite(item.durationMs)) { durationSum += item.durationMs; durationCount += 1; }
     if (Number.isFinite(item.tokens)) { tokenSum += item.tokens; tokenCount += 1; }
     if (Number.isFinite(item.costUsd)) { costSum += item.costUsd; costCount += 1; }
+    if (Number.isFinite(item.agentMs) && Number.isFinite(item.prepareMs)) {
+      agentSum += item.agentMs;
+      prepareSum += item.prepareMs;
+      splitCount += 1;
+    }
   }
   if (hasScored && hasPassFail) return null;
   values.total = possibleSum > 0 ? (earnedSum * 100) / possibleSum : 0;
+  values.rawTotal = possibleSum > 0 ? (rawEarnedSum * 100) / possibleSum : 0;
   values.earned = roundScore(earnedSum);
   values.rawEarned = roundScore(rawEarnedSum);
   values.possible = roundScore(possibleSum);
   values.zeroedByGate = zeroedByGate;
   values.scored = hasScored;
   values.passed = passed;
+  values.deducted = deducted;
   values.caseCount = cases.length;
   values.totalDurationMs = durationCount ? durationSum : null;
   values.totalTokens = tokenCount ? tokenSum : null;
   values.totalCostUsd = costCount ? costSum : null;
+  // 只有每题都带阶段明细时才汇总拆分耗时，避免部分求和误导
+  values.totalAgentMs = splitCount === cases.length ? agentSum : null;
+  values.totalPrepareMs = splitCount === cases.length ? prepareSum : null;
   return values;
 }
 
@@ -113,6 +129,7 @@ export function comparisons(records) {
       id: r.task, verdict: r.verdict, earned: r.earned, rawEarned: r.rawEarned,
       possible: r.possible, zeroedByGate: Boolean(r.zeroedByGate),
       costUsd: r.cost, tokens: r.tokens, durationMs: r.duration,
+      agentMs: r.agentMs ?? null, prepareMs: r.prepareMs ?? null,
     });
   }
   const all = scoreboard([...runs.values()]);

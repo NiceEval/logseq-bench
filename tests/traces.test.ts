@@ -41,9 +41,13 @@ test("pair interleaved results by occurrence and publish only known labels and c
   assert.equal(detail.calls[2].turn, 2);
   assert.equal(detail.calls[2].truncated, true);
   assert.equal(detail.checks[0].name, "检查项 1");
-  assert.equal(detail.checks[0].gated, true);
+  assert.equal(detail.checks[0].gate, true);
+  assert.equal(detail.checks[0].zeroed, true);
   assert.equal(detail.checks[1].state, "passed");
+  assert.equal(detail.checks[1].gate, true);
+  assert.equal(detail.checks[1].zeroed, undefined);
   assert.equal(detail.checks[2].state, "partial");
+  assert.equal(detail.checks[2].gate, undefined);
   assert.equal(detail.checks[2].earned, 1);
   assert.equal(detail.checks[2].points, 2);
   assert.equal(detail.spans.length, 1);

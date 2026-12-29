@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { withInspectionReader } from "niceeval/inspection/host";
 import { readTiming, projectTiming } from "./timing.js";
+import { timingSplit } from "./src/components/timing-model.ts";
 import { redactTraceText } from "./redact.js";
 import { graphFlags } from "../src/graph.ts";
 import { cases, followUps, prompts } from "../src/cases.ts";
@@ -88,9 +89,11 @@ function projectCheck(item, index) {
     state = "failed";
   }
   const scored = points !== null && points > 0 ? { earned, points } : {};
-  const gated = gate === "failed" ? { gated: true } : {};
+  // gate 表示红线检查项，zeroed 表示该红线未满足，计分题会因此整题归零
+  const gated = gate === "satisfied" || gate === "failed" ? { gate: true } : {};
+  const zeroed = gate === "failed" ? { zeroed: true } : {};
   return {
-    name, state, ...scored, ...gated,
+    name, state, ...scored, ...gated, ...zeroed,
     reason: state === "failed" ? reasons.get(label) : undefined,
   };
 }
@@ -251,6 +254,13 @@ export async function collectTraces(reader, graph = graphFlags, build = false) {
   }
   records.sort((a, b) => Date.parse(b.summary.date) - Date.parse(a.summary.date) || b.summary.ordinal - a.summary.ordinal);
   return records;
+}
+
+// 公开摘要附带环境准备与 Agent 执行耗时；开发模式或缺少阶段明细的旧记录保持原样
+export function publicSummary({ summary, detail }) {
+  const split = timingSplit(detail?.spans);
+  if (!split || !Number.isFinite(split.agentMs) || !Number.isFinite(split.prepareMs)) return summary;
+  return { ...summary, agentMs: split.agentMs, prepareMs: split.prepareMs };
 }
 
 /** @type {{ revision: string, records: Awaited<ReturnType<typeof collectTraces>> } | undefined} */

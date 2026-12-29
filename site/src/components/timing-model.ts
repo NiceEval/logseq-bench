@@ -86,5 +86,17 @@ export function buildTiming(rows: Timing[]) {
   }
   steps.sort((a,b) => a.startMs - b.startMs);
   const elapsedMs = Math.max(0, ...groups.map(g => g.endMs), ...steps.map(s => s.endMs));
-  return { groups, steps, elapsedMs, agentMs: turns.length ? unionMs(turns) : null };
+  const prepares = groups.filter(g => g.kind === "prepare");
+  return {
+    groups, steps, elapsedMs,
+    agentMs: turns.length ? unionMs(turns) : null,
+    prepareMs: prepares.length ? unionMs(prepares) : null,
+  };
+}
+
+// 榜单只需要三段汇总：完整轨迹、环境准备与 Agent 执行；没有阶段明细时返回 null
+export function timingSplit(rows: Timing[] | undefined) {
+  if (!rows?.length) return null;
+  const { elapsedMs, agentMs, prepareMs } = buildTiming(rows);
+  return elapsedMs > 0 ? { totalMs: elapsedMs, agentMs, prepareMs } : null;
 }
