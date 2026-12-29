@@ -3,11 +3,11 @@ import { equals, matches, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
-  description: "遵循库内 #Weekly 与周报模板新建 2026-W51 周报：关联 #Weekly 标签、填写周次与起止日期属性、包含模板结构与指定目标且不误改其他页面",
+  description: "遵循库内 #Weekly 与周报模板新建 2026-W51 周报：关联 #Weekly 标签、填写周次与开始/结束日期属性、包含模板结构与指定目标且不误改其他页面",
   async test(t) {
     await withLogseq(t, async db => {
       const turn = await t.send(
-        "帮我按库里周报的习惯新建 2026-W51 周报（时间 2026-12-21 ~ 2026-12-27），搭好框架，本周目标里写上休假放松和远程跟进 Atlas 小流量首周数据。",
+        "帮我按库里周报的习惯新建 2026-W51 周报（2026-12-21 到 2026-12-27），搭好框架，本周目标里写上休假放松和远程跟进 Atlas 小流量首周数据。",
       );
       turn.succeeded();
 
