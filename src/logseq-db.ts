@@ -128,13 +128,25 @@ function makeClient(
   };
 }
 
+// Serialize sandbox CLI/HTTP commands per attempt so Promise.all fan-outs in evals
+// never exceed OpenSSH MaxSessions (default 10) on the Instabox sandbox.
+function createSerializer() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <R>(fn: () => Promise<R>): Promise<R> => {
+    const next = tail.then(fn, fn);
+    tail = next.catch(() => {});
+    return next;
+  };
+}
+
 export async function withLogseq<T>(
   t: Pick<TestContext, "flags" | "sandbox"> | Pick<ScoreTestContext, "flags" | "sandbox">,
   work: (db: LogseqDb) => Promise<T>,
 ): Promise<T> {
+  const serialize = createSerializer();
   if (t.flags.target === "lui") {
     const exec = async (name: string, ...args: string[]) =>
-      (await t.sandbox.runCommandOrThrow(name, args)).stdout.trim();
+      serialize(async () => (await t.sandbox.runCommandOrThrow(name, args)).stdout.trim());
     return withNative(exec, async api => {
       const snap = () => nativeSnapshot(api);
       const before = await snap();
@@ -144,7 +156,7 @@ export async function withLogseq<T>(
     });
   }
   const exec = async (name: string, ...args: string[]) =>
-    (await t.sandbox.runCommandOrThrow(name, args)).stdout;
+    serialize(async () => (await t.sandbox.runCommandOrThrow(name, args)).stdout);
   const run = remoteCli(exec);
   return withWorker(run, async () => {
     await loadGraph(run);

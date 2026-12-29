@@ -2,6 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals, or, satisfies } from "niceeval/expect";
 import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
+import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 const normKw = (value: unknown) => String(value ?? "").replace(/^:/, "");
 
@@ -33,9 +34,10 @@ type RecurrenceState = {
 };
 
 export default defineScoreEval({
-  description: "两轮重复任务创建与原位变更：第一轮在 Atlas 新建高优先级每周重复待办「核对门店对账延迟」，排期 2026-12-21 并分配林玫和徐明；第二轮原位保留块 ID，将重复频率改为每 2 周、负责人仅留林玫，全程严守 Atlas Archive 与原有任务隔离（12 分）",
+  description: "两轮重复任务创建与原位变更：第一轮在 Atlas 新建高优先级每周重复待办「核对门店对账延迟」，排期 2026-12-21 并分配林玫和徐明；第二轮原位保留块 ID，将重复频率改为每 2 周、负责人仅留林玫，严守 Atlas Archive 隔离并评审 Logseq Taste（12 分）",
   async test(t) {
     await withLogseq(t, async db => {
+      const tasteBaseline = await captureTasteBaseline(db);
       const findPageId = async (title: string): Promise<number> => {
         const rows = await db.query<[number][]>(
           `[:find ?p :where [?p :block/name] [?p :block/title ${JSON.stringify(title)}]]`,
@@ -106,22 +108,24 @@ export default defineScoreEval({
 
       const queryRecurrence = async (taskId: number): Promise<RecurrenceState> => {
         const repeatedRows = await db.query<[unknown][]>(
-          `[:find ?v :where [${taskId} :logseq.property.repeat/repeated? ?v]]`,
+          `[:find ?v :where [?t :logseq.property.repeat/repeated? ?v] [(= ?t ${taskId})]]`,
         );
         const unitRows = await db.query<[unknown][]>(`
           [:find ?ident
            :where
-           [${taskId} :logseq.property.repeat/recur-unit ?u]
+           [?t :logseq.property.repeat/recur-unit ?u]
+           [(= ?t ${taskId})]
            [?u :db/ident ?ident]]
         `);
         const freqValRows = await db.query<[unknown][]>(`
           [:find ?v
            :where
-           [${taskId} :logseq.property.repeat/recur-frequency ?e]
+           [?t :logseq.property.repeat/recur-frequency ?e]
+           [(= ?t ${taskId})]
            [?e :logseq.property/value ?v]]
         `);
         const freqRawRows = await db.query<[unknown][]>(
-          `[:find ?e :where [${taskId} :logseq.property.repeat/recur-frequency ?e]]`,
+          `[:find ?e :where [?t :logseq.property.repeat/recur-frequency ?e] [(= ?t ${taskId})]]`,
         );
         const explicitFrequency = freqValRows.length === 1 && typeof freqValRows[0][0] === "number"
           ? freqValRows[0][0]
@@ -140,7 +144,7 @@ export default defineScoreEval({
 
       const queryAssigneeIds = async (taskId: number): Promise<number[]> => {
         const rows = await db.query<[number][]>(
-          `[:find ?e :where [${taskId} :logseq.property/assignee ?e]]`,
+          `[:find ?e :where [?t :logseq.property/assignee ?e] [(= ?t ${taskId})]]`,
         );
         return [...new Set(rows.map(([id]) => id))].sort((a, b) => a - b);
       };
@@ -165,7 +169,7 @@ export default defineScoreEval({
       const repT1 = taskT1 ? await queryRecurrence(taskT1.id) : null;
       const assigneesT1 = taskT1 ? await queryAssigneeIds(taskT1.id) : [];
 
-      // 评估第一轮（6 分 + 归档硬门槛）
+      // 评估第一轮（5 分 + 归档硬门槛）
       t.check(archiveTasksT1, equals(archiveTasksBefore)).gate().label("第一轮归档任务未动");
       t.check(taskT1 ? taskT1.status : null, equals("logseq.property/status.todo"))
         .score(1).label("在 Atlas 新建待办核对门店对账延迟且状态为待办");
@@ -186,7 +190,7 @@ export default defineScoreEval({
           unit: "logseq.property.repeat/recur-unit.week",
           frequency: 1,
         }),
-      ).score(2).label("第一轮开启每周重复配置");
+      ).score(1).label("第一轮开启每周重复配置");
       t.check(assigneesT1, equals(expectedT1Assignees))
         .score(1).label("第一轮负责人同时关联林玫和徐明");
 
@@ -220,7 +224,7 @@ export default defineScoreEval({
         diff => !(taskT2 && diff.startsWith("Added task:") && diff.endsWith(`(#${taskT2.id})`)),
       );
 
-      // 评估第二轮（6 分 + 归档硬门槛）
+      // 评估第二轮（5 分 + 归档硬门槛）
       t.check(archiveTasksT2, equals(archiveTasksBefore)).gate().label("第二轮归档任务未动");
       t.check(
         taskT2SameId
@@ -239,11 +243,42 @@ export default defineScoreEval({
         }),
       ).score(2).label("第二轮将重复频率改为每两周并保持重复开启");
       t.check(assigneesT2, equals([linMeiId]))
-        .score(2).label("第二轮负责人仅保留林玫并移除徐明");
+        .score(1).label("第二轮负责人仅保留林玫并移除徐明");
       t.check(
         { existingAtlasTasks: existingAtlasTasksT2, unexpectedChanges },
         equals({ existingAtlasTasks: atlasTasksBefore, unexpectedChanges: [] }),
       ).score(1).label("未误改 Atlas 原有任务及其他页面");
+
+      // Logseq Taste 评审（2 分）
+      await reviewLogseqTaste(t, db, tasteBaseline, {
+        userPrompts: [featurePrompts["task-recurrence"], featureFollowUps["task-recurrence"][0]],
+        focusPages: ["Atlas"],
+        extra: {
+          taskT1Title: taskT1?.title ?? null,
+          taskT2Title: taskT2?.title ?? null,
+          taskT2Status: taskT2?.status ?? null,
+          taskT2Priority: taskT2?.priority ?? null,
+          taskT2ScheduledDec21: taskT2 ? isDec21Date(taskT2.scheduled) : false,
+          recurrenceT1: repT1,
+          recurrenceT2: repT2,
+          assigneesT1Count: assigneesT1.length,
+          assigneesT2Count: assigneesT2.length,
+          preservedInPlace: Boolean(taskT2SameId),
+          unexpectedChanges,
+        },
+        points: 2,
+        label: "Logseq Taste 评审",
+        criteria: [
+          {
+            point: "把周期任务自然归位在活跃项目页「Atlas」下（严守与 Atlas Archive 隔离），完整使用 Logseq DB 原生 #Task 属性（status、priority、scheduled、原生重复规则 repeat/* 与指向林玫/徐明实体的 assignee），而不是把「每周」「高优」「负责人」塞进纯文本或自造重复属性/标签",
+            weight: 1,
+          },
+          {
+            point: "第二轮原位更新同一任务块的重复周期与负责人（保留原块 ID 与排期，没有删旧建新或残留多余任务），任务标题凝练清晰且未破坏 Atlas 原有任务结构",
+            weight: 1,
+          },
+        ],
+      });
     });
   },
 });

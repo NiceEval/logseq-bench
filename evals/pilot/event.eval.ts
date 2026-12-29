@@ -83,7 +83,7 @@ export default defineScoreEval({
         updatedParent &&
         /值班机/.test(updatedParentTitle) &&
         /(?:耳机|充电盒)/.test(updatedParentTitle) &&
-        /(?:待补|充电盒|忘[拿带]|未带|没带|暂缺|只带)/.test(updatedParentTitle),
+        /(?:待补|后补|再补|另补|充电盒|忘[拿带]|未[拿带]|没[拿带]|暂缺|只带)/.test(updatedParentTitle),
       );
       const changes = added
         ? await db.changes({ append: { page: "2026-12-18", blockId: added[0] } })

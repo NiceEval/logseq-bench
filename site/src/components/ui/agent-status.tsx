@@ -21,8 +21,9 @@ function Step({ span, steps }: { span: TraceSpan; steps: TraceSpan[] }) {
 export function AgentStatus({ spans, duration }: { spans: Timing[]; duration: number | null }) {
   const [flame, setFlame] = useState(false);
   const { elapsedMs, groups, steps, agentMs, prepareMs } = buildTiming(spans);
+  const recordedMs = duration ?? (elapsedMs > 0 ? agentMs : null);
   if (!elapsedMs && !steps.some(s => s.status === "error")) {
-    return duration == null ? null : <div className="timing-note">{t.noTiming(formatMs(duration))}</div>;
+    return recordedMs == null ? null : <div className="timing-note">{t.noTiming(formatMs(recordedMs))}</div>;
   }
   const scale = Math.max(elapsedMs, 1);
   return <section aria-label={t.timing} className="run-timing">
@@ -57,7 +58,7 @@ export function AgentStatus({ spans, duration }: { spans: Timing[]; duration: nu
         </details>;
       })}
     </>}
-    {duration != null && elapsedMs !== duration &&
-      <div className="timing-note">{t.timingNote(formatMs(duration))}</div>}
+    {recordedMs != null && elapsedMs !== recordedMs &&
+      <div className="timing-note">{t.timingNote(formatMs(recordedMs))}</div>}
   </section>;
 }

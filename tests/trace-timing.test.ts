@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadDetail } from "../site/traces.js";
 import { readTiming } from "../site/timing.js";
-import { buildTiming, lengthMs, type Timing } from "../site/src/components/timing-model.ts";
+import { buildTiming, leaderboardDuration, lengthMs, type Timing } from "../site/src/components/timing-model.ts";
 
 test("timing follows continuation and keeps a nested request without leaking its source IDs", async () => {
   const pages: (string | undefined)[] = [];
@@ -47,6 +47,20 @@ test("parallel Codex turns count once, with no duplicate parent time", () => {
   assert.equal(agentMs, 400);
   assert.deepEqual(steps.filter(s => s.kind === "eval").map(lengthMs), [100, 300]);
   assert.equal(buildTiming([]).agentMs, null);
+});
+
+test("leaderboard duration prefers pure agent execution time and falls back safely", () => {
+  const spans: Timing[] = [
+    { kind: "prepare", name: "准备沙箱", start: 0, duration: 25_000, completed: true },
+    { kind: "eval", name: "执行评测", start: 25_000, duration: 70_000, completed: true },
+    { kind: "agent", name: "Codex 处理请求", parent: 1, start: 25_500, duration: 68_900, completed: true },
+    { kind: "finish", name: "销毁沙箱", start: 95_000, duration: 6_000, completed: true },
+  ];
+  assert.equal(leaderboardDuration({ duration: 101_000, agentMs: 68_900 }, spans), 68_900);
+  assert.equal(leaderboardDuration({ duration: 101_000 }, spans), 68_900);
+  assert.equal(leaderboardDuration({ duration: 101_000 }, []), 101_000);
+  assert.equal(leaderboardDuration({ duration: null }, spans), 68_900);
+  assert.equal(leaderboardDuration({ duration: null }, []), null);
 });
 
 test("the reviewed snapshot keeps complete linked phase data for every trace", () => {

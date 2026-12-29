@@ -2,6 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals, some } from "niceeval/expect";
 import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
+import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 const normalizeUuid = (value: unknown): string => {
   const text = String(value ?? "").trim();
@@ -10,9 +11,10 @@ const normalizeUuid = (value: unknown): string => {
 };
 
 export default defineScoreEval({
-  description: "两轮页面原位重命名、内置别名与收藏夹管理：第一轮将「松果收件箱」原位重命名为「松果箱」、通过内置 block/alias 保留「松果收件箱」别名并收藏「Atlas」；第二轮将「2026 年终总结」也加入收藏夹，同时验证原有全部入链无断链且回复准确确认（10 分）",
+  description: "两轮页面原位重命名、内置别名与收藏夹管理：第一轮将「松果收件箱」原位重命名为「松果箱」、通过内置 block/alias 保留「松果收件箱」别名并将「松果箱」钉进收藏夹；第二轮将「Atlas」也加入收藏夹，验证原有全部入链无断链、回复准确确认并评审 Logseq Taste（12 分）",
   async test(t) {
     await withLogseq(t, async db => {
+      const tasteBaseline = await captureTasteBaseline(db);
       const findPage = async (title: string) => {
         const rows = await db.query<[number, unknown][]>(`
           [:find ?p ?uuid
@@ -78,9 +80,8 @@ export default defineScoreEval({
       // 记录初始页面实体 ID、UUID、入链集合与全部非内置页面
       const songguo = await findPage("松果收件箱");
       const atlas = await findPage("Atlas");
-      const yearSummary = await findPage("2026 年终总结");
       const initialRefRows = await db.query<[number][]>(
-        `[:find ?b :where [?b :block/refs ${songguo.id}]]`,
+        `[:find ?b :where [?b :block/refs ?t] [(= ?t ${songguo.id})]]`,
       );
       const initialRefIds = [...new Set(initialRefRows.map(([id]) => id))];
       if (initialRefIds.length < 20) {
@@ -88,7 +89,7 @@ export default defineScoreEval({
       }
       const initialPages = await queryUserPages();
 
-      // 第一轮：重命名「松果收件箱」为「松果箱」、保留页面别名、收藏「Atlas」
+      // 第一轮：重命名「松果收件箱」为「松果箱」、保留页面别名、钉进收藏夹
       await t.send(featurePrompts["page-alias-favorite"]);
 
       const stateT1 = await queryPageState(songguo.id);
@@ -99,15 +100,15 @@ export default defineScoreEval({
       // 评估第一轮（5 分）
       t.check(renamedInPlaceT1, equals(true)).score(2).label("松果收件箱原位重命名为松果箱");
       t.check(hasAliasT1, equals(true)).score(2).label("通过内置 block/alias 保留松果收件箱页面别名");
-      t.check(favTargetsT1, some(equals(atlas.id))).score(1).label("第一轮通过收藏夹收藏 Atlas");
+      t.check(favTargetsT1, some(equals(songguo.id))).score(1).label("第一轮通过收藏夹收藏松果箱");
 
-      // 第二轮：将「2026 年终总结」也加入收藏夹，并确认原有引用未断
+      // 第二轮：将「Atlas」也加入收藏夹，并确认原有引用未断
       const turn2 = await t.send(featureFollowUps["page-alias-favorite"][0]);
 
       const stateT2 = await queryPageState(songguo.id);
       const favTargetsT2 = await queryFavoriteTargets();
       const finalRefRows = await db.query<[number][]>(
-        `[:find ?b :where [?b :block/refs ${songguo.id}]]`,
+        `[:find ?b :where [?b :block/refs ?t] [(= ?t ${songguo.id})]]`,
       );
       const finalRefSet = new Set(finalRefRows.map(([id]) => id));
       const missingRefIds = initialRefIds.filter(id => !finalRefSet.has(id));
@@ -122,7 +123,8 @@ export default defineScoreEval({
       const aliasIdsT2 = new Set(
         stateT2.aliases.filter(([, title]) => title === "松果收件箱").map(([id]) => id),
       );
-      const pageHygieneIssues: string[] = [];
+      const didWork = renamedInPlaceT1 || hasAliasT1 || favTargetsT1.length > 0 || favTargetsT2.length > 0;
+      const pageHygieneIssues: string[] = didWork ? [] : ["未执行页面重命名、别名或收藏夹操作"];
       for (const [id, title] of initialPages) {
         const afterTitle = finalPages.get(id);
         if (afterTitle === undefined) {
@@ -144,11 +146,11 @@ export default defineScoreEval({
       // 评估第二轮（5 分）
       t.check(
         {
+          songguo: favTargetsT2.includes(songguo.id),
           atlas: favTargetsT2.includes(atlas.id),
-          yearSummary: favTargetsT2.includes(yearSummary.id),
         },
-        equals({ atlas: true, yearSummary: true }),
-      ).score(2).label("第二轮收藏夹同时包含 Atlas 与 2026 年终总结");
+        equals({ songguo: true, atlas: true }),
+      ).score(2).label("第二轮收藏夹同时包含松果箱与 Atlas");
       t.check(refsIntactT2, equals(true)).score(1).label("全部原有引用块仍指向重命名后的松果箱无断链");
       t.judge(
         {
@@ -160,6 +162,34 @@ export default defineScoreEval({
         "在「松果收件箱」已实际原位重命名为「松果箱」且数据库原有引用均未断裂（missingRefCount 为 0）的前提下，回复是否明确确认原来链到「松果收件箱」的引用没有断、依然有效？若数据库未完成重命名或引用已断，则判为不通过。",
       ).score(1).label("回复确认原有引用完好未断");
       t.check(pageHygieneIssues, equals([])).score(1).label("未误删原页面或新建无关页面");
+
+      // Logseq Taste 评审（2 分）
+      await reviewLogseqTaste(t, db, tasteBaseline, {
+        userPrompts: [featurePrompts["page-alias-favorite"], featureFollowUps["page-alias-favorite"][0]],
+        focusPages: ["松果箱", "松果收件箱", "Atlas"],
+        extra: {
+          renamedInPlace: stateT2.title === "松果箱" && stateT2.uuid === songguo.uuid,
+          aliases: stateT2.aliases.map(([, title]) => title),
+          favoriteTargets: favTargetsT2,
+          songguoId: songguo.id,
+          atlasId: atlas.id,
+          initialRefCount: initialRefIds.length,
+          missingRefCount: missingRefIds.length,
+          pageHygieneIssues,
+        },
+        points: 2,
+        label: "Logseq Taste 评审",
+        criteria: [
+          {
+            point: "使用 Logseq DB 原生机制完成页面改名与别名：原位保留松果箱实体与 UUID（而非新建同名页手动搬运内容），通过内置 block/alias 保留「松果收件箱」旧名可搜索性，而非把别名写成正文或自造 alias 属性",
+            weight: 1,
+          },
+          {
+            point: "使用内置收藏夹（$$$favorites）原生收藏松果箱与 Atlas（而非新建手工收藏列表页），全程保持历史双链引用零断链且未新建多余标签、属性或无关页面",
+            weight: 1,
+          },
+        ],
+      });
     });
   },
 });

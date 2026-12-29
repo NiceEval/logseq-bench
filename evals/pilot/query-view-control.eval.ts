@@ -2,6 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
+import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 const normKw = (value: unknown) => String(value ?? "").replace(/^:/, "");
 
@@ -49,9 +50,10 @@ function isTitleAscSort(sorting: readonly SortItem[]): boolean {
 }
 
 export default defineScoreEval({
-  description: "两轮动态查询视图配置：第一轮将「书音影」中的「全部影视（动态查询）」改为画廊视图、封面指定为 cover 属性并按 year 降序排序；第二轮将「项目」中的「全部项目（动态查询）」按 stage 分组并按名称升序排序，同时保持两条查询原有 DSL 不变（10 分）",
+  description: "两轮动态查询视图配置：第一轮将「书音影」中的「全部影视（动态查询）」改为带 cover 封面的画廊卡片墙并按 year 降序排序；第二轮将「项目」中的「全部项目（动态查询）」按 stage 分组并按名称升序排序，保持两条查询原有 DSL 不变并评审 Logseq Taste（12 分）",
   async test(t) {
     await withLogseq(t, async db => {
+      const tasteBaseline = await captureTasteBaseline(db);
       // 查出指定页面上指定标题的 #Query 块 ID 及其 :logseq.property/query DSL 文本
       const queryNamedLiveQuery = (pageTitle: string, blockTitle: string) =>
         db.query<[number, string][]>(`
@@ -72,7 +74,8 @@ export default defineScoreEval({
         const viewForRows = await db.query<[number][]>(`
           [:find ?v
            :where
-           [?v :logseq.property/view-for ${queryId}]
+           [?v :logseq.property/view-for ?q]
+           [(= ?q ${queryId})]
            (not [?v :logseq.property/deleted-at])]
         `);
         const candidateIds = [queryId, ...viewForRows.map(([id]) => id)];
@@ -81,25 +84,29 @@ export default defineScoreEval({
           const typeRows = await db.query<[unknown][]>(`
             [:find ?ident
              :where
-             [${entityId} :logseq.property.view/type ?vt]
+             [?e :logseq.property.view/type ?vt]
+             [(= ?e ${entityId})]
              [?vt :db/ident ?ident]]
           `);
           const coverRows = await db.query<[unknown][]>(`
             [:find ?ident
              :where
-             [${entityId} :logseq.property.view/gallery-asset-property ?p]
+             [?e :logseq.property.view/gallery-asset-property ?p]
+             [(= ?e ${entityId})]
              [?p :db/ident ?ident]]
           `);
           const groupRows = await db.query<[unknown][]>(`
             [:find ?ident
              :where
-             [${entityId} :logseq.property.view/group-by-property ?p]
+             [?e :logseq.property.view/group-by-property ?p]
+             [(= ?e ${entityId})]
              [?p :db/ident ?ident]]
           `);
           const sortRows = await db.query<[unknown][]>(`
             [:find ?sorting
              :where
-             [${entityId} :logseq.property.table/sorting ?sorting]]
+             [?e :logseq.property.table/sorting ?sorting]
+             [(= ?e ${entityId})]]
           `);
           configs.push({
             entityId,
@@ -167,6 +174,31 @@ export default defineScoreEval({
       t.check(t2TitleAsc, equals(true)).score(1).label("第二轮全部项目动态查询按名称升序排序");
       t.check(dslsAndT1Preserved, equals(true)).score(1).label("原有查询 DSL 与第一轮画廊视图配置保持完整");
       t.check(changes, equals([])).score(1).label("未误改查询块大纲或其他页面与任务");
+
+      // Logseq Taste 评审（2 分）
+      await reviewLogseqTaste(t, db, tasteBaseline, {
+        userPrompts: [featurePrompts["query-view-control"], featureFollowUps["query-view-control"][0]],
+        focusPages: ["书音影", "项目"],
+        extra: {
+          mediaViews: t2MediaViews,
+          projectViews: t2ProjectViews,
+          dslsUntouched,
+          t1ConfigPreserved,
+          otherChanges: changes,
+        },
+        points: 2,
+        label: "Logseq Taste 评审",
+        criteria: [
+          {
+            point: "直接使用 Logseq DB 原生动态查询视图属性（画廊视图、封面属性 cover、排序与 stage 分组）配置展现方式，没有改写原有 Query DSL、没有用静态文本表格或手工分组列表替代动态查询视图",
+            weight: 1,
+          },
+          {
+            point: "复用既有 cover/year/stage 属性与原有查询块，未新建冗余视图页、重复属性或无关标签，完整保留第一轮画廊视图配置与两页原有结构",
+            weight: 1,
+          },
+        ],
+      });
     });
   },
 });

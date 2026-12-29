@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { AgentStatus } from "./ui/agent-status";
 import { StreamingMessage, UserPrompt } from "./ui/streaming-message";
 import { ToolCallBlock, type ToolCall } from "./ui/tool-call-block";
-import type { Timing } from "./timing-model";
+import { leaderboardDuration, type Timing } from "./timing-model";
 import { checkScore, checkStates, lostPoints, summarizeChecks,
   type Check, type Message } from "./trace-detail-model";
 import { t } from "./trace-messages";
@@ -12,7 +12,7 @@ type Detail = {
   calls: ToolCall[]; messages: Message[]; spans: Timing[]; truncated: boolean; checks: Check[];
 };
 type Summary = {
-  verdict: string; duration: number | null;
+  verdict: string; duration: number | null; agentMs?: number | null; prepareMs?: number | null;
   earned?: number | null; rawEarned?: number | null; possible?: number | null; zeroedByGate?: boolean;
 };
 
@@ -61,7 +61,7 @@ function TraceDetail({ detail, summary }: { detail: Detail; summary: Summary }) 
     ...calls.map((c, i) => ({ sequence: c.sequence ?? Infinity, node: <li key={"c" + i}><ToolCallBlock data={c} /></li> })),
   ].sort((a,b) => a.sequence - b.sequence);
   return <>
-    <AgentStatus spans={spans} duration={summary.duration} />
+    <AgentStatus spans={spans} duration={leaderboardDuration(summary, spans)} />
     <h3>{t.timeline}</h3>
     {detail.truncated && <p className="hint">{t.truncatedTrace}</p>}
     <ol className="timeline">{events.length ? events.map(e => e.node) : <li>{t.noEvents}</li>}</ol>

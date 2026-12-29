@@ -101,3 +101,11 @@ export function timingSplit(rows: Timing[] | undefined) {
   const { elapsedMs, agentMs, prepareMs } = buildTiming(rows);
   return elapsedMs > 0 ? { totalMs: elapsedMs, agentMs, prepareMs } : null;
 }
+
+// 榜单与轨迹列表优先展示纯 Agent 执行耗时，缺少阶段明细时回退总耗时
+export function leaderboardDuration(
+  summary: { agentMs?: number | null; duration: number | null },
+  spans?: Timing[],
+) {
+  return summary.agentMs ?? timingSplit(spans)?.agentMs ?? summary.duration;
+}

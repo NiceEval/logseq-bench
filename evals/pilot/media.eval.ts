@@ -44,14 +44,14 @@ export default defineScoreEval({
         "页面是否严格复用库内 #Movie 与 #力荐 组合标签及已有属性模型，正文简洁保留短评且未把年份或标签退化成正文纯文本？",
       ).score(1).label("Logseq Taste 评审");
 
-      // 第二轮：在当天日记末尾记一句今晚重温并主动双链指向第一轮新建的「垫底辣妹」页面
+      // 第二轮：在当天日记末尾提一句看了《垫底辣妹》并主动双链指向第一轮新建的「垫底辣妹」页面
       await t.send(followUps.media![0]);
 
       // 查出 2026-12-18 日记末尾新增块及其真实 [[双链]] 引用
       const journalBlocks = (await queryJournalTop()).sort(sortByOrder);
       const appended = journalBlocks.at(-1);
       const appendedTitle = appended ? await db.resolveRefs(appended[2]) : "";
-      const diaryMention = appended && !initialJournalIds.has(appended[0]) && /重温|垫底辣妹/.test(appendedTitle)
+      const diaryMention = appended && !initialJournalIds.has(appended[0]) && /看了|重温|垫底辣妹/.test(appendedTitle)
         ? appended
         : undefined;
       const diaryRefs = diaryMention

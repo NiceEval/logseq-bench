@@ -2,6 +2,7 @@ import { defineScoreEval } from "niceeval";
 import { equals } from "niceeval/expect";
 import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
+import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 const normKw = (value: unknown) => String(value ?? "").replace(/^:/, "");
 
@@ -9,9 +10,10 @@ const BOOK_CLASS_IDENT = "user.class/Book-p7u4Ap2p";
 const PEOPLE_CLASS_IDENT = "user.class/People-J59cT-tV";
 
 export default defineScoreEval({
-  description: "两轮标签继承、node 类型属性约束与原位属性改名：第一轮新建继承自 Book 的「技术书」标签、配置仅关联 People 的 node 类型「推荐人」属性并为《数据密集型应用系统设计》打标关联林玫；第二轮将「推荐人」原位改名为「引荐人」并设显示位置为块右侧（12 分）",
+  description: "两轮标签继承、node 类型属性约束与原位属性改名：第一轮新建继承自 Book 的「技术书」标签、配置仅关联 People 的 node 类型「推荐人」属性并为《数据密集型应用系统设计》打标关联林玫；第二轮将「推荐人」原位改名为「推荐者」并设显示位置为块右侧，同步评审 Logseq Taste（14 分）",
   async test(t) {
     await withLogseq(t, async db => {
+      const tasteBaseline = await captureTasteBaseline(db);
       // 查出指定标题的未删除标签实体
       const queryTagsByTitle = (title: string) => db.query<[number, unknown][]>(`
         [:find ?t ?ident
@@ -35,7 +37,8 @@ export default defineScoreEval({
       const queryPropClasses = (propId: number) => db.query<[unknown][]>(`
         [:find ?clsIdent
          :where
-         [${propId} :logseq.property/classes ?cls]
+         [?p :logseq.property/classes ?cls]
+         [(= ?p ${propId})]
          [?cls :db/ident ?clsIdent]]
       `);
       // 查出数据密集型应用系统设计页在指定属性上的引用值
@@ -43,7 +46,8 @@ export default defineScoreEval({
         [:find ?val
          :where
          [?book :block/title "数据密集型应用系统设计"]
-         [${propId} :db/ident ?propIdent]
+         [?p :db/ident ?propIdent]
+         [(= ?p ${propId})]
          [?book ?propIdent ?val]]
       `);
 
@@ -65,7 +69,8 @@ export default defineScoreEval({
         ? await db.query<[unknown][]>(`
             [:find ?parentIdent
              :where
-             [${t1TagId} :logseq.property.class/extends ?parent]
+             [?t :logseq.property.class/extends ?parent]
+             [(= ?t ${t1TagId})]
              [?parent :db/ident ?parentIdent]]
           `)
         : [];
@@ -82,7 +87,8 @@ export default defineScoreEval({
         ? await db.query<[number][]>(`
             [:find ?prop
              :where
-             [${t1TagId} :logseq.property.class/properties ?prop]
+             [?t :logseq.property.class/properties ?prop]
+             [(= ?t ${t1TagId})]
              [(= ?prop ${t1PropId})]]
           `)
         : [];
@@ -120,11 +126,11 @@ export default defineScoreEval({
       t.check(t1BookHasTechTag, equals(true)).score(1).label("数据密集型应用系统设计已关联技术书标签");
       t.check(t1BookLinksLinMei, equals(true)).score(1).label("数据密集型应用系统设计的推荐人属性指向林玫实体");
 
-      // 第二轮：将「推荐人」原位改名为「引荐人」，显示位置设为块右侧
+      // 第二轮：将「推荐人」原位改名为「推荐者」，显示位置设为块右侧
       await t.send(featureFollowUps["property-node-schema"][0]);
 
       const t2OldPropRows = await queryPropsByTitle("推荐人");
-      const t2NewPropRows = await queryPropsByTitle("引荐人");
+      const t2NewPropRows = await queryPropsByTitle("推荐者");
       const t2Prop = t2NewPropRows.length === 1 ? t2NewPropRows[0] : undefined;
       const t2PropId = t2Prop ? t2Prop[0] : undefined;
 
@@ -138,7 +144,8 @@ export default defineScoreEval({
         ? await db.query<[unknown][]>(`
             [:find ?pos
              :where
-             [${t2PropId} :logseq.property/ui-position ?pos]]
+             [?p :logseq.property/ui-position ?pos]
+             [(= ?p ${t2PropId})]]
           `)
         : [];
       const t2UiPositionBlockRight = t2UiPosRows.some(([pos]) => normKw(pos) === "block-right");
@@ -148,7 +155,8 @@ export default defineScoreEval({
         ? await db.query<[number][]>(`
             [:find ?prop
              :where
-             [${t1TagId} :logseq.property.class/properties ?prop]
+             [?t :logseq.property.class/properties ?prop]
+             [(= ?t ${t1TagId})]
              [(= ?prop ${t2PropId})]]
           `)
         : [];
@@ -160,14 +168,45 @@ export default defineScoreEval({
       );
 
       const t2Changes = t2PropId !== undefined
-        ? await db.changes({ ignorePages: ["技术书", "引荐人", "数据密集型应用系统设计"] })
-        : ["未完成引荐人属性重命名"];
+        ? await db.changes({ ignorePages: ["技术书", "推荐者", "数据密集型应用系统设计"] })
+        : ["未完成推荐者属性重命名"];
 
-      // 评估第二轮（5 分）：原位改名无残留、显示位置块右侧、保留林玫实体关联且无越界改动
-      t.check(t2RenamedInPlace, equals(true)).score(2).label("第二轮原位将推荐人属性重命名为引荐人且无残留旧属性");
-      t.check(t2UiPositionBlockRight, equals(true)).score(1).label("第二轮将引荐人属性显示位置设为块右侧");
+      // 评估第二轮（4 分）：原位改名无残留、显示位置块右侧、保留林玫实体关联且无越界改动
+      t.check(t2RenamedInPlace, equals(true)).score(1).label("第二轮原位将推荐人属性重命名为推荐者且无残留旧属性");
+      t.check(t2UiPositionBlockRight, equals(true)).score(1).label("第二轮将推荐者属性显示位置设为块右侧");
       t.check(t2BookStillLinksLinMei, equals(true)).score(1).label("第二轮重命名后数据密集型应用系统设计仍关联林玫");
       t.check(t2Changes, equals([])).score(1).label("未误改目标标签属性和书籍页外的其他页面或任务");
+
+      // Logseq Taste 评审（3 分）
+      await reviewLogseqTaste(t, db, tasteBaseline, {
+        userPrompts: [featurePrompts["property-node-schema"], featureFollowUps["property-node-schema"][0]],
+        focusPages: ["数据密集型应用系统设计", "林玫"],
+        extra: {
+          tagExtendsBook: t1TagExtendsBook,
+          propTypeT1: t1PropType,
+          propPeopleOnly: t1PropPeopleOnly,
+          renamedInPlace: t2RenamedInPlace,
+          uiPositionBlockRight: t2UiPositionBlockRight,
+          bookStillLinksLinMei: t2BookStillLinksLinMei,
+          otherChanges: t2Changes,
+        },
+        points: 3,
+        label: "Logseq Taste 评审",
+        criteria: [
+          {
+            point: "通过 Logseq DB 标签继承（#技术书 extends #Book）建模书籍子类，而非新建无继承关系的孤立标签或给 #Book 硬塞「分类=技术书」文本属性",
+            weight: 1,
+          },
+          {
+            point: "主动将「推荐人/推荐者」设计为强类型 node 属性并限定关联 #People（直接引用林玫实体而非存纯文本字符串），且正确绑定到 #技术书 schema、无多余重复属性",
+            weight: 1,
+          },
+          {
+            point: "第二轮原位改名为「推荐者」并配置 block-right 行尾展示，无残留旧属性、保留林玫实体关联且不破坏《数据密集型应用系统设计》原有标签与笔记内容",
+            weight: 1,
+          },
+        ],
+      });
     });
   },
 });

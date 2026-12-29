@@ -25,9 +25,9 @@ export default defineScoreEval({
       const second = await t.send(followUps.query![0]);
 
       t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");
-      t.check(second.reply, pattern(/MacBook Pro M4[^\n。；;]*(?:保修中|在保修)|(?:保修中|在保修)[^\n。；;]*MacBook Pro M4/i))
+      t.check(second.reply, pattern(/MacBook Pro M4[^\n。；;]*(?:保修中|(?<!不)在保修|保修到\s*2027)|(?:保修中|(?<!不)在保修|保修到\s*2027)[^\n。；;]*MacBook Pro M4/i))
         .score(2).label("指出 MacBook Pro M4 处于保修中");
-      t.check(second.reply, pattern(/ThinkPad[^\n。；;]*(?:公司资产|(?<!不)是公司的|属于公司)|(?:公司资产|(?<!不)是公司的|属于公司)[^\n。；;]*ThinkPad/i))
+      t.check(second.reply, pattern(/ThinkPad[^\n。；;]*(?:公司资产|(?<!不)是公司的|(?<!不)属于公司|公司(?:设备|配发|配的))|(?:公司资产|(?<!不)是公司的|(?<!不)属于公司|公司(?:设备|配发|配的))[^\n。；;]*ThinkPad/i))
         .score(2).label("指出值班机 ThinkPad 为公司资产");
     });
   },
