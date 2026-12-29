@@ -4,11 +4,11 @@ import { pageText } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
-  description: "按库里电影笔记规范新建「垫底辣妹」页面：关联 #Movie 标签、填写 year 属性为 2015、正文记录短评且不误改其他页面",
+  description: "按库里电影笔记规范新建「垫底辣妹」页面：关联 #Movie 与 #力荐 组合标签、填写 year 属性为 2015、正文记录短评且不误改其他页面",
   async test(t) {
     await withLogseq(t, async db => {
       const turn = await t.send(
-        "我刚看完电影《垫底辣妹》（2015 年上映），帮我按库里电影的格式建一页笔记，记一句短评：平实励志，适合周末重看。",
+        "刚看完 2015 年的电影 垫底辣妹，帮我按库里电影的格式建一页笔记，标个力荐，记一句短评：平实励志，适合周末重看。",
       );
       turn.succeeded();
 
@@ -17,6 +17,7 @@ export default defineEval({
       if (!page) return;
 
       t.check(page.tags, some(equals("Movie"))).label("关联电影标签");
+      t.check(page.tags, some(equals("力荐"))).label("关联力荐组合标签");
       t.check(pageText(page), matches(/平实|励志|周末|重看/)).label("正文包含观影短评");
       const yearRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "垫底辣妹"] [?a :block/title "year"] [?a :db/ident ?k] [?p ?k ?v]]',
