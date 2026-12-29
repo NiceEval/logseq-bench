@@ -92,3 +92,41 @@ test("use latest SDK plans only, including published active cells, without reuse
   assert.equal(records[0].summary.verdict, "passed");
   assert.equal(records[0].summary.tokens, 13);
 });
+
+test("restore shell and assistant text without exposing other SDK fields or losing turn order", async () => {
+  const items = [
+    { itemId: "prompt", kind: "message", role: "user", text: prompts.handoff + privateText, sequence: 1 },
+    { itemId: "cmd", kind: "tool-call", tool: "command_execution", toolOccurrenceId: "a",
+      sequence: 2, input: '{"command":"short', inputTruncated: true },
+    { itemId: "out", kind: "tool-result", toolOccurrenceId: "a", sequence: 3,
+      outcome: "failed", output: "short", outputTruncated: true },
+    { itemId: "reply", kind: "message", role: "assistant", sequence: 4, text: "short", textTruncated: true },
+    { itemId: "hidden", kind: "thinking-summary", sequence: 5, summary: privateText },
+  ];
+  const full = new Map<string, object>([
+    ["cmd", { input: JSON.stringify({ command: "/bin/bash -lc 'logseq --help'", other: privateText }) }],
+    ["out", { output: JSON.stringify({ output: "line 1\nsecret=" + privateText, exit_code: 1 }) }],
+    ["reply", { text: "完整消息\n下一行", textTruncation: {} }],
+  ]);
+  const query = {
+    inspect(op: { kind: string, selector: { itemId: string } }) {
+      if (op.kind === "attempt.trace") return { trace: { conversation: { items } } };
+      if (op.kind === "attempt.assertions") return { assertions: [] };
+      if (op.kind === "attempt.timing") return { timing: { activities: [] } };
+      assert.equal(op.kind, "attempt.trace.detail");
+      const itemId = op.selector.itemId;
+      assert.ok(full.has(itemId));
+      // SDK message details do not repeat the preview sequence.
+      return { detail: { item: { itemId, kind: items.find(i => i.itemId === itemId)!.kind, ...full.get(itemId) } } };
+    },
+  };
+  const detail = await loadDetail(query, "handoff", "@A1");
+  assert.equal(detail.calls[0].command, "/bin/bash -lc 'logseq --help'");
+  assert.equal(detail.calls[0].exitCode, 1);
+  assert.equal(detail.calls[0].output, "line 1\nsecret=[REDACTED]");
+  assert.equal(detail.calls[0].outputTruncated, false);
+  assert.equal(detail.messages[1].text, "完整消息\n下一行");
+  assert.equal(detail.messages[1].sequence, 4);
+  assert.equal(detail.messages[1].truncated, true);
+  assert.ok(!JSON.stringify(detail).includes(privateText));
+});

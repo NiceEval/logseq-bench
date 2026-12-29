@@ -15,7 +15,7 @@ fixed effort. Unrun experiments display `-` without a trace link. Use the same p
 the trace page. Group by run ID before scoring, never merge attempts across
 runs. Only complete, independently executed runs rank. A partial run still
 links to its published attempts. Do not request history, include controls,
-or publish raw transcripts, commands, diagnostics or inspection locators.
+or publish unreviewed logs, diagnostics or inspection locators.
 The notebook loads only when its section enters the viewport.
 
 ## Agent traces
@@ -31,9 +31,13 @@ plan qualify. Tool outcomes and grading are independent.
 At build time, `traces.js` opens a pinned NiceEval Inspection SDK reader,
 filters scored Codex runs and pairs calls with results by tool occurrence ID.
 The reader closes after projection. The page embeds a summary index and loads
-one static JSON document per selected attempt. Only known operations,
-public benchmark terms, check labels, statuses,
-timings and known benchmark prompts may be shown.
+one static JSON document per selected attempt. Restore shortened previews
+through `attempt.trace.detail` before the reader closes. Keep the recorded
+assistant messages, shell command and associated output as plain text.
+Apply the SDK environment redaction and a second pass for private paths
+and credentials. Never include hidden reasoning, system instructions,
+host diagnostics, raw SDK objects or environment variables. The public site
+uses only the reviewed, sanitized snapshot in `site/published.json`.
 Show a prompt only when verified against the recorded user message. Missing
 results and truncated traces remain explicit. In development, requests for
 the index only read run summaries and cells. A detail request resolves one
@@ -75,3 +79,9 @@ Logseq [source and license](https://github.com/logseq/logseq/tree/2.0.4) are
 available upstream. The landing page retains the original rules from
 https://logseq.com/index.571e61c0.css and https://logseq.com/logo-with-border.a30e7bd0.png
 in vendor/. Logseq Bench is an independent project.
+
+### Visual reference
+
+Use the Logseq dark palette, compact page titles and page-reference links.
+Keep both comparisons above the table, using the same URL state and dashboard.
+Only the notebook section loads the published Logseq app.

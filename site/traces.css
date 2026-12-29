@@ -1,4 +1,4 @@
-nav [aria-current=page],#back,#evals button,#retry{color:#75d8cc}
+#back,#evals button,#retry{color:#75d8cc}
 #traces{padding:30px 0 72px;--soft:#cbe2e3;--good:#65d5b4;--bad:#ff9f8d;font-size:14px;font-variant-numeric:tabular-nums}
 .trace-heading,.trace-heading label,#summary,.dialog-header,.metrics,.tool,.checks li,.timings li{display:flex;align-items:center;gap:12px}
 .trace-heading,#summary,.tool,.dialog-header{justify-content:space-between}
@@ -39,7 +39,7 @@ nav [aria-current=page],#back,#evals button,#retry{color:#75d8cc}
 .empty p,.warning{margin:16px;color:var(--muted)}
 .empty a{color:var(--active)}
 html:has(#trace-dialog[open]){overflow:hidden}
-#trace-dialog{width:min(800px,94vw);padding:0;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain}
+#trace-dialog{width:min(960px,94vw);padding:0;max-height:90dvh;scroll-padding-top:110px;overflow-y:auto;overscroll-behavior:contain}
 #trace-dialog::backdrop{background:#001116c9;backdrop-filter:blur(3px)}
 .dialog-header{position:sticky;top:0;z-index:1;padding:20px 26px;background:#002b36;border-bottom:1px solid var(--line)}
 #dismiss{font-size:24px;color:var(--soft);width:34px;height:34px;border-radius:8px;background:#023e49;flex:none}
@@ -53,15 +53,27 @@ html:has(#trace-dialog[open]){overflow:hidden}
 .timeline li:before{content:"";position:absolute;width:9px;height:9px;left:-25px;top:17px;border-radius:50%;background:#70b9c1;box-shadow:0 0 0 4px #002b36}
 .timeline p,#traces .checks p{margin:3px 0 0;line-height:1.6}
 .timeline p{color:var(--muted);font-size:13px}
-.timeline .message{padding:12px 15px;background:#01232c;border-radius:9px}
-.message+.message{margin-top:8px}
+.timeline .user{padding:12px 15px;background:#01232c;border-radius:9px}
+.timeline li+li{margin-top:8px}
+.timeline .assistant{padding:6px 0}
 .message b{color:var(--active);font-size:13px}
-.message p{color:var(--soft);font-size:15px}
+.message p{color:var(--soft);font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.timeline .tool-call{border:1px solid var(--line);border-radius:9px;padding:10px 14px;background:#01232c}
+.tool-call .tool strong{margin-right:auto;color:var(--link)}
+.tool-call pre{font:13px/1.6 ui-monospace,SFMono-Regular,monospace;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+#traces .tool-call code{color:var(--soft);font:inherit}
+.copy-trace{font-size:12px;color:var(--link);padding:3px 5px;white-space:nowrap}
+.output{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.output summary{font-size:13px;color:var(--link);padding-right:56px}
+.output-body{position:relative}
+.output-body button{position:absolute;right:0;bottom:calc(100% + 5px)}
+.output-body pre{max-height:40dvh;overflow:auto;padding:10px 12px;background:#001c23;border-radius:6px;color:var(--soft)}
+
 .tool strong{font-weight:500;overflow-wrap:anywhere}
 .tool span{font-size:13px;white-space:nowrap}
 .checks li,.timings li{padding:6px 0}
 .checks .state{align-self:flex-start;margin-top:2px}
-#trace-body details{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+#trace-body .detail-content>details{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
 .timings li{color:var(--muted)}
 .timings strong{margin-right:auto;color:var(--soft);font-weight:500}
 @media(max-width:950px){
@@ -85,6 +97,11 @@ html:has(#trace-dialog[open]){overflow:hidden}
   #evals .unit{display:inline}
   #evals td:last-child{margin-left:auto}
   #evals button{padding:0}
-  #trace-body{padding:0 16px 18px}
+  #trace-body{padding:0 14px 18px}
+  #traces .timeline{padding-left:12px}
+  .timeline li:before{left:-16px;width:7px;height:7px}
+  .timeline .tool-call,.timeline .user{padding:9px 10px}
+  .tool-call pre{font-size:12px}
+  .tool{gap:6px}
   .metrics{font-size:12px;column-gap:12px}
 }

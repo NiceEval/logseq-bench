@@ -16,8 +16,12 @@ NiceEval/logseq-bench 的 main 注册短期 tag:ci 节点。app-deployer
 回写 k3s/logseq-bench/kustomization.yaml 并等待 Argo CD 健康。
 回滚按 it-infra 的应用回退流程恢复上一版镜像摘要。
 
-只发布站点已有的白名单投影。原始 NiceEval 数据库、环境变量、命令、
-诊断、定位符及本地运行日志不进入仓库和镜像。图谱来自合成 SQLite 固件。
+公开轨迹仅允许合成图谱 pilot 的已核验题面、经脱敏和核验的 Agent 回复、
+Shell 命令与对应输出，以及成绩、判分项和阶段耗时。导出时只取这些字段，
+先由 NiceEval 屏蔽环境中的敏感值，再过滤凭据和宿主机私人路径。
+提交前检查本次新增的文本，发现敏感信息时先修正过滤规则并重新导出。
+原始 NiceEval 数据库、环境变量、内部推理、诊断、定位符及本地运行日志
+不进入仓库和镜像。
 
 ## 自动发布
 

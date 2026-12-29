@@ -3,13 +3,62 @@ import logo from "../../vendor/logseq.png";
 const { traces = false } = Astro.props;
 const home = traces ? import.meta.env.BASE_URL : "";
 ---
-<header id="top">
-  <a href={home || "#top"} class="brand"><img class="app-logo-link" src={logo.src} width="32" height="32" alt="">Logseq Bench</a>
+<header class="app-headbar">
+  <a href={home || "#top"} class="app-logo-link" aria-label="Logseq Bench">
+    <img src={logo.src} width="32" height="32" alt="">
+  </a>
   <nav aria-label="站点导航">
-    <a href={home + "#scores"}>排行榜</a>
+    <a href={home + "#scores"} aria-current={!traces ? "location" : undefined}>排行榜</a>
     <a href={home + "#trends"}>成绩趋势</a>
-    <a href={import.meta.env.BASE_URL + "traces/"} aria-current={traces ? "page" : undefined}>执行轨迹</a>
-    <a href={home + "#graph"}>图谱</a>
+    <button id="menu-toggle" type="button" aria-label="更多导航" aria-expanded="false" aria-controls="menu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <div id="menu">
+      <a href={import.meta.env.BASE_URL + "traces/"} aria-current={traces ? "page" : undefined}>执行轨迹</a>
+      <a id="notebook" href={home + "#graph"}><span class="ref">图谱</span></a>
+      <button class="run bg-sky-700 px-2 py-1 rounded text-sm" data-run>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m8 0h7"/></svg>运行评测
+      </button>
+    </div>
   </nav>
-  <button class="run bg-logseq-600 rounded-lg" data-run><span aria-hidden="true">›_</span> 运行评测</button>
 </header>
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
+  const menu = document.getElementById("menu")!;
+  document.getElementById("run")!.addEventListener("close", () => {
+    if (toggle.offsetWidth) toggle.focus();
+  });
+  function expand(open: boolean) {
+    toggle.setAttribute("aria-expanded", String(open));
+  }
+  toggle.onclick = () => expand(toggle.getAttribute("aria-expanded") !== "true");
+  document.addEventListener("click", event => {
+    if (!toggle.contains(event.target as Node)) expand(false);
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && toggle.getAttribute("aria-expanded") === "true") {
+      expand(false);
+      toggle.focus();
+    }
+  });
+  menu.addEventListener("focusout", event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget as Node) && event.relatedTarget !== toggle) expand(false);
+  });
+  if (document.getElementById("scores")) {
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("nav a[href^='#']")).reverse();
+    const sections = links.map(link => document.querySelector(link.hash)!);
+    let current: HTMLAnchorElement | undefined;
+    function highlight() {
+      const index = sections.findIndex(section => section.getBoundingClientRect().top <= innerHeight * .35);
+      const active = links.at(index)!;
+      if (active === current) return;
+      current = active;
+      for (const link of links) {
+        if (link === active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
+    highlight();
+    window.addEventListener("scroll", highlight, { passive: true });
+  }
+</script>

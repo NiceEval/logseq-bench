@@ -37,25 +37,45 @@ $("back").textContent = byModel ? "← 返回模型对比" : "← 返回版本�
 document.querySelector('nav a[href$="#scores"]').href = $("back").href;
 document.querySelector('nav a[href$="#trends"]').href = home + "#trends";
 
+function copyButton(label) {
+  return '<button type="button" class="copy-trace" aria-label="复制' + label + '">复制</button>';
+}
+
+function renderCall(call, index) {
+  const status = verdict(call.state) + (Number.isSafeInteger(call.exitCode)
+    ? '<span class="exit-code">退出码 ' + call.exitCode + '</span>' : "");
+  if (!("command" in call || "output" in call)) {
+    const input = call.inputTerms?.length ? " · " + call.inputTerms.join("、") : "";
+    const output = call.outputTerms?.length ? "返回提及 " + call.outputTerms.join("、") : "";
+    const notes = [output, call.truncated && "输入已截断", call.outputTruncated && "输出已截断"].filter(Boolean);
+    return '<li><div class="tool"><strong>' + esc(call.actions.join(" · ") + input) +
+      '</strong>' + status + '</div><p>' + esc(notes.join(" · ")) + '</p></li>';
+  }
+  const shell = call.tool === "command_execution" || call.tool === "shell";
+  const label = shell ? "Shell" : call.tool || "工具调用";
+  const input = call.command ? '<pre dir="ltr"><code>' + esc(call.command) + '</code></pre>' : '<p>未记录输入</p>';
+  const outputNote = call.outputTruncated ? " · 输出已截断" : "";
+  const output = call.output
+    ? '<details class="output" data-call="' + index + '"><summary>输出' + outputNote +
+      '</summary><div class="output-body">' + copyButton("输出") + '<pre dir="ltr" tabindex="0"></pre></div></details>'
+    : '<p>' + (call.output == null ? "未记录结果" : "无输出") + outputNote + '</p>';
+  return '<li class="tool-call"><div class="tool"><strong>' + esc(label) +
+    (call.truncated ? " · 输入已截断" : "") + '</strong>' + status +
+    (call.command ? copyButton(shell ? "命令" : "输入") : "") + '</div>' + input + output + '</li>';
+}
+
 function renderDetail(record, detail) {
   const { calls, messages, checks, spans } = detail;
   const events = messages.map(m => {
     const user = m.role === "user";
-    const label = user ? "第 " + m.turn + " 轮 · 用户" : "Agent 回复";
-    const content = user ? (m.prompt ?? "题面未核实") :
-      (m.terms.length ? "提及 " + m.terms.join("、") : "未匹配到公开关键词");
-    return { sequence: m.sequence, html: '<li class="message ' + m.role + '"><b>' + label +
-      '</b><p>' + esc(content) + '</p></li>' };
+    const label = user ? "第 " + m.turn + " 轮 · 用户" : "Agent";
+    const content = m.text ?? (user ? (m.prompt ?? "题面未核实") :
+      (m.terms?.length ? "提及 " + m.terms.join("、") : "未记录回复"));
+    return { sequence: m.sequence, html: '<li class="message ' + (user ? "user" : "assistant") +
+      '"><div class="tool"><b>' + label + (m.truncated ? " · 消息已截断" : "") + '</b>' +
+      (m.text ? copyButton("消息") : "") + '</div><p>' + esc(content) + '</p></li>' };
   });
-  for (const call of calls) {
-    const input = call.inputTerms.length ? " · " + esc(call.inputTerms.join("、")) : "";
-    const output = call.outputTerms.length ? "返回提及 " + esc(call.outputTerms.join("、")) : "";
-    const notes = [output, call.truncated && "输入已截断", call.outputTruncated && "输出已截断"].filter(Boolean);
-    events.push({ sequence: call.sequence, html: '<li><div class="tool">' +
-      '<strong>' + esc(call.actions.join(" · ")) + input + '</strong>' +
-      '<span class="' + call.state + '">' + (call.state === "failed" ? "调用失败" : stateLabels[call.state]) +
-      '</span></div>' + (notes.length ? '<p>' + notes.join(" · ") + '</p>' : "") + '</li>' });
-  }
+  calls.forEach((call, index) => events.push({ sequence: call.sequence, html: renderCall(call, index) }));
   const timeline = events.sort((a,b) => a.sequence - b.sequence).map(e => e.html).join("");
   const grading = checks.map(c => '<li>' + icon(c.state) + '<div>' + esc(c.name) +
     (c.reason ? '<p class="failed">' + esc(c.reason) + '</p>' : '') + '</div></li>').join("");
@@ -64,8 +84,8 @@ function renderDetail(record, detail) {
   return '<div class="metrics">' + verdict(record.verdict) + '<span>' + duration(record.duration) +
     '</span><span>' + tokens(record) + ' Token</span><span>' + cost(record) +
     '</span><span>' + calls.length + ' 次调用</span></div>' +
-    '<div class="detail-content"><h3>执行过程</h3><p class="hint">回复和工具输出仅显示匹配到的公开关键词。' +
-    (detail.truncated ? "记录已截断。" : "") + '</p><ol class="timeline">' +
+    '<div class="detail-content"><h3>执行过程</h3>' +
+    (detail.truncated ? '<p class="hint">部分执行记录已截断。</p>' : "") + '<ol class="timeline">' +
     (timeline || '<li>暂无执行记录</li>') + '</ol><h3>判分依据</h3><ul class="checks">' +
     (grading || "<li>暂无检查记录</li>") + '</ul>' +
     (timing ? '<details><summary>运行阶段与耗时</summary><ol class="timings">' + timing + '</ol></details>' : "") +
@@ -76,6 +96,19 @@ function start() {
   const picker = $("experiment");
   const dialog = $("trace-dialog");
   const body = $("trace-body");
+  body.addEventListener("click", async event => {
+    const button = event.target.closest(".copy-trace");
+    if (!button) return;
+    const source = button.closest(".output-body, .tool-call, .message").querySelector("pre, p");
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      button.textContent = "已复制";
+    } catch {
+      window.getSelection()?.selectAllChildren(source);
+      button.textContent = "已选中";
+    }
+    setTimeout(() => { button.textContent = "复制"; }, 1500);
+  });
   const cache = new Map();
   const runs = new Map();
   for (const record of records) {
@@ -108,7 +141,15 @@ function start() {
         if (!res.ok) throw new Error();
         cache.set(r.key, await res.json());
       }
-      if (!signal.aborted) body.innerHTML = renderDetail(r, cache.get(r.key));
+      if (signal.aborted) return;
+      const detail = cache.get(r.key);
+      body.innerHTML = renderDetail(r, detail);
+      // Long tool outputs only enter the DOM when opened.
+      for (const panel of body.querySelectorAll("details.output")) {
+        panel.addEventListener("toggle", () => {
+          panel.querySelector("pre").textContent = detail.calls[panel.dataset.call].output;
+        }, { once: true });
+      }
     } catch {
       if (signal.aborted) return;
       body.innerHTML = '轨迹加载失败。<button id="retry">重试</button>';

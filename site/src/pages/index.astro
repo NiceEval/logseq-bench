@@ -17,13 +17,10 @@ import RunDialog from "../components/RunDialog.astro";
 <meta name="description" content="在同一份 Logseq 知识图谱中，评估 Codex 跨页检索、更新任务、编辑大纲和关联标签的能力。">
 <link rel="icon" href={logo.src}>
 </head>
-<body>
+<body id="top">
 <Header />
 <main>
-  <section class="intro">
-    <div><h1>Logseq <span class="text-logseq-100">Bench</span></h1></div>
-    <a id="notebook" class="bg-logseq-600 rounded-lg" href="#graph"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="9" r="3"/><circle cx="8" cy="18" r="3"/><path d="M9 7l6 1M7 9l1 6m3 1 5-5"/></svg>探索图谱 ↓</a>
-  </section>
+  <h1 class="intro">Logseq Bench</h1>
   <Results />
   <Graph />
 </main>

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { withInspectionReader } from "niceeval/inspection/host";
+import { redactTraceText } from "./redact.js";
 import { graphFlags } from "../src/graph.ts";
 import { cases, prompts } from "../src/cases.ts";
 import { commandPreview, eligibleVersion, phases, reasons, readerOptions, root, hasRecord, currentGraph, listSummaries } from "./results.js";
@@ -74,8 +75,38 @@ function mentions(text) {
     .filter((t, i, hits) => !hits.slice(0, i).some(long => long.includes(t))).slice(0, 8);
 }
 
-// Never pass a command, message, arbitrary label or diagnostic into static JSON.
-export function projectTrace(task, conversation, assertions, activities) {
+// Only project public assistant messages and recorded shell invocations.
+// A command preview can be shorter than the input, even on a detail item.
+function shellFields(item, result) {
+  if (item.tool !== "command_execution" || typeof item.input !== "string") return {};
+  let command;
+  try {
+    command = JSON.parse(item.input)?.command;
+  } catch {
+    // A truncated or malformed argument is not a verified shell command.
+    return {};
+  }
+  if (typeof command !== "string") return {};
+  let output = result?.output;
+  let exitCode;
+  if (typeof output === "string") {
+    try {
+      const parsed = JSON.parse(output);
+      if (typeof parsed?.output === "string" && Number.isSafeInteger(parsed.exit_code)) {
+        output = parsed.output;
+        exitCode = parsed.exit_code;
+      }
+    } catch {
+      // Some adapters already return plain terminal text.
+    }
+  }
+  return {
+    tool: "shell", command: redactTraceText(command), exitCode,
+    output: typeof output === "string" ? redactTraceText(output) : null,
+  };
+}
+
+export function projectTrace(task, conversation, assertions, activities, includeTranscript = false) {
   const items = conversation?.items ?? [];
   const turns = new Map((conversation?.turns ?? []).map((t, index) => [t.turnId, index + 1]));
   const results = new Map();
@@ -90,6 +121,7 @@ export function projectTrace(task, conversation, assertions, activities) {
       .sort(([a], [b]) => preview.search(a) - preview.search(b)).map(([, label]) => label);
     const result = results.get(item.toolOccurrenceId);
     return {
+      ...(includeTranscript ? shellFields(item, result) : {}),
       inputTerms: mentions(preview), outputTerms: mentions(result?.output),
       actions: actions.length ? actions : ["其他工具调用"],
       state: result?.outcome === "completed" ? "completed" : result?.outcome === "failed" ? "failed" : "unknown",
@@ -107,7 +139,9 @@ export function projectTrace(task, conversation, assertions, activities) {
       if (item.kind !== "message" || !Number.isSafeInteger(item.sequence)) return [];
       const turn = turns.get(item.turnId) ?? 1;
       if (item.role === "assistant") {
-        return [{ sequence: item.sequence, turn, role: "assistant", terms: mentions(item.text) }];
+        const content = includeTranscript && typeof item.text === "string"
+          ? { text: redactTraceText(item.text), truncated: Boolean(item.textTruncated) } : {};
+        return [{ sequence: item.sequence, turn, role: "assistant", terms: mentions(item.text), ...content }];
       }
       if (item.role !== "user") return [];
       const expected = turn === 1 ? prompts[task] : turn === 2 && task === "read-later" ? followUp : null;
@@ -130,7 +164,20 @@ export async function loadDetail(query, task, locator) {
     query.inspect({ kind: "attempt.assertions", locator, projection: "compact" }),
     query.inspect({ kind: "attempt.timing", locator }),
   ]);
-  return projectTrace(task, execution.trace.conversation, checks.assertions, timing.timing.activities);
+  const conversation = execution.trace.conversation;
+  // The SDK bounds previews by byte count. Request just the shortened items,
+  // keeping any truncation that happened at recording time visible.
+  const items = await Promise.all(conversation.items.map(async item => {
+    if (!item.itemId || !(item.inputTruncated || item.outputTruncated || item.textTruncated)) return item;
+    const { detail } = await query.inspect({
+      kind: "attempt.trace.detail", locator, selector: { kind: "item", itemId: item.itemId },
+    });
+    const full = detail.item;
+    if (full.itemId !== item.itemId || full.kind !== item.kind) throw new Error("Trace item mismatch");
+    return { ...item, ...full, inputTruncated: !!full.inputTruncation, outputTruncated: !!full.outputTruncation,
+      textTruncated: !!full.textTruncation };
+  }));
+  return projectTrace(task, { ...conversation, items }, checks.assertions, timing.timing.activities, true);
 }
 
 export async function collectTraces(reader, graph = graphFlags, build = false) {

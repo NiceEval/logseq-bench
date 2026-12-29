@@ -36,6 +36,7 @@
     }
     $("#comparison").setAttribute("aria-labelledby", id);
     $("#scope-label").textContent = byModel ? "LUI 版本与推理强度" : "模型与推理强度";
+    model.disabled = entries().length === 1;
     model.replaceChildren();
     for (const entry of entries()) {
       const label = byModel ? "LUI " + entry.revision : entry.model;
@@ -86,9 +87,9 @@
         const url = new URL(traceLink.href);
         if (run) url.searchParams.set("run", run.id);
         const link = run ? '<a href="' + esc(url.pathname + url.search) + '" aria-label="查看 ' +
-          esc(row.label) + ' 的执行轨迹">Trace →</a>' : "-";
+          esc(row.label) + ' 的执行轨迹"><span class="ref">Trace</span></a>' : "-";
         return '<tr data-row="' + i + '"><td>' + (total === null ? "-" : rank) + '</td><th scope="row">' +
-          esc(row.label) + '<span class="dot" style="background:' + color + '"></span></th>' +
+          '<span class="dot" style="background:' + color + '"></span>' + esc(row.label) + '</th>' +
           '<td class="' + (total === null ? "pending" : "earned") + '">' + note + '</td>' +
           '<td>' + formatCost(points(row, "totalCostUsd")) + '</td>' +
           '<td>' + formatTokens(points(row, "totalTokens")) + '</td>' +
@@ -97,6 +98,8 @@
   }
 
   // CursorBench-inspired Score vs Efficiency scatter/line plot.
+  const narrowPlot = matchMedia("(max-width: 620px)");
+  narrowPlot.addEventListener("change", plot);
   function plot() {
     const { rows } = group();
     const axisMap = {
@@ -111,7 +114,9 @@
     const hasX = xVals.some(v => v !== null && v > 0);
     const maxX = hasX ? Math.max(...xVals.filter(v => v !== null)) * 1.15 : 1;
 
-    const W = 760, H = 260, L = 58, R = 720, T = 26, B = 212;
+    const narrow = narrowPlot.matches;
+    const W = narrow ? 368 : 760, H = narrow ? 224 : 260;
+    const L = narrow ? 48 : 58, R = W - 40, T = 26, B = H - 48;
     const y = n => B - (B - T) * (n / 100);
     const x = (i, val) => {
       if (hasX && val != null) return R - (R - L) * (val / maxX);
@@ -124,7 +129,7 @@
     ).join("");
 
     const xTicks = hasX
-      ? [1, 0.75, 0.5, 0.25, 0].map(frac => {
+      ? (narrow ? [1, 0.5, 0] : [1, 0.75, 0.5, 0.25, 0]).map(frac => {
           const val = maxX * frac;
           const px = R - (R - L) * frac;
           return '<text x="' + px + '" y="' + (B + 22) + '" text-anchor="middle">' + esc(axis.fmt(val)) + '</text>';
@@ -172,7 +177,7 @@
       for (const other of $$(".axis-tab")) {
         const isActive = other === btn;
         other.classList.toggle("active", isActive);
-        other.setAttribute("aria-selected", String(isActive));
+        other.setAttribute("aria-pressed", String(isActive));
       }
       plot();
     };

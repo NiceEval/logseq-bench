@@ -1,27 +1,30 @@
 ---
 import { readTraces } from "../../traces.js";
+import { cases } from "../../../src/cases.ts";
 import { comparisons } from "../../scores.js";
 const data = JSON.stringify(comparisons((await readTraces()).map(r => r.summary))).replaceAll("<", "\\u003c");
 ---
   <section id="scores" aria-label="模型成绩">
-    <div class="filters">
-      <div class="comparison-tabs" role="tablist" aria-label="实验对比">
-        <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">版本对比</button>
-        <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">模型对比</button>
-      </div>
-      <label for="model"><span id="scope-label">模型与推理强度</span><select id="model"></select></label>
+    <div class="comparison-tabs" role="tablist" aria-label="实验对比">
+      <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">版本对比</button>
+      <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">模型对比</button>
     </div>
-    <div class="panels" id="comparison" role="tabpanel" aria-labelledby="versions">
-      <div class="panel bg-logseq-700">
-        <div id="ranking"></div>
+    <div id="comparison" role="tabpanel" aria-labelledby="versions">
+      <div class="filters">
+        <h2>排行榜 <small>{cases.length} 道题</small></h2>
+        <label for="model"><span id="scope-label">模型与推理强度</span><select id="model"></select></label>
       </div>
-      <div class="panel bg-logseq-700" id="trends">
-        <div id="plot"></div>
-        <div class="axis-tabs" role="tablist" aria-label="横轴指标">
-          <button type="button" class="axis-tab active" data-axis="cost" role="tab" aria-selected="true">花销</button>
-          <button type="button" class="axis-tab" data-axis="tokens" role="tab" aria-selected="false">Token</button>
-          <button type="button" class="axis-tab" data-axis="speed" role="tab" aria-selected="false">耗时</button>
+      <div id="ranking"></div>
+      <div id="trends">
+        <div class="filters">
+          <h2>成绩趋势</h2>
+          <div class="axis-tabs" role="group" aria-label="横轴指标">
+            <button type="button" class="axis-tab active" data-axis="cost" aria-pressed="true">花销</button>
+            <button type="button" class="axis-tab" data-axis="tokens" aria-pressed="false">Token</button>
+            <button type="button" class="axis-tab" data-axis="speed" aria-pressed="false">耗时</button>
+          </div>
         </div>
+        <div id="plot"></div>
       </div>
     </div>
   </section>
