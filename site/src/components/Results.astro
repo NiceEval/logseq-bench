@@ -1,14 +1,20 @@
 ---
-import { readRanking } from "../../results.js";
-import { scoreboard } from "../../scores.js";
-const data = JSON.stringify({ groups: scoreboard(await readRanking()) }).replaceAll("<", "\\u003c");
+import { readTraces } from "../../traces.js";
+import { comparisons } from "../../scores.js";
+const data = JSON.stringify(comparisons((await readTraces()).map(r => r.summary))).replaceAll("<", "\\u003c");
 ---
   <section id="scores" aria-label="模型成绩">
     <div class="filters">
-      <span>模型与推理强度</span>
-      <select id="model" aria-label="模型和推理强度"></select>
+      <div class="comparison-tabs" role="tablist" aria-label="实验对比">
+        <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">版本对比</button>
+        <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">模型对比</button>
+      </div>
+      <label for="model"><span id="scope-label">模型与推理强度</span><select id="model"></select></label>
     </div>
-    <div class="panels">
+    <div class="panels" id="comparison" role="tabpanel" aria-labelledby="versions">
+      <div class="panel bg-logseq-700">
+        <div id="ranking"></div>
+      </div>
       <div class="panel bg-logseq-700" id="trends">
         <div id="plot"></div>
         <div class="axis-tabs" role="tablist" aria-label="横轴指标">
@@ -16,9 +22,6 @@ const data = JSON.stringify({ groups: scoreboard(await readRanking()) }).replace
           <button type="button" class="axis-tab" data-axis="tokens" role="tab" aria-selected="false">Token</button>
           <button type="button" class="axis-tab" data-axis="speed" role="tab" aria-selected="false">耗时</button>
         </div>
-      </div>
-      <div class="panel bg-logseq-700">
-        <div id="ranking"></div>
       </div>
     </div>
   </section>

@@ -1,13 +1,11 @@
 const $ = id => document.getElementById(id);
-const { records, revision } = JSON.parse($("trace-index").textContent);
+const { records, prompts, revision } = JSON.parse($("trace-index").textContent);
 const names = {
   handoff: "调班查询", tasks: "同步待办", outline: "交接清单", tag: "标记决策", research: "研究笔记",
   media: "电影笔记", event: "日记事件", query: "项目与设备", "read-later": "稍后读",
   "mixin-tag": "补充联系人", "fact-check": "核对旧信息", weekly: "周报框架", cleanup: "整理笔记",
   "missing-entity": "缺失信息", "error-guard": "归档防误改",
 };
-const versions = ["2.0.3", "2.0.4", "lui"];
-const label = version => version === "lui" ? "LUI" : version;
 const stateLabels = { passed: "通过", failed: "未通过", error: "异常", unknown: "未知", completed: "完成" };
 const symbol = { passed: "✓", failed: "×", error: "!", unknown: "?", completed: "✓" };
 function icon(state) {
@@ -15,149 +13,162 @@ function icon(state) {
 }
 const seconds = ms => (ms / 1000).toFixed(1) + " 秒";
 function duration(ms) {
-  if (ms == null) return "—";
+  if (ms == null) return "-";
   const s = Math.round(ms / 1000);
   return s >= 60 ? Math.floor(s / 60) + " 分 " + s % 60 + " 秒" : seconds(ms);
 }
 function dateText(date) {
   return date ? new Date(date).toLocaleString("zh-CN", { hour12: false }) : "时间未知";
 }
-function metric(name, value) {
-  return '<div><dt>' + name + '</dt><dd>' + value + '</dd></div>';
+const esc = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const version = r => r.version === "lui" ? "LUI " + revision : "Logseq " + r.version;
+const experiment = r => [version(r), r.model, r.reasoning].join(" · ");
+const verdict = state => '<span class="verdict ' + state + '">' + icon(state) + stateLabels[state] + '</span>';
+const tokens = r => r?.tokens?.toLocaleString("en-US") ?? "-";
+const cost = r => r?.cost == null ? "-" : "$" + r.cost.toFixed(3);
+const url = new URL(location.href);
+const byModel = url.searchParams.get("compare") === "models";
+const home = new URL("../", location.href);
+for (const key of ["compare", "scope"]) {
+  if (url.searchParams.has(key)) home.searchParams.set(key, url.searchParams.get(key));
 }
+$("back").href = home + "#scores";
+$("back").textContent = byModel ? "← 返回模型对比" : "← 返回版本对比";
+document.querySelector('nav a[href$="#scores"]').href = $("back").href;
+document.querySelector('nav a[href$="#trends"]').href = home + "#trends";
+
 function renderDetail(record, detail) {
-  const { calls, checks, prompt, spans, truncated } = detail;
-  const errors = calls.filter(c => c.state === "failed").length;
-  const metrics = metric("总耗时", duration(record.duration)) +
-    metric("Token", record.tokens?.toLocaleString("en-US") ?? "—") +
-    metric("花销", record.cost == null ? "—" : "$" + record.cost.toFixed(3)) +
-    metric("工具调用", calls.length + (truncated ? "+" : "") + (errors ? ' <small>' + errors + ' 次失败</small>' : ""));
-  const timeline = calls.map((call, index) => {
-    const status = call.state === "failed" ? "调用失败" : call.state === "completed" ? "完成" : "结果未知";
-    const nextTurn = call.turn > 1 && call.turn !== calls[index - 1]?.turn;
-    const turn = nextTurn ? '<li class="turn">第 ' + call.turn + ' 轮' +
-      (call.turn === 2 && detail.followUp ? '<p>' + detail.followUp + '</p>' : "") + '</li>' : "";
-    return turn + '<li><details><summary>' + icon(call.state) +
-      '<span class="order">' + String(index + 1).padStart(2, "0") + '</span><strong>' +
-      call.actions.join(" · ") + '</strong><span class="outcome ' + call.state + '">' + status +
-      '</span></summary><div class="call-info">调用 #' + (call.sequence ?? "—") +
-      (call.resultSequence == null ? "" : " → 结果 #" + call.resultSequence) + ' · ' +
-      (record.version === "lui" ? "LUI HTTP" : "Logseq CLI") +
-      (call.truncated ? ' · 输入已截断' : '') +
-      (call.outputLength == null ? "" : '<p>返回内容 ' + call.outputLength.toLocaleString("zh-CN") +
-        (call.outputTruncated ? " 字符以上（已截断）" : " 字符") + '</p>') + '</div></details></li>';
-  }).join("");
-  const grading = checks.map(check => '<li>' + icon(check.state) + '<div>' + check.name +
-    (check.reason ? '<p class="failed">' + check.reason + '</p>' : '') + '</div></li>').join("");
-  const end = Math.max(1, ...spans.map(span => span.start + span.duration));
-  const timing = spans.map(span => '<li><div><span>' + span.name + (span.completed ? "" : " · 异常") +
-    '</span><span>+' + seconds(span.start) + '　' + seconds(span.duration) + '</span></div>' +
-    '<div class="rail"><i style="margin-left:' + span.start / end * 100 + '%;width:' +
-    span.duration / end * 100 + '%"></i></div></li>').join("");
-  return '<p class="request">' + (prompt ?? "未能核实本次请求的题面。") +
-    '</p><dl class="metrics">' + metrics + '</dl><div class="evidence">' +
-    '<section><h3>工具调用</h3><ol class="calls">' + timeline + '</ol>' +
-    (calls.length ? "" : '<p>没有可展示的工具调用。</p>') + (truncated ? '<p>调用记录已截断</p>' : '') +
-    '<p class="hint">仅展示识别出的操作。调用完成不代表图谱修改已通过判分。</p></section>' +
-    '<section><h3>判分依据</h3><ul class="checks">' + (grading || "<li>暂无检查记录</li>") +
-    '</ul></section></div>' + (timing ? '<details class="timings"><summary>运行阶段与耗时</summary>' +
-    '<p>按开始时间排列，嵌套阶段的耗时有重叠。</p><ol>' + timing + '</ol></details>' : "");
+  const { calls, messages, checks, spans } = detail;
+  const events = messages.map(m => {
+    const user = m.role === "user";
+    const label = user ? "第 " + m.turn + " 轮 · 用户" : "Agent 回复";
+    const content = user ? (m.prompt ?? "题面未核实") :
+      (m.terms.length ? "提及 " + m.terms.join("、") : "未匹配到公开关键词");
+    return { sequence: m.sequence, html: '<li class="message ' + m.role + '"><b>' + label +
+      '</b><p>' + esc(content) + '</p></li>' };
+  });
+  for (const call of calls) {
+    const input = call.inputTerms.length ? " · " + esc(call.inputTerms.join("、")) : "";
+    const output = call.outputTerms.length ? "返回提及 " + esc(call.outputTerms.join("、")) : "";
+    const notes = [output, call.truncated && "输入已截断", call.outputTruncated && "输出已截断"].filter(Boolean);
+    events.push({ sequence: call.sequence, html: '<li><div class="tool">' +
+      '<strong>' + esc(call.actions.join(" · ")) + input + '</strong>' +
+      '<span class="' + call.state + '">' + (call.state === "failed" ? "调用失败" : stateLabels[call.state]) +
+      '</span></div>' + (notes.length ? '<p>' + notes.join(" · ") + '</p>' : "") + '</li>' });
+  }
+  const timeline = events.sort((a,b) => a.sequence - b.sequence).map(e => e.html).join("");
+  const grading = checks.map(c => '<li>' + icon(c.state) + '<div>' + esc(c.name) +
+    (c.reason ? '<p class="failed">' + esc(c.reason) + '</p>' : '') + '</div></li>').join("");
+  const timing = spans.map(s => '<li><span>+' + seconds(s.start) + '</span><strong>' + esc(s.name) +
+    (s.completed ? "" : " · 异常") + '</strong><span>' + seconds(s.duration) + '</span></li>').join("");
+  return '<div class="metrics">' + verdict(record.verdict) + '<span>' + duration(record.duration) +
+    '</span><span>' + tokens(record) + ' Token</span><span>' + cost(record) +
+    '</span><span>' + calls.length + ' 次调用</span></div>' +
+    '<div class="detail-content"><h3>执行过程</h3><p class="hint">回复和工具输出仅显示匹配到的公开关键词。' +
+    (detail.truncated ? "记录已截断。" : "") + '</p><ol class="timeline">' +
+    (timeline || '<li>暂无执行记录</li>') + '</ol><h3>判分依据</h3><ul class="checks">' +
+    (grading || "<li>暂无检查记录</li>") + '</ul>' +
+    (timing ? '<details><summary>运行阶段与耗时</summary><ol class="timings">' + timing + '</ol></details>' : "") +
+    '</div>';
 }
 
 function start() {
-  const model = $("trace-model");
-  const modelKey = r => r.model + " · " + r.reasoning;
-  const group = () => records.filter(r => modelKey(r) === model.value);
-  const find = (task, version) => group().find(r => r.task === task && r.version === version);
-  const initial = new URLSearchParams(location.search).get("attempt");
-  let current = records.find(r => r.key === initial) ??
-    records.find(r => r.task === "handoff") ?? records[0];
-  let request;
-  const details = new Map();
-  for (const key of new Set(records.map(modelKey))) model.add(new Option(key));
-  model.value = modelKey(current);
-  $("legend").innerHTML = ["passed", "failed", "error"].map(s => icon(s) + stateLabels[s]).join("");
-  function matrix() {
-    const tasks = Object.keys(names).filter(t => group().some(r => r.task === t));
-    $("task-count").textContent = tasks.length + " 题";
-    $("scope").textContent = (group().some(r => r.active) ? "评测进行中。" : "") +
-      "仅展示最新运行中已发布的独立执行记录。横线表示暂无记录。";
-    $("matrix").innerHTML = '<table><thead><tr><th>任务</th>' +
-      versions.map(v => '<th>' + label(v) + '</th>').join("") + '</tr></thead><tbody>' +
-      tasks.map(t => '<tr class="' + (t === current.task ? "selected" : "") + '"><th><button data-task="' + t + '">' +
-        names[t] + '</button></th>' + versions.map(v => {
-          const r = find(t, v);
-          return '<td>' + (r ? '<button data-key="' + r.key + '" aria-label="' + names[t] + ' ' + label(v) +
-            ' ' + stateLabels[r.verdict] + '" aria-pressed="' + (current.key === r.key) + '">' + icon(r.verdict) +
-            '</button>' : "—") + '</td>';
-        }).join("") + '</tr>').join("") + '</tbody></table>';
+  const picker = $("experiment");
+  const dialog = $("trace-dialog");
+  const body = $("trace-body");
+  const cache = new Map();
+  const runs = new Map();
+  for (const record of records) {
+    if (!runs.has(record.run)) runs.set(record.run, []);
+    runs.get(record.run).push(record);
   }
-  async function show(record) {
-    const focused = document.activeElement;
-    current = record;
-    const url = new URL(location.href);
-    url.searchParams.set("attempt", record.key);
+  for (const [id, [r]] of runs) {
+    picker.add(new Option(experiment(r) + " · " + id.slice(0, 8), id));
+  }
+  let request;
+  function sync(id, key) {
+    url.searchParams.set("run", id);
+    if (key) url.searchParams.set("attempt", key);
+    else url.searchParams.delete("attempt");
     history.replaceState(null, "", url);
-    matrix();
-    const table = $("matrix");
-    const selected = table.querySelector(".selected");
-    if (selected && table.scrollHeight > table.clientHeight) {
-      table.scrollTop += selected.getBoundingClientRect().top - table.getBoundingClientRect().top - table.clientHeight / 2;
-    }
-    $("selection").innerHTML = '<div class="task-title"><h2>' + names[record.task] +
-      '</h2><span class="verdict ' + record.verdict + '">' + icon(record.verdict) + stateLabels[record.verdict] +
-      '</span></div><div class="options"><div class="switches">' + versions.map(v => {
-        const other = find(record.task, v);
-        return '<button data-version="' + v + '" aria-pressed="' + (v === record.version) +
-          '"' + (other ? "" : " disabled") + '>' + label(v) + (v === "lui" ? ' <code>' + revision + '</code>' : "") + '</button>';
-      }).join("") + '</div><select aria-label="运行记录" id="run-picker"></select></div>';
-    const picker = $("run-picker");
-    const runs = group().filter(r => r.task === record.task && r.version === record.version);
-    for (const r of runs) picker.add(new Option(dateText(r.date) + " · " + r.run.slice(0, 8) +
-      (r.ordinal ? " #" + (r.ordinal + 1) : ""), r.key));
-    picker.value = record.key;
-    picker.title = "Run " + record.run;
-    picker.disabled = runs.length === 1;
-    picker.onchange = () => show(runs.find(r => r.key === picker.value));
-    if (focused?.id === "run-picker") picker.focus();
-    for (const attr of ["data-version", "data-key", "data-task"]) {
-      if (focused?.hasAttribute(attr)) document.querySelector('[' + attr + '="' + focused.getAttribute(attr) + '"]')?.focus({ preventScroll: true });
-    }
+  }
+  async function show(r) {
     request?.abort();
     request = new AbortController();
-    const body = $("trace-body");
-    if (details.has(record.key)) {
-      body.innerHTML = renderDetail(record, details.get(record.key));
+    const { signal } = request;
+    sync(r.run, r.key);
+    $("trace-title").textContent = names[r.task] + " · pilot/" + r.task;
+    $("trace-meta").textContent = experiment(r) + " · " + r.run.slice(0,8);
+    body.textContent = "正在读取轨迹…";
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    try {
+      if (!cache.has(r.key)) {
+        const res = await fetch("./" + encodeURIComponent(r.key) + ".json", { signal });
+        if (!res.ok) throw new Error();
+        cache.set(r.key, await res.json());
+      }
+      if (!signal.aborted) body.innerHTML = renderDetail(r, cache.get(r.key));
+    } catch {
+      if (signal.aborted) return;
+      body.innerHTML = '轨迹加载失败。<button id="retry">重试</button>';
+      $("retry").onclick = () => show(r);
+    }
+  }
+  function list(id) {
+    $("traces").querySelector(".warning")?.remove();
+    picker.value = id;
+    const cells = runs.get(id);
+    if (!cells) {
+      $("summary").textContent = "该运行不在当前评测记录中，请重新选择实验。";
+      $("evals").replaceChildren();
       return;
     }
-    body.textContent = "正在读取轨迹…";
-    try {
-      const result = await fetch("/traces/" + record.key + ".json", { signal: request.signal });
-      if (!result.ok) throw new Error();
-      const detail = await result.json();
-      details.set(record.key, detail);
-      if (record === current) body.innerHTML = renderDetail(record, detail);
-    } catch (error) {
-      if (error.name !== "AbortError" && record === current) {
-        body.innerHTML = '轨迹加载失败。<button id="retry">重试</button>';
-        $("retry").onclick = () => show(current);
-      }
-    }
+    sync(id);
+    const [r] = cells;
+    const tasks = Object.keys(prompts);
+    const passed = cells.filter(cell => cell.verdict === "passed").length;
+    $("summary").innerHTML = '<div><h2>' + esc(r.experiment) + '</h2><div class="meta">' +
+      esc(experiment(r)) + ' · ' + dateText(r.date) + ' · ' + id.slice(0,8) +
+      '</div></div><div class="totals">' + (r.state === "active" ? "评测中 · " : "") +
+      tasks.length + ' 道 eval　<span class="passed">' + passed + ' 通过</span>　<span class="failed">' +
+      cells.filter(cell => cell.verdict === "failed").length + ' 未通过</span></div>';
+    const rows = tasks.map((task, i) => {
+      const cell = cells.find(c => c.task === task);
+      const label = names[task] ?? task;
+      const action = cell ? '<button type="button" data-key="' + esc(cell.key) + '" aria-haspopup="dialog" aria-label="查看' +
+        esc(label) + '轨迹">查看轨迹 <span>›</span></button>' : "-";
+      return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><b>' + esc(label) +
+        '</b><code>pilot/' + esc(task) + '</code><p>' + esc(prompts[task]) + '</p></th>' +
+        '<td>' + (cell ? verdict(cell.verdict) : "-") + '</td><td>' + duration(cell?.duration) +
+        '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> Token</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>';
+    });
+    $("evals").innerHTML = '<table><thead><tr><th>#</th><th>Eval</th><th>结果</th><th>耗时</th>' +
+      '<th>Token</th><th>花销</th><th>Trace</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>';
   }
-  function selectGroup() {
-    show(find(current.task, current.version) ?? group().find(r => r.task === current.task) ?? group()[0]);
-  }
-  model.onchange = selectGroup;
-  $("matrix").onclick = event => {
-    const button = event.target.closest("button");
-    if (!button) return;
-    const { task, key } = button.dataset;
-    show(key ? group().find(r => r.key === key) : find(task, current.version) ?? group().find(r => r.task === task));
+  $("evals").onclick = event => {
+    const button = event.target.closest("tr")?.querySelector("button[data-key]");
+    if (button) show(runs.get(picker.value).find(r => r.key === button.dataset.key));
   };
-  $("selection").onclick = event => {
-    const button = event.target.closest("button");
-    if (button) show(find(current.task, button.dataset.version));
+  picker.onchange = () => list(picker.value);
+  $("dismiss").onclick = () => dialog.close();
+  dialog.onclick = event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
   };
-  show(current);
+  dialog.onclose = () => {
+    request?.abort();
+    sync(picker.value);
+  };
+  const key = url.searchParams.get("attempt");
+  const requested = url.searchParams.get("run");
+  const match = records.find(r => r.key === key && (!requested || r.run === requested));
+  const fallback = byModel ? records.find(r => r.version === "lui") : records[0];
+  const initial = requested ?? match?.run ?? (key ? null : fallback?.run);
+  list(initial);
+  if (match) show(match);
+  else if (key && runs.has(initial)) $("summary").insertAdjacentHTML("afterend", '<p class="warning">该次执行已不可用。</p>');
 }
 if (records.length) start();

@@ -35,7 +35,7 @@ header{max-width:1330px}
 #plot line{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
 #plot path{stroke:var(--active);fill:none;stroke-width:2.4}
 #plot circle{stroke:#01222a;stroke-width:2}
-#plot .mark{font-weight:600}
+#plot .mark{font-weight:600;paint-order:stroke;stroke:#002b36;stroke-width:3px;stroke-linejoin:round}
 #plot span{position:absolute;background:#002b36;padding:6px 12px;color:var(--link);font-size:14px;border-radius:6px}
 .axis-tabs{display:flex;justify-content:center;gap:8px;padding:8px 0 20px}
 .axis-tab{padding:6px 14px;border-radius:999px;font-size:13px;color:var(--muted);border:1px solid transparent;cursor:pointer}
@@ -112,3 +112,23 @@ nav{order:3;display:flex;justify-content:space-between;width:100%;gap:5px;font-s
 
 .criteria{margin-bottom:9px;line-height:1.7}
 .trace p+h4{margin-top:13px}
+
+#scores .filters{justify-content:space-between;flex-wrap:wrap}
+.filters label,.comparison-tabs{display:flex;align-items:center;gap:12px}
+.comparison-tabs{padding:4px;gap:4px;border-radius:10px;background:#001c23;border:1px solid var(--line)}
+.comparison-tabs button{padding:8px 20px;border-radius:7px;flex:1;white-space:nowrap;font-weight:550}
+.comparison-tabs [aria-selected=true]{color:#ecffff;background:#0c4e57;box-shadow:inset 0 0 0 1px #75d8cc45}
+#ranking{overflow-x:auto}
+#ranking tr{position:relative}
+#ranking a{color:#75d8cc;font-weight:550}
+#ranking a::after{content:"";position:absolute;inset:0}
+#ranking tbody tr:focus-within{background:#02364380}
+#ranking tbody tr:last-child>*{border-bottom:0}
+@media(max-width:760px){
+  #ranking :is(th,td):nth-child(4),#ranking :is(th,td):nth-child(5),#ranking :is(th,td):nth-child(6){display:none}
+  #ranking thead th:last-child{width:21%;max-width:none}
+  #ranking th:nth-child(2){white-space:normal;overflow-wrap:anywhere}
+  #ranking table{table-layout:fixed}
+  #ranking thead th:nth-child(3){width:20%}
+  #ranking thead th:first-child{width:10%}
+}

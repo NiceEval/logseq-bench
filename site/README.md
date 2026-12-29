@@ -8,35 +8,32 @@ journal date, tag names, browser dependencies and excluded runtime files.
 
 ## Results
 
-The three scored experiments are `2.0.3`, `2.0.4` and `lui`. Show the pinned
-LUI commit. Codex calls its built-in `logseq.cli.*` over HTTP and uses the
-packaged `logseq` command on the releases. Read public
-NiceEval inspection records on the host. Match the full artifact, graph digest,
-model, reasoning effort and interface. Treat legacy `versions/<release>` as
-the equivalent release ID. Exclude Skill comparisons, installation checks and
-scripted controls. Never expose raw transcripts, commands or arbitrary diagnostics.
-
-Astro reads ranking summaries through the Inspection SDK without opening
-attempt traces. The browser loads the notebook when its section enters the viewport.
-Rank the most recent complete run for each target. Each task earns one point
-if all assertions pass. Tasks have equal weight and ties share rank. Partial
-runs can be inspected but never combined or plotted as zero. Run IDs allow
-local follow-up via `pnpm run ne show run:<id>`.
+The version tab compares the two releases and the pinned LUI revision
+at a fixed model and reasoning effort. The models tab (`?compare=models`)
+compares the existing `pilot/lui` run and `src/lui-models.ts` on LUI at
+fixed effort. Unrun experiments display `-` without a trace link. Use the same published pilot cells as
+the trace page. Group by run ID before scoring, never merge attempts across
+runs. Only complete, independently executed runs rank. A partial run still
+links to its published attempts. Do not request history, include controls,
+or publish raw transcripts, commands, diagnostics or inspection locators.
+The notebook loads only when its section enters the viewport.
 
 ## Agent traces
 
-Open `/traces/` to compare tasks within a single fixture digest, model and
-reasoning level. The matrix shows the newest independent attempt per version
-and task from the SDK default latest plan for each experiment. Only published
-cells from the current fixture qualify, even while a run is active. No history
-is requested. A task verdict comes from grading, independently of
-individual tool outcomes.
+A ranking link opens `/traces/?run=<runId>`. Each experiment lists all
+pilot evals in benchmark order, showing missing results explicitly.
+Adding `attempt=<key>` opens one native dialog with a chronological trace,
+checks and timing. Closing returns to the same run and preserves the
+comparison tab. A stale link must never select a different run.
+Only published cells from the current graph, artifact and SDK default
+plan qualify. Tool outcomes and grading are independent.
 
 At build time, `traces.js` opens a pinned NiceEval Inspection SDK reader,
 filters scored Codex runs and pairs calls with results by tool occurrence ID.
 The reader closes after projection. The page embeds a summary index and loads
-one static JSON document per selected attempt. Only whitelisted action and
-check labels, statuses, timings and known benchmark prompts may be shown.
+one static JSON document per selected attempt. Only known operations,
+public benchmark terms, check labels, statuses,
+timings and known benchmark prompts may be shown.
 Show a prompt only when verified against the recorded user message. Missing
 results and truncated traces remain explicit. In development, requests for
 the index only read run summaries and cells. A detail request resolves one

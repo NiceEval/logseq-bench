@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cases, prompts } from "../src/cases.ts";
+import { luiModels } from "../src/lui-models.ts";
+import { modelConfig } from "../src/runtime.ts";
+import { comparisons } from "../site/scores.js";
+import { projectTrace } from "../site/traces.js";
+
+function cells(run: string, model: string, version = "lui") {
+  return cases.map(task => ({
+    run, model, version, task, reasoning: modelConfig.reasoningEffort, state: "completed",
+    verdict: "passed", tokens: 10, duration: 500, cost: 1, date: "2026-12-29T00:00:00Z",
+  }));
+}
+
+test("tabs share the LUI run and isolate model experiments from version comparisons", () => {
+  const { groups, models } = comparisons([
+    ...cells("release", modelConfig.model, "2.0.3"),
+    ...cells("native", modelConfig.model),
+    ...cells("alternative", luiModels[0]).map(c => ({ ...c, verdict: "failed" })),
+  ]);
+  assert.equal(groups.length, 1);
+  const versions = groups[0].rows;
+  assert.equal(versions[0].history[0].id, "release");
+  assert.equal(versions[1].selected, -1);
+  assert.equal(versions[2].history[0].id, "native");
+  const [shared, other, missing] = models[0].rows;
+  assert.equal(shared.history[shared.selected].id, "native");
+  assert.equal(other.label, luiModels[0]);
+  assert.equal(other.history[other.selected].id, "alternative");
+  assert.equal(other.history[other.selected].scores.total, 0);
+  assert.equal(missing.label, luiModels[1]);
+  assert.equal(missing.selected, -1);
+  assert.deepEqual(missing.history, []);
+});
+
+test("partial attempts can open their run but cannot form a score together", () => {
+  const { models } = comparisons([
+    ...cells("first", luiModels[0]).slice(0, 2),
+    ...cells("second", luiModels[0]).slice(2),
+    ...cells("active", luiModels[1]).map(c => ({ ...c, state: "active" })),
+  ]);
+  const [, partial, active] = models[0].rows;
+  assert.equal(partial.selected, -1);
+  assert.equal(partial.history.length, 2);
+  assert.equal(active.selected, -1);
+  assert.equal(active.history[0].id, "active");
+});
+
+test("dialog events retain order, public terms and verified prompts without raw content", () => {
+  const hidden = "PRIVATE-command-or-diagnostic";
+  const { messages, calls } = projectTrace("handoff", { items: [
+    { kind: "message", role: "user", sequence: 1, text: prompts.handoff + hidden },
+    { kind: "tool-call", sequence: 2, toolOccurrenceId: "a", input: JSON.stringify({ command: "logseq search Atlas " + hidden }) },
+    { kind: "tool-result", sequence: 3, toolOccurrenceId: "a", output: hidden + " 十二月调班 林玫" },
+    { kind: "message", role: "assistant", sequence: 4, text: "B07 林玫 " + hidden },
+  ] }, [], []);
+  assert.equal(messages[0].prompt, prompts.handoff);
+  assert.equal(messages[1].sequence, 4);
+  assert.deepEqual(messages[1].terms, ["B07", "林玫"]);
+  assert.deepEqual(calls[0].inputTerms, ["Atlas"]);
+  assert.deepEqual(calls[0].outputTerms, ["十二月调班", "林玫"]);
+  assert.ok(!JSON.stringify({ messages, calls }).includes(hidden));
+});

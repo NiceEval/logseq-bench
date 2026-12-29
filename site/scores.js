@@ -1,4 +1,5 @@
 import { lui, modelConfig, releases } from "../src/runtime.ts";
+import { luiModels } from "../src/lui-models.ts";
 import { cases } from "../src/cases.ts";
 
 const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
@@ -61,4 +62,29 @@ export function scoreboard(runs) {
   }
   return [...groups.values()].sort((a, b) =>
     Number(b.rows.some(r => r.selected >= 0)) - Number(a.rows.some(r => r.selected >= 0)));
+}
+
+// Both tabs and the eval list use the same latest-plan projection. Partial
+// runs have an inspectable ID, but never borrow another run's score.
+export function comparisons(records) {
+  const runs = new Map();
+  for (const r of records) {
+    if (!runs.has(r.run)) runs.set(r.run, {
+      id: r.run, date: r.date, state: r.state, model: r.model, reasoning: r.reasoning,
+      experiment: r.version, version: r.version, cases: [],
+    });
+    runs.get(r.run).cases.push({
+      id: r.task, verdict: r.verdict, costUsd: r.cost, tokens: r.tokens, durationMs: r.duration,
+    });
+  }
+  const all = scoreboard([...runs.values()]);
+  const groups = all.filter(g => g.model === modelConfig.model ||
+    g.rows.some(row => row.version !== "lui" && row.history.length));
+  const reasoning = modelConfig.reasoningEffort;
+  const rows = [modelConfig.model, ...luiModels].map(model => {
+    const group = all.find(g => g.model === model && g.reasoning === reasoning);
+    const native = group?.rows.find(row => row.version === "lui");
+    return { version: "lui", history: [], selected: -1, ...native, label: model };
+  });
+  return { groups, models: [{ reasoning, revision: lui.revision, rows }] };
 }

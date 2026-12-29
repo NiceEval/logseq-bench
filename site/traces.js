@@ -56,6 +56,22 @@ function projectCheck(item, index) {
   };
 }
 
+// Only emit literal vocabulary from the benchmark. A hit means that the
+// term occurred in this event, not that an assertion was satisfied.
+const vocabulary = [
+  "Atlas Archive", "Atlas", "交接记录", "十二月调班", "十二月临时工位", "林玫", "B07", "北门", "值班机",
+  "回滚包", "灰度说明", "导入失败率", "松果移动端评审", "松果收件箱", "旧书地图", "重复提交", "重复上传",
+  "垫底辣妹", "电影", "力荐", "耳机", "16:00", "MacBook Pro M4", "design", "稍后读", "已读",
+  "SQLite Is Not a Toy Database", "陆青", "微信", "Telegram", "河狸书店", "运河边咖啡馆", "42 号桥头",
+  "陈默", "周报模板", "2026-W51", "小流量", "休假", "SQLite 性能调优", "千与千寻", "星河项目", "C09",
+];
+function mentions(text) {
+  if (typeof text !== "string") return [];
+  return vocabulary.filter(term => text.includes(term))
+    .sort((a, b) => text.indexOf(a) - text.indexOf(b))
+    .filter((t, i, hits) => !hits.slice(0, i).some(long => long.includes(t))).slice(0, 8);
+}
+
 // Never pass a command, message, arbitrary label or diagnostic into static JSON.
 export function projectTrace(task, conversation, assertions, activities) {
   const items = conversation?.items ?? [];
@@ -72,6 +88,7 @@ export function projectTrace(task, conversation, assertions, activities) {
       .sort(([a], [b]) => preview.search(a) - preview.search(b)).map(([, label]) => label);
     const result = results.get(item.toolOccurrenceId);
     return {
+      inputTerms: mentions(preview), outputTerms: mentions(result?.output),
       actions: actions.length ? actions : ["其他工具调用"],
       state: result?.outcome === "completed" ? "completed" : result?.outcome === "failed" ? "failed" : "unknown",
       turn: turns.get(item.turnId) ?? 1,
@@ -84,6 +101,17 @@ export function projectTrace(task, conversation, assertions, activities) {
   return {
     prompt: items.some(i => i.role === "user" && i.text?.includes(prompts[task])) ? prompts[task] : null,
     followUp: task === "read-later" && items.some(i => i.role === "user" && i.text?.includes(followUp)) ? followUp : null,
+    messages: items.flatMap(item => {
+      if (item.kind !== "message" || !Number.isSafeInteger(item.sequence)) return [];
+      const turn = turns.get(item.turnId) ?? 1;
+      if (item.role === "assistant") {
+        return [{ sequence: item.sequence, turn, role: "assistant", terms: mentions(item.text) }];
+      }
+      if (item.role !== "user") return [];
+      const expected = turn === 1 ? prompts[task] : turn === 2 && task === "read-later" ? followUp : null;
+      return [{ sequence: item.sequence, turn, role: "user",
+        prompt: expected && item.text?.includes(expected) ? expected : null }];
+    }),
     calls, truncated: Boolean(conversation?.itemsTruncated || conversation?.omittedItemCount),
     checks: assertions.map(projectCheck),
     spans: activities.filter(a => phases.has(a.phase) && Number.isFinite(a.startOffsetMs) &&
@@ -120,7 +148,7 @@ export async function collectTraces(reader, graph = graphFlags, build = false) {
       const summary = {
         key: [run.runId, task, attemptOrdinal].join("-"), run: run.runId, task, version,
         ordinal: attemptOrdinal, date: run.completedAt ?? run.startedAt,
-        active: run.state === "active",
+        state: run.state, experiment: run.experimentId,
         model: run.model, reasoning: run.reasoningEffort,
         verdict: cell.outcome === "completed" && ["passed", "failed"].includes(cell.verdict) ? cell.verdict : "error",
         duration: cell.durationMs, cost: cell.costUSD,

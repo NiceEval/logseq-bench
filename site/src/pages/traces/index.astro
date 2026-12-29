@@ -7,9 +7,10 @@ import logo from "../../../vendor/logseq.png";
 import Header from "../../components/Header.astro";
 import RunDialog from "../../components/RunDialog.astro";
 import { readTraces } from "../../../traces.js";
+import { prompts } from "../../../../src/cases.ts";
 import { lui } from "../../../../src/runtime.ts";
 const records = (await readTraces()).map(record => record.summary);
-const index = JSON.stringify({ records, revision: lui.revision }).replaceAll("<", "\\u003c");
+const index = JSON.stringify({ records, prompts, revision: lui.revision }).replaceAll("<", "\\u003c");
 ---
 <!doctype html>
 <html lang="zh-CN">
@@ -22,27 +23,25 @@ const index = JSON.stringify({ records, revision: lui.revision }).replaceAll("<"
 <body>
   <Header traces />
   <main id="traces">
+    <a id="back" href="/#scores">← 返回排行榜</a>
     <div class="trace-heading">
       <h1>执行轨迹 <span>Agent Trace</span></h1>
-      {records.length > 0 && <div class="trace-filters">
-        <label>模型与推理强度<select id="trace-model"></select></label>
-      </div>}
+      {records.length > 0 && <label>实验<select id="experiment"></select></label>}
     </div>
     {records.length ? (
-      <div class="workspace">
-        <aside>
-          <section class="surface">
-            <h2>逐题对比 <span id="task-count"></span></h2>
-            <div id="matrix"></div>
-            <div class="legend" id="legend"></div>
-          </section>
-          <p id="scope"></p>
-        </aside>
-        <article class="surface">
-          <div id="selection"></div>
+      <>
+        <section class="surface" aria-label="实验结果">
+          <div id="summary"></div>
+          <div id="evals"></div>
+        </section>
+        <dialog id="trace-dialog" aria-labelledby="trace-title">
+          <div class="dialog-header">
+            <div><h2 id="trace-title"></h2><div id="trace-meta"></div></div>
+            <button id="dismiss" aria-label="关闭轨迹" type="button">×</button>
+          </div>
           <div id="trace-body" aria-live="polite"></div>
-        </article>
-      </div>
+        </dialog>
+      </>
     ) : (
       <section class="surface empty">
         <h2>暂无可展示的执行轨迹</h2>

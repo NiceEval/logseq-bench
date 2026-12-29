@@ -8,44 +8,91 @@
   const palette = { "2.0.3": "#8ea4c8", "2.0.4": "#f29e61", lui: "#55d6be" };
   let activeAxis = "cost";
 
-  const group = () => data.groups[model.selectedIndex];
+  const traceLink = $("nav a[href$='/traces/']");
+  const tracePath = traceLink.href;
+  const tabs = $$(".comparison-tabs button");
+  let byModel = false;
+  const entries = () => byModel ? data.models : data.groups;
+  const group = () => entries()[model.selectedIndex];
+  const colorFor = (row, i) => byModel
+    ? ["#55d6be", "#f29e61", "#8ea4c8", "#df9fce", "#e9cf7c"][i % 5] : palette[row.version];
+  const scope = entry => byModel ? entry.reasoning : entry.model + "/" + entry.reasoning;
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
-  const percent = n => n == null ? "—" : Number(n.toFixed(1)) + "%";
+  const percent = n => n == null ? "-" : Number(n.toFixed(1)) + "%";
   const formatSpeed = ms => {
-    if (ms == null) return "—";
+    if (ms == null) return "-";
     const s = ms / 1000;
     return s >= 60 ? Math.floor(s / 60) + "m " + Math.round(s % 60) + "s" : s.toFixed(1) + "s";
   };
-  const formatTokens = n => n == null ? "—" : n >= 1_000_000 ? (n / 1_000_000).toFixed(2) + "M" : n >= 1000 ? Math.round(n).toLocaleString("en-US") : String(Math.round(n));
-  const formatCost = usd => usd == null ? "—" : "$" + usd.toFixed(usd >= 1 ? 2 : 3);
+  const formatTokens = n => n == null ? "-" : n >= 1_000_000 ? (n / 1_000_000).toFixed(2) + "M" : n >= 1000 ? Math.round(n).toLocaleString("en-US") : String(Math.round(n));
+  const formatCost = usd => usd == null ? "-" : "$" + usd.toFixed(usd >= 1 ? 2 : 3);
 
-  for (const entry of data.groups) model.add(new Option(entry.model + " " + entry.reasoning));
+  function switchTab(id, requestedScope) {
+    byModel = id === "models";
+    for (const tab of tabs) {
+      tab.setAttribute("aria-selected", String(tab.id === id));
+      tab.tabIndex = tab.id === id ? 0 : -1;
+    }
+    $("#comparison").setAttribute("aria-labelledby", id);
+    $("#scope-label").textContent = byModel ? "LUI 版本与推理强度" : "模型与推理强度";
+    model.replaceChildren();
+    for (const entry of entries()) {
+      const label = byModel ? "LUI " + entry.revision : entry.model;
+      model.add(new Option(label + " · " + entry.reasoning, scope(entry)));
+    }
+    if (entries().some(entry => scope(entry) === requestedScope)) model.value = requestedScope;
+    showModel();
+  }
+
+  for (const tab of tabs) {
+    tab.onclick = () => switchTab(tab.id, model.value);
+    tab.onkeydown = event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const target = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[1] : tabs.find(t => t !== tab);
+      target.focus();
+      target.click();
+    };
+  }
 
   function showModel() {
+    const url = new URL(location.href);
+    if (byModel) url.searchParams.set("compare", "models");
+    else url.searchParams.delete("compare");
+    if (model.selectedIndex > 0) url.searchParams.set("scope", model.value);
+    else url.searchParams.delete("scope");
+    history.replaceState(null, "", url);
+    const traces = new URL(tracePath);
+    if (byModel) traces.searchParams.set("compare", "models");
+    if (model.selectedIndex > 0) traces.searchParams.set("scope", model.value);
+    traceLink.href = traces.href;
     renderRanking();
     plot();
   }
 
   function renderRanking() {
     const currentGroup = group();
-    const modelLabel = esc(currentGroup.model + " (" + currentGroup.reasoning + ")");
     const rows = currentGroup.rows.map((row, i) => ({ row, i, total: points(row, "total") }));
-    rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || b.i - a.i);
+    rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.i - b.i);
     let rank;
-    const header = ["#", "Logseq", "模型", "通过率", "总花销", "总 Token", "总耗时"];
+    const header = ["#", byModel ? "模型" : "Logseq", "通过率", "总花销", "总 Token", "总耗时", "执行轨迹"];
     $("#ranking").innerHTML = '<table><thead><tr>' + header.map(h => '<th scope="col">' + h + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(({ row, i, total }, index) => {
         if (!index || rows[index - 1].total !== total) rank = index + 1;
-        const note = total === null ? (row.history.length ? "未完整" : "待评测") : percent(total);
-        const color = palette[row.version] || "#55d6be";
-        return '<tr data-row="' + i + '"><td>' + (total === null ? "—" : rank) + '</td><th scope="row">' +
+        const note = total === null ? (row.history.length ? "未完整" : "-") : percent(total);
+        const color = colorFor(row, i);
+        const run = selected(row) ?? row.history[0];
+        const url = new URL(traceLink.href);
+        if (run) url.searchParams.set("run", run.id);
+        const link = run ? '<a href="' + esc(url.pathname + url.search) + '" aria-label="查看 ' +
+          esc(row.label) + ' 的执行轨迹">Trace →</a>' : "-";
+        return '<tr data-row="' + i + '"><td>' + (total === null ? "-" : rank) + '</td><th scope="row">' +
           esc(row.label) + '<span class="dot" style="background:' + color + '"></span></th>' +
-          '<td>' + modelLabel + '</td>' +
           '<td class="' + (total === null ? "pending" : "earned") + '">' + note + '</td>' +
           '<td>' + formatCost(points(row, "totalCostUsd")) + '</td>' +
           '<td>' + formatTokens(points(row, "totalTokens")) + '</td>' +
-          '<td>' + formatSpeed(points(row, "totalDurationMs")) + '</td></tr>';
+          '<td>' + formatSpeed(points(row, "totalDurationMs")) + '</td><td>' + link + '</td></tr>';
       }).join("") + '</tbody></table>';
   }
 
@@ -90,18 +137,33 @@
       if (s === null) return "";
       const px = x(i, xVals[i]);
       const py = y(s);
-      const color = palette[row.version] || "#55d6be";
+      const color = colorFor(row, i);
       path += (path ? "L" : "M") + px + " " + py;
-      return '<g text-anchor="middle">' +
+      return '<g text-anchor="' + (px < L + 95 ? "start" : px > R - 95 ? "end" : "middle") + '">' +
         '<circle cx="' + px + '" cy="' + py + '" r="5.5" fill="' + color + '"/>' +
         '<text class="mark" fill="' + color + '" x="' + px + '" y="' + (py - 12) + '">' + esc(row.label) + ' ' + percent(s) + '</text></g>';
     }).join("");
 
     const axisCaption = '<text x="' + ((L + R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + axis.label + '</text>';
-    const summary = rows.map((r, i) => r.label + " " + (scores[i] == null ? "待评测" : percent(scores[i]))).join("，");
+    const summary = rows.map((r, i) => r.label + " " + (scores[i] == null ? "-" : percent(scores[i]))).join("，");
     $("#plot").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(summary) + '">' +
       yTicks + xTicks + '<path d="' + path + '"/>' + marks + axisCaption + '</svg>' +
       (scoredCount ? "" : '<span>暂无完整成绩</span>');
+
+    // Work in SVG coordinates so tied scores remain legible at any viewport.
+    const occupied = $$("#plot circle").map(circle => circle.getBBox());
+    for (const mark of $$("#plot .mark")) {
+      const box = mark.getBBox();
+      const dx = Math.max(L - box.x, Math.min(0, R - box.x - box.width));
+      const dy = [0, 32, -18, 50, -36, 68].find(offset => {
+        const left = box.x + dx, top = box.y + offset;
+        return top >= 0 && top + box.height <= B + 4 && occupied.every(other =>
+          left > other.x + other.width + 3 || left + box.width + 3 < other.x ||
+          top > other.y + other.height + 2 || top + box.height + 2 < other.y);
+      }) ?? 0;
+      mark.setAttribute("transform", "translate(" + dx + " " + dy + ")");
+      occupied.push({ x: box.x + dx, y: box.y + dy, width: box.width, height: box.height });
+    }
   }
 
   for (const btn of $$(".axis-tab")) {
@@ -117,5 +179,6 @@
   }
 
   model.onchange = showModel;
-  showModel();
+  const params = new URLSearchParams(location.search);
+  switchTab(params.get("compare") === "models" ? "models" : "versions", params.get("scope"));
 }
