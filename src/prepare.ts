@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractFile } from "@electron/asar";
-import { current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
+import { compactDatabase, current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const valid = (file: URL, digest: string) => existsSync(file) && sha256(readFileSync(file)) === digest;
@@ -35,7 +35,40 @@ function syncLocalGraph() {
   }
 }
 
+// Compact bench.sqlite via EDN round-trip into .niceeval-runtime/bench-compact.sqlite (~2.9MB vs ~48MB)
+// so cloud sandbox uploads finish in seconds instead of minutes.
+function prepareCompactGraph() {
+  const cli = fileURLToPath(releaseFiles(current).cli);
+  const source = fileURLToPath(releaseFiles(current).database);
+  const compact = fileURLToPath(compactDatabase);
+  const stamp = compact + ".sha256";
+  if (!existsSync(cli) || !existsSync(source)) return;
+  const sourceDigest = sha256(readFileSync(source));
+  if (existsSync(compact) && existsSync(stamp) && readFileSync(stamp, "utf8") === sourceDigest) return;
+  const tmpDir = mkdtempSync("/tmp/logseq-bench-compact-");
+  try {
+    mkdirSync(resolve(tmpDir, "graphs/Src"), { recursive: true });
+    writeFileSync(resolve(tmpDir, "graphs/Src/db.sqlite"), readFileSync(source));
+    const edn = resolve(tmpDir, "graph.edn");
+    execFileSync(process.execPath, [
+      cli, "graph", "export", "--type", "edn", "--file", edn,
+      "--graph", "Src", "--root-dir", tmpDir, "--output", "json",
+    ], { stdio: "ignore", timeout: 30_000 });
+    execFileSync(process.execPath, [
+      cli, "graph", "import", "--type", "edn", "--input", edn,
+      "--graph", "Out", "--root-dir", tmpDir, "--output", "json",
+    ], { stdio: "ignore", timeout: 60_000 });
+    mkdirSync(resolve(compact, ".."), { recursive: true });
+    writeFileSync(compact, readFileSync(resolve(tmpDir, "graphs/Out/db.sqlite")));
+    writeFileSync(stamp, sourceDigest);
+    console.log("Compacted bench.sqlite -> .niceeval-runtime/bench-compact.sqlite");
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 syncLocalGraph();
+prepareCompactGraph();
 
 const { graphFlags } = await import("./graph.ts");
 const { publish } = await import("./publish.ts");

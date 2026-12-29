@@ -1,12 +1,12 @@
 import { defineExperiment } from "niceeval";
 import { codexAgent } from "niceeval/adapter";
 import { shell } from "niceeval/sandbox";
-import { desktopSandbox } from "../src/agent.ts";
-import { graphFlags } from "../src/graph.ts";
-import { codexVersion } from "../src/installation.ts";
-import { current, modelConfig } from "../src/runtime.ts";
+import { desktopSandbox } from "../../src/agent.ts";
+import { graphFlags } from "../../src/graph.ts";
+import { codexVersion } from "../../src/installation.ts";
+import { modelConfig } from "../../src/runtime.ts";
 
-const { sandbox, runtime } = desktopSandbox(current);
+const { sandbox, runtime } = desktopSandbox("2.0.3");
 
 export default defineExperiment({
   adapter: codexAgent({
@@ -18,7 +18,6 @@ export default defineExperiment({
   ...modelConfig,
   attempts: 1,
   evals: ["pilot/"],
-  sandboxCache: { before: "bypass" },
-  flags: { ...runtime, ...graphFlags, skill: false, target: current, codexVersion },
+  flags: { ...runtime, ...graphFlags, skill: false, target: "2.0.3", codexVersion },
   sandbox,
 });

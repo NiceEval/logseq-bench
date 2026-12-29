@@ -1,7 +1,7 @@
 import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile, writeText } from "niceeval/sandbox";
 import { graphFlags } from "./graph.ts";
 import { installLogseq, installNative, installTools } from "./installation.ts";
-import { benchDatabase, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
+import { compactDatabase, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
 
 const base = instaboxSandbox({
   templateId: "minimal",
@@ -34,9 +34,9 @@ const nativeWorkspaceNotes = [
 ].join("\n");
 
 export function desktopSandbox(release: Release) {
-  const { cli, database, worker, linuxKeytar, skillFile, skillDir, runtime } = releaseFiles(release);
+  const { cli, worker, linuxKeytar, skillFile, skillDir, runtime } = releaseFiles(release);
   const sandbox = base
-    .before(uploadFile({ id: "shared-graph", source: database, to: "/tmp/personal.sqlite" }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(uploadFile({ id: "logseq-cli", source: cli, to: "/tmp/logseq-cli.js" }))
     .before(uploadFile({ id: "logseq-skill", source: skillFile, to: "/tmp/logseq-skill.md" }))
     .before(uploadFile({ id: "logseq-worker", source: worker, to: "/tmp/db-worker-node.js" }))
@@ -48,7 +48,7 @@ export function desktopSandbox(release: Release) {
 
 export function nativeSandbox() {
   const sandbox = base
-    .before(uploadFile({ id: "shared-graph", source: benchDatabase, to: "/tmp/personal.sqlite" }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz" }))
     .before(shell({ id: "install-native", user: "root", command: installNative }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));

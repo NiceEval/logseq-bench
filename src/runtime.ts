@@ -37,6 +37,7 @@ export const lui = {
 };
 export const nativeBundle = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, lui.tar));
 export const benchDatabase = pathToFileURL(resolve(repoRoot, "evals/fixtures/bench.sqlite"));
+export const compactDatabase = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", "bench-compact.sqlite"));
 
 export function releaseFiles(release: Release) {
   const root = `.niceeval-runtime/${release}`;

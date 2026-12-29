@@ -12,7 +12,10 @@ import { lui, releases } from "../src/runtime.ts";
 const root = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 const experiments = new Map([
   ...Object.keys(releases).map(v => ["versions/" + v, v]),
-  ...Object.keys(releases).map(v => [v, v]), ["lui", "lui"],
+  ...Object.keys(releases).map(v => ["pilot/" + v, v]),
+  ...Object.keys(releases).map(v => [v, v]),
+  ["pilot/lui", "lui"],
+  ["lui", "lui"],
 ]);
 
 function inspect(...args) {
