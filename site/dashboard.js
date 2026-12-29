@@ -38,10 +38,12 @@
   }
 
   function renderRanking() {
-    const rows = group().rows.map((row,i)=>({row,i,total:points(row,"total")}));
+    const currentGroup = group();
+    const modelLabel = esc(currentGroup.model + " (" + currentGroup.reasoning + ")");
+    const rows = currentGroup.rows.map((row,i)=>({row,i,total:points(row,"total")}));
     rows.sort((a,b)=>(b.total??-1)-(a.total??-1) || b.i-a.i);
     let rank;
-    const header = ["排名","Logseq","通过率","通过题数","平均耗时","Token","花销"];
+    const header = ["排名","Logseq","模型","通过率","通过题数","平均耗时","Token","花销"];
     $("#ranking").innerHTML = '<table><thead><tr>'+header.map(h=>'<th scope="col">'+h+'</th>').join("")+
       '</tr></thead><tbody>'+rows.map(({row,i,total},index)=>{
         if (!index || rows[index-1].total!==total) rank=index+1;
@@ -50,7 +52,7 @@
         const count = points(row,"caseCount");
         const ratio = passed == null || count == null ? "—" : passed + " / " + count;
         return '<tr data-row="'+i+'"><td>'+(total===null?"—":rank)+'</td><th scope="row">'+
-          esc(row.label)+'</th><td class="'+(total===null?"pending":"earned")+'">'+note+'</td>'+
+          esc(row.label)+'</th><td>'+modelLabel+'</td><td class="'+(total===null?"pending":"earned")+'">'+note+'</td>'+
           '<td>'+ratio+'</td>'+
           '<td>'+formatSpeed(points(row,"avgDurationMs"))+'</td>'+
           '<td>'+formatTokens(points(row,"totalTokens"))+'</td>'+
