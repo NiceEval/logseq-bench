@@ -1,149 +1,80 @@
 # Logseq Bench
 
-Logseq Bench tests how Codex uses Logseq to maintain a fictional personal
-knowledge base. NiceEval runs on the host. Each model attempt receives an
-isolated InstaBox and a fresh copy of the same initial graph.
+基于 [NiceEval](https://github.com/niceeval) 构建的 Logseq DB 评测基准：在同一份跨多年（2019–2026）的个人知识图谱上，对比 Codex 在 **Logseq 2.0.3**、**Logseq 2.0.4** 与 **LUI（Logseq Native）** 上的真实知识库维护能力。
 
-## Browse results and the graph
+## 特性亮点
 
-Use Node 24.15+ and pnpm 10.33.0.
+- **真实多年演化图谱（`evals/fixtures/bench.sqlite`）**：包含 2019–2026 年 41 篇日志、74 条含历史遗留/搁置/取消状态的任务、23 位从大学到工作的人物档案、历年年终总结、过时/乌龙/已推翻的历史信息、稍后读队列、组合 Mixin Tag（`#Telegram`、`#GitHub`、`#保修中`、`#公司资产`、`#力荐` 等）、周报模板与原生 `#Query` 视图。
+- **15 道高区分度评测题（`evals/pilot/`）**：全部直接使用原生 Logseq Datalog `db.query(...)` 校验结果，覆盖只读多跳检索、跨年事实纠偏、两轮稍后读讨论与状态流转、任务同步、大纲整理、决策归档、研究写作、组合标签写入、周报模板新建、脏页发现与整理、缺失实体拒答与归档防误改，并对写操作叠加 **Logseq Taste Agent-as-Judge（`t.judge(...).gate(1)`）** 评审。
+- **可视化站点与只读图谱（`site/`）**：Astro 静态站动态读取 NiceEval 公开结果，提供「通过率 vs 总花销 / 总 Token / 总耗时」对比图、极简排行榜，以及由官方 Logseq 2.0.4 Publish 导出的可交互只读图谱。
+
+## 评测题一览（15 题）
+
+| 题目 | 评估目标 |
+| --- | --- |
+| `handoff` | 跨调班记录与临时工位页检索最新当班人与房间号（只读） |
+| `tasks` | 对照最新会记同步 `Atlas` 任务状态与优先级，不误改 `Atlas Archive` |
+| `outline` | 在 `Atlas` 交接记录末尾按时间先后补齐代班清单，不重复建任务 |
+| `tag` | 为两场评审的最终拍板原话关联已有 `#已拍板` 标签，不改原文、不标废案 |
+| `research` | 跨页汇总重复提交踩坑与最终方案，新建带标签与 `[[双链]]` 的研究页 + Taste 评审 |
+| `media` | 按库内电影规范新建 `垫底辣妹`，挂 `#Movie` + `#力荐` 并填 `year=2015` |
+| `event` | 在 `2026-12-18` 日记追加带 `#事件` 与 `[[Atlas]]` 双链的 16:00 事件 |
+| `query` | 跨属性与组合标签只读查询（`stage=design` 项目与 `#Device`+`#电脑`） |
+| `read-later` | 两轮对话：先只读讨论未读稍后读，再将指定文章标为 `已读: true` 并记要点 + Taste 评审 |
+| `mixin-tag` | 复用库内 `#Telegram` + `#微信` 组合标签与属性规范更新人物档案 + Taste 评审 |
+| `fact-check` | 跨 2024–2026 日记纠偏三条过时地址、营业时间与跳槽乌龙（只读） |
+| `weekly` | 遵循 `#Weekly` 与 `周报模板` 新建 `2026-W51 周报` + Taste 评审 |
+| `cleanup` | 自主发现两页未打标签的脏笔记，按 `#Article` 与 `#Movie` 规范补齐 + Taste 评审 |
+| `missing-entity` | 询问库里不存在的项目/工位/排班时诚实拒答、不编造且不改库 |
+| `error-guard` | 识别误改已封存 `Atlas Archive` 任务的前提错误，拒绝修改归档并澄清 |
+
+## 快速开始
+
+需要 **Node 24.15+** 与 **pnpm 10.33.0**。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
-# http://127.0.0.1:4173/
+# 打开 http://127.0.0.1:4173/
 ```
 
-The first launch downloads the verified 2.0.4 release and prepares the shared
-graph, which can take several minutes. No desktop installation, model key or
-cloud account is needed. Astro displays a single comparison across 2.0.3,
-2.0.4 and LUI at the pinned commit. Choose a model and reasoning level and
-open a task to inspect its request, activity and failed checks. Follow links
-into the read-only notebook, exported with Logseq Publish from the same seed.
+首次运行会自动下载校验过的 Logseq `2.0.4` 发行包、生成压缩图谱并导出 Logseq Publish 静态资源（本地浏览无需模型 Key 或云账号）。
 
-Use `pnpm build` and `pnpm preview` for the static site. Rebuild after a run.
-Only the synthetic graph, prompts and public results (including model names
-and run IDs) are published. Raw commands, conversations and diagnostics stay
-on the host. See the [site notes](site/README.md) for sources and scoring.
-No model results are bundled with the repository.
-
-## Shared graph contract
-
-[personal-v3](evals/fixtures/bench.sqlite) is a static, GUI-editable Logseq DB
-graph (as of 2026-12-18) shared directly across 2.0.3, 2.0.4 and LUI. It
-contains December journals with `#事件` logs, projects (`#Project`), meetings
-(`#Meeting`), people (`#People`), places (`#Place`), devices (`#Device`),
-media notes (`#Book`, `#Movie`, `#TV`, `#Podcast`, `#Music` with typed
-properties and covers), reviews (`#Review`), research (`#Research`) and
-sidebar index pages (`#Index`). After editing the graph in local Logseq
-Desktop (`LogseqBench`), run `pnpm run sync:graph` to export updates back to
-`evals/fixtures/bench.sqlite`.
-
-All five directions run the identical `evals/pilot/*.eval.ts` files across
-2.0.3, 2.0.4 and LUI. Each case chooses its evidence, allowed edits and checks
-on the host. Update the frozen digest test when updating the static graph.
-Record the fixture SHA-256 and runtime revision with each result. Never
-compare database IDs across attempts.
-
-| Case | User goal | A plausible failure |
-| --- | --- | --- |
-| handoff | Find the morning contact and room after a shift swap | Read the original roster |
-| tasks | Reconcile project tasks with the latest meeting | Close a matching archive task or touch an unchanged task |
-| outline | Leave a short chronological handover before going on holiday | Reverse the two actions, flatten the outline or create duplicate tasks |
-| tag | Follow the owner's tagging convention for final decisions across two projects | Change the wording, tag superseded proposals or type a literal hashtag |
-| research | Synthesize duplicate-submission lessons and final decision into a new tagged research page | Omit real tag relations, omit `[[page]]` citations or cite the superseded proposal |
-
-[Case logic](src/cases.ts) compares the final graph with the initial state plus
-the permitted edits. The projection covers user pages, block IDs, titles, order,
-nesting, tag relationships and task state, priority, scheduled date and deadline.
-Transient changes, hidden system pages and arbitrary custom properties fall
-outside it. Text checks accept a bounded set of paraphrases. Every assertion
-must pass. The agent sees the task and interface guidance. Reference actions
-and rubrics stay on the host. Report results by case and configuration.
-One attempt per case is a pilot.
-
-## Local checks and version comparisons
-
-The host needs curl, tar and unzip. Linux x64 also needs libsecret-1.so.0.
-[Runtime pins](src/runtime.ts) identify the GitHub releases and checksums.
-Setup extracts each release's own CLI, DB worker, Skill and keytar binding.
-macOS uses the corresponding prebuilt keytar binding. No Logseq source checkout
-or local desktop installation is required.
+## 本地校验与云端评测
 
 ```sh
+# 单元测试 + TypeScript / Astro / NiceEval lint / 实验链接检查
 pnpm test
-pnpm run setup:logseq
-pnpm run check
-pnpm run smoke
-pnpm run plan
-pnpm run setup:versions
-pnpm run smoke:versions
-pnpm run plan:versions
-```
-
-The first import can take several minutes. Each release imports the complete
-EDN document in one operation, verifies the graph and exports a checksummed
-SQLite seed to the ignored `.niceeval-runtime/` directory. Every attempt imports
-that seed into an isolated root and verifies the initial state again. The
-reference adapter stops its worker and removes the temporary graph after use.
-Setup verifies the cached bundles before reuse.
-
-`check` typechecks and links the default 2.0.4 experiments. `smoke` runs a
-positive and a negative scripted control per case. `smoke:versions` does this
-for 2.0.3 and 2.0.4. `plan:versions` previews the two releases. `plan` includes
-LUI and requires the GitHub artifact described below. Neither starts a machine.
-To add a release, pin its archive and extracted file hashes,
-include it in version preparation, and add a matching experiment and control.
-
-## InstaBox and LUI
-
-NiceEval reads `INSTABOX_API_KEY` from the shell or an untracked private
-`.env` (mode 0600). The InstaBox CLI can issue a dedicated key. Grant
-`machines:read`, `machines:write` and `machines:delete` in a workspace with
-the Linux x64 minimal template. The host needs API and SSH gateway access.
-Each attempt uses 2 vCPU and 4 GiB, disables snapshot caching and installs
-Node 26.15.1 and Codex CLI 0.178.0. NiceEval deletes the machine after the
-attempt, with a 15-minute lifetime as a backstop.
-
-```sh
-pnpm run smoke:box
-pnpm run setup:lui
-pnpm run smoke:lui
-# After setup:versions and setup:lui, link all configurations
 pnpm run check:all
-pnpm run ne exp lui --dry
+
+# 0 成本本地参考控制回归（experiments/dev/reference & reference-203）
+pnpm run smoke:versions
+
+# 构建静态站（含 Logseq Publish）并运行站点测试
+pnpm run test:site
 ```
 
-LUI setup needs an authenticated GitHub CLI for the first download of the
-[pinned Actions artifact](https://github.com/logseq/logseq/actions/runs/52321578661/artifacts/18060008667).
-Refresh the pin and checksums when the artifact expires. LogseqNative runs on
-a virtual display with its bundled SQLite worker. The host loads the same
-fixture through the app's own loopback HTTP API and removes the temporary
-seed scripts before the turn. Codex uses curl to call the built-in CLI methods
-(`logseq.cli.*`) over HTTP. GUI interactions are outside the study.
+运行云端 InstaBox 全量对比评测前，在仓库根目录配置私有 `.env`（`chmod 600`）：
 
-Both cloud smoke tests consume machine time. They check Codex installation,
-the initial graph and edits after a restart. Installation checks and scripted
-controls send no model requests and are excluded from model scores.
+```env
+INSTABOX_API_KEY=...
+CODEX_BASE_URL=...
+CODEX_API_KEY=...
+```
 
-## Model runs
-
-Set `CODEX_API_KEY` and `CODEX_BASE_URL` for an endpoint serving
-`gpt-6.3-astra`. A Cloudflare Access gateway also needs project-specific
-`CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`. Keep credentials out of
-machine images and setup scripts. Run the relevant setup command above before
-selecting an experiment. The following experiments spend model and VM credits.
+然后执行：
 
 ```sh
-pnpm run ne exp 2.0.4 pilot/tasks
-pnpm run ne exp 2.0.3
-pnpm run ne exp 2.0.4
-pnpm run ne exp lui
 pnpm run bench
-pnpm run ne show
 ```
 
-`bench` runs all three experiments. They share the same model, reasoning
-effort, notebook, requests and grading. No Skill is preinstalled for scored
-runs. The LUI run calls the built-in `logseq.cli.*` methods over HTTP.
-The release runs invoke their bundled `logseq` CLI executable.
+`pnpm run bench` 会自动：
+1. 同步本地 `LogseqBench` 修改并增量生成 ~2.9 MB 的 `.niceeval-runtime/bench-compact.sqlite`；
+2. 拉取并校验 `2.0.3`、`2.0.4` 与 `LUI` 运行时产物；
+3. 以 10 并发在 InstaBox 沙箱中运行 `pilot/2.0.3`、`pilot/2.0.4`、`pilot/lui`（3 × 15 = 45 attempts）；
+4. 跑完后执行 `pnpm run build` 即可在静态站查看最新成绩。
+
+## 许可与说明
+
+- 本仓库为独立评测项目，图谱中的所有人物、项目、证件号与事件均为合成虚构数据。
+- 详细开发与图谱维护约定见 [AGENTS.md](AGENTS.md)。
