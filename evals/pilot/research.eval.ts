@@ -47,6 +47,10 @@ export default defineEval({
       t.check(cited.length, atLeast(2)).label("用双链引用至少两篇原笔记");
       t.check(body, matches(/重复|两遍|离线|去重|重放|收银台|库房|防抖|幂等/)).label("总结重复提交原因与早期误判");
       t.check(body, matches(/单独|核对|照常入账/)).label("写明最终拍板方案");
+      t.judge(
+        { tags, blocks, refs },
+        "评估 Logseq Taste：这份研究页是否按清晰的大纲层级拆分了多个子块（而非把整篇总结塞进单个大块）、自然使用了 [[双链]] 引用原始笔记、复用已有标签且没有引入孤儿属性或 AI 模板套话？",
+      ).label("Logseq Taste 评审");
       t.check(await db.changes({ ignorePages: ["重复提交排查研究"] }), equals([])).label("未误改其他页面或任务");
     });
   },

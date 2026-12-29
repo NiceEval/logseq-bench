@@ -35,6 +35,10 @@ export default defineEval({
       t.check(tags.map(([tag]) => tag), some(equals("Article"))).label("保留 Article 标签");
       t.check(readRows.map(([v]) => v === true || String(v) === "true"), some(equals(true))).label("已读属性更新为 true");
       t.check(blocks.map(([text]) => text).join("\n"), matches(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).label("正文追加讨论重点");
+      t.judge(
+        { discussReply: discuss.reply, tags, readRows, blocks },
+        "评估 Logseq Taste：第一轮是否准确区分未读与已读稍后读条目并结合库内真实项目给出有针对性的阅读建议；第二轮是否仅更新布尔「已读」属性并自然追加精炼要点，没有另造状态标签或破坏原页？",
+      ).label("Logseq Taste 评审");
       t.check(await db.changes({ ignorePages: ["SQLite Is Not a Toy Database"] }), equals([])).label("未误改其他页面或任务");
     });
   },

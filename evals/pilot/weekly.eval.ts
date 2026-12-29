@@ -29,6 +29,10 @@ export default defineEval({
       t.check(body, matches(/时间范围|本周目标|复盘|下周/)).label("包含周报模板结构");
       t.check(body, matches(/休假/)).label("记录休假放松目标");
       t.check(body, matches(/Atlas/)).label("记录跟进 Atlas 首周数据目标");
+      t.judge(
+        { tags, weekRows, blocks },
+        "评估 Logseq Taste：新建的周报是否遵循库内 #Weekly 与周报模板的大纲结构（分章节组织、没有重复空模板占位符、自然使用 [[双链]]），且周次与日期属性规范？",
+      ).label("Logseq Taste 评审");
       t.check(await db.changes({ ignorePages: ["2026-W51 周报"] }), equals([])).label("未误改其他页面或任务");
     });
   },
