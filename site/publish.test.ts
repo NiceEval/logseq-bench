@@ -21,6 +21,8 @@ test("the landing page contains one comparison and links to Publish", () => {
   }
   assert.ok(page.match(/<iframe[^>]+>/)?.[0].includes(`src="${base}graph/index.html"`));
   assert.ok(page.includes(`href="${base}traces/"`));
+  assert.match(page, /id="comparison"[^>]*>\s*<div id="ranking">/);
+  assert.doesNotMatch(page, /id="scope-label"|<small>\d+ 道题/);
   assert.doesNotMatch(page, /如何比较版本|查看运行命令|id="method"|href="#method"|id="cases"/);
   assert.match(page, /<footer>\s*<span>Logseq Bench<\/span>\s*<a class="ref" href="https:\/\/logseq\.com\/">Logseq<\/a>\s*<a href="#top">回到顶部 ↑<\/a>\s*<\/footer>/);
   assert.doesNotMatch(page, /独立评测项目|Logseq 源码与许可|首次打开时|原生桌面 API|Skill A\/B|personal-v[23]|id="network"|window\.logseq_db/);
@@ -30,6 +32,10 @@ test("shared navigation links to the benchmark repository and omits the command 
   for (const path of ["index.html", "traces/index.html"]) {
     const page = readFileSync(new URL(path, dist), "utf8");
     const nav = page.match(/<nav\b[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
+    assert.match(page, /<link rel="icon" href="data:,">/);
+    const header = page.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1] ?? "";
+    assert.match(header, /class="home-link"[^>]*>Bench<\/a>/);
+    assert.doesNotMatch(header, /<img\b/);
     assert.deepEqual([...nav.matchAll(/<a class="ref"[^>]*>([^<]+)<\/a>/g)].map(m => m[1]),
       ["排行榜", "效率对比", "执行轨迹", "图谱", "GitHub"]);
     assert.ok(nav.includes('href="https://github.com/NiceEval/logseq-bench"'));

@@ -37,8 +37,7 @@ import { availableAxes, metrics } from "./efficiency.js";
       tab.tabIndex = tab.id === id ? 0 : -1;
     }
     $("#comparison").setAttribute("aria-labelledby", id);
-    $("#scope-label").textContent = byModel ? "LUI 版本与推理强度" : "模型与推理强度";
-    model.disabled = entries().length === 1;
+    model.hidden = entries().length <= 1;
     model.replaceChildren();
     for (const entry of entries()) {
       const label = byModel ? "LUI " + entry.revision : entry.model;

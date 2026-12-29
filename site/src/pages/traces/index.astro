@@ -3,7 +3,6 @@ import "../../../vendor/logseq.css";
 import "../../../layout.css";
 import "../../../dashboard.css";
 import "../../../traces.css";
-import logo from "../../../vendor/logseq.png";
 import Header from "../../components/Header.astro";
 import { availableAxes } from "../../../efficiency.js";
 import { comparisons } from "../../../scores.js";
@@ -25,7 +24,7 @@ const index = JSON.stringify({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>执行轨迹 — Logseq Bench</title>
-  <link rel="icon" href={logo.src}>
+  <link rel="icon" href="data:,">
 </head>
 <body>
   <Header traces />

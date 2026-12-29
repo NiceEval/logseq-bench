@@ -1,14 +1,12 @@
 .intro{font-size:34px;font-weight:650;line-height:1.25;margin:36px 0 22px}
-.comparison-tabs{display:flex;gap:24px;margin-bottom:26px;border-bottom:1px solid var(--line)}
-.comparison-tabs button{padding:8px 2px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.comparison-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.comparison-tabs{display:flex;gap:24px}
+.comparison-tabs button{padding:8px 2px 10px;color:var(--muted);border-bottom:2px solid transparent}
 .comparison-tabs [aria-selected=true]{color:var(--active);border-color:currentColor;font-weight:600}
-.filters,.filters label,.axis-tabs{display:flex;align-items:center;gap:12px}
+.filters,.axis-tabs{display:flex;align-items:center;gap:12px}
 .filters{justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
 .filters h2{font-size:22px;letter-spacing:0;font-weight:600}
-.filters small,.filters label{font-weight:400;font-size:14px;color:var(--muted)}
-.filters small{margin-left:8px}
-#model{font:inherit;color:#c6dfdf;padding:7px 10px;border:1px solid var(--line);background:#01222a;border-radius:6px;max-width:100%;cursor:pointer}
-#model:disabled{appearance:none;opacity:1;color:#b7d5d5;padding:0;border:0;cursor:default;background:transparent}
+#model{font:inherit;font-size:14px;color:#c6dfdf;padding:5px 8px;border:1px solid var(--line);background:#01222a;border-radius:6px;max-width:100%;cursor:pointer}
 #ranking{overflow-x:auto;border-block:1px solid var(--line)}
 #ranking table{border-collapse:collapse;width:100%;font-size:15px;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;background:#002b3680}
 #ranking tr{position:relative}
@@ -48,12 +46,8 @@
 #plot-labels a:hover{text-decoration:underline;opacity:1}
 @media(max-width:760px){
   .intro{margin:22px 0 14px;font-size:28px}
-  .comparison-tabs{margin-bottom:20px}
   .filters{gap:8px}
   .filters h2{font-size:18px}
-  .filters small{margin-left:4px;font-size:12px}
-  .filters label{font-size:12px;min-width:0}
-  #scope-label{position:absolute;clip-path:inset(50%)}
   #ranking table{font-size:13px;table-layout:fixed}
   #ranking :is(th,td):is(:nth-child(4),:nth-child(5),:nth-child(6)){display:none}
   #ranking th,#ranking td{padding:13px 2px}

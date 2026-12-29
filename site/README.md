@@ -96,9 +96,8 @@ site path. Missing, stale or damaged entries and unavailable browser storage
 fall back to Logseq's own index build. The graph still loads from the HTML.
 
 Logseq [source and license](https://github.com/logseq/logseq/tree/2.0.4) are
-available upstream. The landing page retains the original rules from
-https://logseq.com/index.571e61c0.css and https://logseq.com/logo-with-border.a30e7bd0.png
-in vendor/. Logseq Bench is an independent project.
+available upstream. `vendor/logseq.css` contains selected rules from
+https://logseq.com/index.571e61c0.css. Logseq Bench is an independent project.
 
 ### Visual reference
 

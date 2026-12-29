@@ -1,19 +1,17 @@
 ---
 import { readTraces } from "../../traces.js";
-import { cases } from "../../../src/cases.ts";
 import { comparisons } from "../../scores.js";
 const data = JSON.stringify(comparisons((await readTraces()).map(r => r.summary))).replaceAll("<", "\\u003c");
 ---
-  <section id="scores" aria-label="模型成绩">
-    <div class="comparison-tabs" role="tablist" aria-label="实验对比">
-      <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">版本对比</button>
-      <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">模型对比</button>
+  <section id="scores" aria-label="排行榜">
+    <div class="comparison-bar">
+      <div class="comparison-tabs" role="tablist" aria-label="实验对比">
+        <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">版本对比</button>
+        <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">模型对比</button>
+      </div>
+      <select id="model" aria-label="选择实验配置" hidden></select>
     </div>
     <div id="comparison" role="tabpanel" aria-labelledby="versions">
-      <div class="filters">
-        <h2>排行榜 <small>{cases.length} 道题</small></h2>
-        <label for="model"><span id="scope-label">模型与推理强度</span><select id="model"></select></label>
-      </div>
       <div id="ranking"></div>
       <div id="trends">
         <div class="filters">
