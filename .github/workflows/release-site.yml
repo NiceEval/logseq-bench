@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 26.15.1
           cache: pnpm
-      - name: Install Logseq dependencies and run checks in parallel
+      - name: Install dependencies and run PR checks in parallel
         shell: bash
         run: |
           # Only the site build needs keytar. Keep installation off the JS critical path.
@@ -44,24 +44,33 @@ jobs:
             wait "$runtime" || true
             exit 1
           fi
-          (pnpm exec tsc && pnpm run check:site) &
-          types=$!
-          # Pilot imports need local uploads. Validate the reference plan without running attempts.
-          (pnpm run lint &&
-            pnpm run ne exp --experiment dev/reference --dry=check &&
-            pnpm test) &
-          tests=$!
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            (pnpm exec tsc && pnpm run check:site) &
+            types=$!
+            # Pilot imports need local uploads. Validate the reference plan without running attempts.
+            (pnpm run lint &&
+              pnpm run ne exp --experiment dev/reference --dry=check &&
+              pnpm test) &
+            tests=$!
+          fi
 
           # A bare wait would silently discard failures in background jobs.
           failed=0
           wait "$runtime" || { echo "::error::Logseq dependency installation failed"; failed=1; }
-          wait "$types" || { echo "::error::Type or Astro checks failed"; failed=1; }
-          wait "$tests" || { echo "::error::Lint, reference plans or tests failed"; failed=1; }
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            wait "$types" || { echo "::error::Type or Astro checks failed"; failed=1; }
+            wait "$tests" || { echo "::error::Lint, reference plans or tests failed"; failed=1; }
+          fi
           exit "$failed"
-      - name: Build and test the published site
+      - name: Build published site (and test on PR)
         env:
           LOGSEQ_BENCH_RELEASE: "1"
-        run: pnpm run test:site
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            pnpm run test:site
+          else
+            pnpm run build
+          fi
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
