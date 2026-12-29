@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { lui } from "../src/runtime.ts";
+import { graphFlags } from "../src/graph.ts";
 
 const dist = new URL("./dist/", import.meta.url);
 const graph = new URL("graph/", dist);
@@ -29,6 +30,7 @@ test("the landing page contains one comparison and links to Publish", () => {
 test("Publish includes the shared notebook and its browser dependencies", () => {
   const html = readFileSync(new URL("index.html", graph), "utf8");
   assert.ok(html.includes("window.logseq_db=") && html.includes("window.logseq_state="));
+  assert.ok(html.includes(`window.logseqBenchSnapshot="${graphFlags.fixtureDigest}"`));
   for (const marker of ["Atlas", "十二月调班", "林玫", "河狸书店", "设计心理学", "2026 年终总结", "我的设备", "稍后读"]) {
     assert.ok(html.includes(marker), "Missing page marker for " + marker);
   }
@@ -50,6 +52,10 @@ test("the published bundles batch the snapshot and defer indexing during restore
   const main = readFileSync(new URL("static/js/main.js", graph), "utf8");
   assert.ok(worker.includes("new R(null,2,[VJa,!0,HUa,!0],null);Nlb?"), "missing batch reset");
   assert.ok(main.includes("!$APP.m(i1b.J(yq()))&&$APP.m(Zbb("), "missing index scheduler guard");
+  assert.ok(main.includes('up,"home-nav",Ao,"Logseq Bench",pkd,HB'));
+  assert.ok(main.includes('"&snapshot="+window.logseqBenchSnapshot'));
+  assert.ok(worker.includes("benchSearch.open(t(H0),path=>"));
+  assert.ok(worker.includes('b.exec("PRAGMA user_version \\x3d "+w.h(6));void benchSearch.save(t(H0),b);'));
 });
 
 test("release pages and trace details resolve under the same site prefix", { skip: !release }, () => {

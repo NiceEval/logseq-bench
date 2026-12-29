@@ -4,7 +4,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { extractFile, listPackage, statFile } from "@electron/asar";
-import { command, withWorker } from "./graph.ts";
+import { command, graphFlags, withWorker } from "./graph.ts";
+import { publishSearchCache } from "./publish-search.js";
 import { current, releaseFiles } from "./runtime.ts";
 
 const exec = promisify(execFile);
@@ -29,7 +30,15 @@ function browserAsset(path: string, bytes: Buffer) {
     if (!js.includes('HUa=new A(null,"batch-tx-report?"') || !js.includes('VJa=\nnew A(null,"reset-conn!"')) {
       throw new Error("Missing Logseq batch restore metadata");
     }
-    return replaceOnce(js, "new R(null,1,[VJa,!0],null);Nlb?", "new R(null,2,[VJa,!0,HUa,!0],null);Nlb?");
+    const batched = replaceOnce(js, "new R(null,1,[VJa,!0],null);Nlb?", "new R(null,2,[VJa,!0,HUa,!0],null);Nlb?");
+    // get-dbs already awaits sqlite-open. Restore only the Publish search DB.
+    const open = 'C0(z0(),new R(null,3,[oL,t(H0),Xy,"/search-db.sqlite",yD,"c"],null))';
+    const restored = replaceOnce(batched, open,
+      `benchSearch.open(t(H0),path=>${open.replace('"/search-db.sqlite"', "path")})`);
+    // Logseq writes user_version only after the final FTS batch succeeds.
+    const complete = 'b.exec("PRAGMA user_version \\x3d "+w.h(6));';
+    const worker = replaceOnce(restored, complete, complete + "void benchSearch.save(t(H0),b);");
+    return `const benchSearch=(${publishSearchCache})(self,"${current}");\n${worker}`;
   }
   if (path === "js/publishing/main.js") {
     // frontend.handler.events/schedule-search-index-build! already retries
@@ -40,7 +49,11 @@ function browserAsset(path: string, bytes: Buffer) {
       throw new Error("Missing Logseq restore state");
     }
     const idle = "$APP.m(Zbb(a,$APP.A([Ybb,5E3],0)))?($APP.Ld(etf,null),w8c(a))";
-    return replaceOnce(js, idle, "!$APP.m(i1b.J(yq()))&&" + idle);
+    const deferred = replaceOnce(js, idle, "!$APP.m(i1b.J(yq()))&&" + idle);
+    const publishing = '"\\x26publishing\\x3d"+$APP.Q.J(!0)';
+    const versioned = replaceOnce(deferred, publishing, publishing + '+"&snapshot="+window.logseqBenchSnapshot');
+    // Only the home item's title changes. Keep its route and Atlas references.
+    return replaceOnce(versioned, 'up,"home-nav",Ao,N,pkd,HB', 'up,"home-nav",Ao,"Logseq Bench",pkd,HB');
   }
   return bytes;
 }
@@ -90,7 +103,8 @@ async function exportHtml(cwd: string) {
     if (typeof html !== "string" || !html.includes("window.logseq_db=") || !html.includes("十二月调班")) {
       throw new Error("Logseq Publish returned an incomplete notebook");
     }
-    return html;
+    return replaceOnce(html, "window.logseq_db=",
+      `window.logseqBenchSnapshot="${graphFlags.fixtureDigest}";window.logseq_db=`);
   });
 }
 

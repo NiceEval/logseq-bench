@@ -86,6 +86,7 @@ const graphOutput = new URL("../site/public/graph/", import.meta.url);
 const stamp = new URL("published.sha256", releaseFiles(current).cli);
 const fingerprint = sha256(Buffer.concat([
   readFileSync(new URL("./publish.ts", import.meta.url)),
+  readFileSync(new URL("./publish-search.js", import.meta.url)),
   Buffer.from(graphFlags.fixtureDigest + releaseFiles(current).runtime.archive),
 ]));
 const needsPublish = process.argv.includes("--publish") && (

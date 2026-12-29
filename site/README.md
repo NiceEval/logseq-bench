@@ -75,6 +75,14 @@ retry while the database is restoring. Recheck the guarded substitutions on
 release upgrades. Verify a cold open, linked references, search and graph
 navigation in a real browser after changes.
 
+The sidebar home label is Logseq Bench. Its destination and the Atlas project
+stay unchanged. Only Publish's search database is cached. The HTML supplies
+the fixture SHA-256 to the worker, which checks it together with the Logseq
+release and cache format before opening a copy in its temporary filesystem.
+After a complete index build the worker replaces one Cache Storage entry per
+site path. Missing, stale or damaged entries and unavailable browser storage
+fall back to Logseq's own index build. The graph still loads from the HTML.
+
 Logseq [source and license](https://github.com/logseq/logseq/tree/2.0.4) are
 available upstream. The landing page retains the original rules from
 https://logseq.com/index.571e61c0.css and https://logseq.com/logo-with-border.a30e7bd0.png
