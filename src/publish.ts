@@ -12,6 +12,39 @@ const repo = "logseq_db_Bench";
 const { cli, database, runtime } = releaseFiles(current);
 const output = resolve("site/public/graph");
 
+// Only patch the verified Publish distribution. A changed release must fail
+// here instead of silently modifying a different minified function.
+function replaceOnce(js: string, before: string, after: string) {
+  const index = js.indexOf(before);
+  if (index < 0 || index !== js.lastIndexOf(before)) throw new Error("Review Logseq Publish startup for " + current);
+  return js.replace(before, () => after);
+}
+
+function browserAsset(path: string, bytes: Buffer) {
+  if (path === "js/db-worker.js") {
+    // frontend.worker.handler.maintenance/reset-db! loads the entire immutable
+    // snapshot. frontend.publishing restores the repository immediately after
+    // it, so avoid broadcasting it a second time as an interactive edit.
+    const js = bytes.toString();
+    if (!js.includes('HUa=new A(null,"batch-tx-report?"') || !js.includes('VJa=\nnew A(null,"reset-conn!"')) {
+      throw new Error("Missing Logseq batch restore metadata");
+    }
+    return replaceOnce(js, "new R(null,1,[VJa,!0],null);Nlb?", "new R(null,2,[VJa,!0,HUa,!0],null);Nlb?");
+  }
+  if (path === "js/publishing/main.js") {
+    // frontend.handler.events/schedule-search-index-build! already retries
+    // when busy. Include :db/restoring? so the initial empty connection
+    // cannot start indexing ahead of the populated one.
+    const js = bytes.toString();
+    if (!js.includes('i1b=new $APP.F("db","restoring?"') || !js.includes("i1b.J(yq())")) {
+      throw new Error("Missing Logseq restore state");
+    }
+    const idle = "$APP.m(Zbb(a,$APP.A([Ybb,5E3],0)))?($APP.Ld(etf,null),w8c(a))";
+    return replaceOnce(js, idle, "!$APP.m(i1b.J(yq()))&&" + idle);
+  }
+  return bytes;
+}
+
 // Mirror logseq.publishing.export. Both entry points must come from the
 // publishing build, never the editable desktop app or its Node entry points.
 function assets(asar: string, dir: string) {
@@ -22,18 +55,7 @@ function assets(asar: string, dir: string) {
     if ("files" in statFile(asar, path)) continue;
     const file = resolve(dir, "static", path.replace(/^js\/publishing\//, "js/"));
     mkdirSync(dirname(file), { recursive: true });
-    const bytes = extractFile(asar, path);
-    if (path !== "js/publishing/main.js") {
-      writeFileSync(file, bytes);
-      continue;
-    }
-    // Logseq 2.0.4 multiplexes Transit strings and Comlink RPC on one worker.
-    // Comlink tries Object.assign({}, event.data) even for a 20 MB string,
-    // enumerating each character. Leave those messages to Logseq's listener.
-    const js = bytes.toString();
-    const listener = "function Z(U){if(U&&U.data)if(h(G,U.origin))";
-    if (js.split(listener).length !== 2) throw new Error("Review Comlink guard for this Logseq release");
-    writeFileSync(file, js.replace(listener, 'function Z(U){if(U&&U.data&&typeof U.data!=="string")if(h(G,U.origin))'));
+    writeFileSync(file, browserAsset(path, extractFile(asar, path)));
   }
   for (const path of ["css/custom.css", "css/export.css", "js/custom.js"]) {
     writeFileSync(resolve(dir, "static", path), "");

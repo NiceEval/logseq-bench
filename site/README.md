@@ -9,7 +9,8 @@ journal date, tag names, browser dependencies and excluded runtime files.
 ## Results
 
 The three scored experiments are `2.0.3`, `2.0.4` and `lui`. Show the pinned
-LUI commit because its native API differs from the release CLI. Read public
+LUI commit. Codex calls its built-in `logseq.cli.*` over HTTP and uses the
+packaged `logseq` command on the releases. Read public
 NiceEval inspection records on the host. Match the full artifact, graph digest,
 model, reasoning effort and interface. Treat legacy `versions/<release>` as
 the equivalent release ID. Exclude Skill comparisons, installation checks and
@@ -32,15 +33,25 @@ and removes the copy on exit. No personal graphs or publishing account are used.
 
 The generated HTML and official static assets live in ignored
 `site/public/graph/`. The landing page links to the published notebook.
-The first load may take tens of seconds while Logseq restores the database and
-indexes it. Task links reuse the same iframe. Search, page navigation and linked
+Task links reuse the same iframe. Search, page navigation and linked
 references belong to Logseq. Follow
 [Logseq's export layout](https://github.com/logseq/logseq/blob/2.0.4/deps/publishing/src/logseq/publishing/export.cljs)
 when refreshing the release. No source checkout or frontend compilation is required.
-The only change to the distributed Publish JavaScript is a release-specific
-guard in [publish.ts](../src/publish.ts). It prevents Comlink from enumerating
-large non-RPC Transit strings. The worker, benchmark binaries and all notebook
-UI remain upstream. Recheck this guard when updating the release.
+
+### Read-only startup
+
+Only the web copies of the pinned 2.0.4 scripts are adjusted in
+[publish.ts](../src/publish.ts). The benchmark runtimes and SQLite seeds stay
+unchanged. Logseq's [Publish startup](https://github.com/logseq/logseq/blob/2.0.4/src/main/frontend/publishing.cljs)
+restores the graph twice, once to open the connection and once after loading
+the complete snapshot. For this read-only reset, use the worker's existing
+[batch transaction flag](https://github.com/logseq/logseq/blob/2.0.4/src/main/frontend/worker/db_listener.cljs)
+to avoid sending a redundant graph-sized edit to the renderer. Let the
+[search scheduler](https://github.com/logseq/logseq/blob/2.0.4/src/main/frontend/handler/events.cljs)
+retry while the database is restoring. Recheck the guarded substitutions on
+release upgrades. Verify a cold open, linked references, search and graph
+navigation in a real browser after changes.
+
 Logseq [source and license](https://github.com/logseq/logseq/tree/2.0.4) are
 available upstream. The landing page retains the original rules from
 https://logseq.com/index.571e61c0.css and https://logseq.com/logo-with-border.a30e7bd0.png

@@ -56,7 +56,7 @@
         const note = total===null ? (row.history.length?"未完整":"待评测") : percent(total);
         const label = row.version==="lui" ? "LUI" : row.version;
         return '<tr data-row="'+i+'"><td>'+(total===null?"—":rank)+'</td><th scope="row">'+
-          '<button data-details="'+i+'">'+esc(label)+'<small>'+(row.version==="lui"?esc(row.revision):"CLI")+
+          '<button data-details="'+i+'">'+esc(label)+'<small>'+(row.version==="lui"?"CLI · "+esc(row.revision):"CLI")+
           '</small></button></th><td><button data-details="'+i+'" class="'+(total===null?"pending":"earned")+'">'+note+'</button></td>'+
           ids.map(id=>'<td><button data-details="'+i+'" data-task="'+id+'" aria-label="'+esc(title(row)+" "+directions[id][0])+
             '">'+percent(points(row,id))+'</button></td>').join("")+'</tr>';

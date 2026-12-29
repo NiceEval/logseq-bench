@@ -16,9 +16,9 @@ const commands = [
     </a>
   ))}
   <a class="row" href={`https://github.com/logseq/logseq/commit/${lui.commit}`}>
-    <strong>Logseq LUI ↗</strong><span>原生桌面 API</span><code>{lui.revision}</code>
+    <strong>Logseq LUI ↗</strong><span>内置 CLI</span><code>{lui.revision}</code>
   </a>
-  <p class="note">LUI 使用原生桌面接口，和两个发布版的操作方式不同。安装验证和脚本对照不计入成绩。</p>
+  <p class="note">LUI 通过 HTTP 调用内置的 <code>logseq.cli.*</code>，两个发布版直接运行 <code>logseq</code> 命令。安装验证和脚本对照不计入成绩。</p>
   <button class="bg-logseq-400 py-3 px-4 rounded-lg" data-run>查看运行命令 →</button>
 </section>
 <dialog id="run" class="bg-logseq-700">

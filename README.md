@@ -115,8 +115,8 @@ LUI setup needs an authenticated GitHub CLI for the first download of the
 Refresh the pin and checksums when the artifact expires. LogseqNative runs on
 a virtual display with its bundled SQLite worker. The host loads the same
 fixture through the app's own loopback HTTP API and removes the temporary
-seed scripts before the turn. Codex calls `logseq.cli.*` with curl. This
-measures the native API, with GUI interactions outside the study.
+seed scripts before the turn. Codex uses curl to call the built-in CLI methods
+(`logseq.cli.*`) over HTTP. GUI interactions are outside the study.
 
 Both cloud smoke tests consume machine time. They check Codex installation,
 the initial graph and edits after a restart. Installation checks and scripted
@@ -141,4 +141,5 @@ pnpm run ne show
 
 `bench` runs all three experiments. They share the same model, reasoning
 effort, notebook, requests and grading. No Skill is preinstalled for scored
-runs. LUI uses its native HTTP API, while releases use their own bundled CLI.
+runs. The LUI run calls the built-in `logseq.cli.*` methods over HTTP.
+The release runs invoke their bundled `logseq` CLI executable.

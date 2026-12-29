@@ -18,7 +18,9 @@ test("the landing page contains one comparison and links to Publish", () => {
       ["2.0.3", "2.0.4", "LUI · " + lui.revision]);
   }
   assert.match(page, /<iframe[^>]*src="\/graph\/index.html#\/page\/Atlas"/);
-  assert.doesNotMatch(page, /Skill A\/B|personal-v2|id="network"|window\.logseq_db/);
+  assert.equal(page.match(/>内置 CLI</g)?.length, 3);
+  assert.ok(page.includes("logseq.cli.*"));
+  assert.doesNotMatch(page, /首次打开时|原生桌面 API|Skill A\/B|personal-v2|id="network"|window\.logseq_db/);
 });
 
 test("Publish includes the shared notebook and its browser dependencies", () => {
@@ -37,4 +39,11 @@ test("Publish includes the shared notebook and its browser dependencies", () => 
   }
   const files = readdirSync(dist, { recursive: true, encoding: "utf8" });
   assert.deepEqual(files.filter(path => /\.sqlite|\.asar|\.niceeval|logseq-cli\.js|db-worker-node\.js/.test(path)), []);
+});
+
+test("the published bundles batch the snapshot and defer indexing during restore", () => {
+  const worker = readFileSync(new URL("static/js/db-worker.js", graph), "utf8");
+  const main = readFileSync(new URL("static/js/main.js", graph), "utf8");
+  assert.ok(worker.includes("new R(null,2,[VJa,!0,HUa,!0],null);Nlb?"), "missing batch reset");
+  assert.ok(main.includes("!$APP.m(i1b.J(yq()))&&$APP.m(Zbb("), "missing index scheduler guard");
 });
