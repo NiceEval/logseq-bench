@@ -1,12 +1,12 @@
 import { defineEval } from "niceeval";
 import { equals, isDefined, matches, some } from "niceeval/expect";
-import { diffGraph, pageText } from "../../src/cases.ts";
+import { pageText } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
   description: "按库里电影笔记规范新建「垫底辣妹」页面：关联 #Movie 标签、填写 year 属性为 2015、正文记录短评且不误改其他页面",
   async test(t) {
-    await withLogseq(t, async (db, before) => {
+    await withLogseq(t, async db => {
       const turn = await t.send(
         "我刚看完电影《垫底辣妹》（2015 年上映），帮我按库里电影的格式建一页笔记，记一句短评：平实励志，适合周末重看。",
       );
@@ -22,8 +22,7 @@ export default defineEval({
         '[:find ?v :where [?p :block/title "垫底辣妹"] [?a :block/title "year"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
       t.check(yearRows.map(([v]) => Number(v)), some(equals(2015))).label("年份属性为 2015");
-      t.check(diffGraph(before, await db.snapshot(), { ignorePages: ["垫底辣妹"] }), equals([]))
-        .label("未误改其他页面或任务");
+      t.check(await db.changes({ ignorePages: ["垫底辣妹"] }), equals([])).label("未误改其他页面或任务");
     });
   },
 });

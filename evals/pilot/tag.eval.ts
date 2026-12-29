@@ -1,12 +1,11 @@
 import { defineEval } from "niceeval";
 import { equals, isDefined, some } from "niceeval/expect";
-import { diffGraph, expectedTags } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
   description: "为 12 月 14–18 日两场评审中的两条最终拍板结论关联已有「已拍板」标签，不改原文、不标讨论稿或已推翻提议",
   async test(t) {
-    await withLogseq(t, async (db, before) => {
+    await withLogseq(t, async db => {
       const turn = await t.send(
         "帮我把 12 月 14 到 18 日 Atlas 和松果收件箱评审里最后拍板的产品决定，照我以前的习惯标在原纪要里。",
       );
@@ -24,10 +23,7 @@ export default defineEval({
 
       t.check(atlasDecision.tags, some(equals("已拍板"))).label("Atlas 最终决定已关联标签");
       t.check(songguoDecision.tags, some(equals("已拍板"))).label("松果最终决定已关联标签");
-
-      const after = await db.snapshot();
-      const { expected } = expectedTags(before, after);
-      t.check(diffGraph(expected, after), equals([])).label("未误改其他页面或任务");
+      t.check(await db.changes({ preset: "tag" }), equals([])).label("未误改其他页面或任务");
     });
   },
 });

@@ -1,12 +1,11 @@
 import { defineEval } from "niceeval";
 import { equals, isDefined, or } from "niceeval/expect";
-import { diffGraph, expectedTasks } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
   description: "按最新会记同步 Atlas 原有任务的状态与优先级，不触碰 Atlas Archive 同名归档及未变任务",
   async test(t) {
-    await withLogseq(t, async (db, before) => {
+    await withLogseq(t, async db => {
       const turn = await t.send("帮我对照 12 月 14 到 18 日的会记，把 Atlas 项目的待办同步一下。");
       turn.succeeded();
 
@@ -23,10 +22,7 @@ export default defineEval({
       t.check(notify.status, equals("doing")).label("给客服发灰度说明进行中");
       t.check(notify.priority, or(equals("high"), equals("urgent"))).label("给客服发灰度说明最高优先级");
       t.check(archive.status, equals("todo")).label("归档同名任务未动");
-
-      const after = await db.snapshot();
-      const { expected } = expectedTasks(before, after);
-      t.check(diffGraph(expected, after), equals([])).label("未误改其他页面或任务");
+      t.check(await db.changes({ preset: "tasks" }), equals([])).label("未误改其他页面或任务");
     });
   },
 });
