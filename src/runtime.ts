@@ -1,19 +1,11 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { graphFlags } from "./graph.ts";
 
 const repoRoot = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 
 // From GitHub's release asset digest and its extracted JS/Skill files.
 export const releases = {
-  "2.0.3": {
-    revision: "948163b",
-    archive: "7ddcd94ab916101a6c5552c412a1868a1da5e4a296a0a4ae38280b8030136fc5",
-    cli: "89c9717d5e2c984089c4caedf5ecb456204f6e594941198fea3396256d7447cb",
-    worker: "acddaa246fe7cb9f75dcc24a545b861a2cf5532ec3e9911d5bab37de181bbe0b",
-    skillDigest: "a55c5ee2d19a85a5956ec774ff0fa95ad62bb5e658ac21c0289df0acf1925e77",
-  },
   "2.0.4": {
     revision: "4b57ff4",
     archive: "1d21cc4e15040813eb300f1e6be8a187561621a63fd7d9851b4e5763d145f39a",
@@ -34,14 +26,14 @@ export const lui = {
   tar: "Logseq-linux-x64-native-non-release-2.0.4-1798470282.tar.gz",
   tarDigest: "0eea2986091df38d8b8a0f28c04f0c54c5b301ba6762de014f500bc629bf52bb",
   worker: "3fc0287e8f66881b27a34809d27c7e0380c77bec6784b8ba401e43c5ee4b3ae0",
-};
-export const nativeBundle = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, lui.tar));
-export const luiCli = {
-  ...lui,
   cliRevision: "00e88bb",
   cli: "f99d036f4b91fd4b43e7e1b8abdaf8a550991777f015967f9cdc3f323b25feee",
   skillDigest: "6b406e99fc8e840d42b9750d1c88363f097b5f37b2767e130ea144f46f3ee486",
 };
+export const nativeBundle = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, lui.tar));
+export const nativeCli = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, "logseq-cli.js"));
+export const nativeSkill = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, ".agents/skills/logseq-cli/SKILL.md"));
+export const keytarDir = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", current, "linux-keytar") + "/");
 export const benchDatabase = pathToFileURL(resolve(repoRoot, "evals/fixtures/bench.sqlite"));
 export const compactDatabase = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", "bench-compact.sqlite"));
 
@@ -49,11 +41,11 @@ export function nativeCliFiles() {
   const root = `.niceeval-runtime/${lui.commit}`;
   const skillDir = `${root}/.agents/skills/logseq-cli`;
   return {
-    runtime: luiCli,
-    cli: pathToFileURL(resolve(repoRoot, root, "logseq-cli.js")),
+    runtime: lui,
+    cli: nativeCli,
     skillDir,
-    skillFile: pathToFileURL(resolve(repoRoot, skillDir, "SKILL.md")),
-    linuxKeytar: releaseFiles(current).linuxKeytar,
+    skillFile: nativeSkill,
+    linuxKeytar: keytarDir,
   };
 }
 

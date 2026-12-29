@@ -34,9 +34,6 @@
     "check:all": "tsc && pnpm run check:site && pnpm run ne lint && pnpm run ne exp --dry=check",
     "smoke": "pnpm run setup:logseq && pnpm run ne exp dev/reference --rerun=all",
     "setup:lui": "node src/prepare.ts --lui",
-    "setup:versions": "node src/prepare.ts --versions",
-    "smoke:versions": "pnpm run setup:versions && pnpm run ne exp --experiment dev/reference --experiment dev/reference-203 --max-concurrency 4 --rerun=all",
-    "plan:versions": "pnpm run setup:versions && pnpm run ne exp --experiment pilot/2.0.3 --experiment pilot/2.0.4 --dry",
     "plan:models": "pnpm run ne exp --experiment pilot/models/ --dry",
     "check:models": "node --env-file-if-exists=.env src/check-models.ts",
     "bench:models": "pnpm run check:models && pnpm run setup:logseq && pnpm run setup:lui && pnpm run ne exp --experiment pilot/models/",
@@ -47,8 +44,6 @@
     "site:graph": "node src/prepare.ts --publish",
     "test:site": "pnpm run build && node --test site/publish.test.ts",
     "check:site": "astro check --root site",
-    "plan:lui-cli": "pnpm run setup:lui && pnpm run ne exp --experiment pilot/lui-cli --dry",
-    "bench:lui-cli": "pnpm run setup:lui && pnpm run ne exp --experiment pilot/lui-cli",
-    "bench": "pnpm run setup:versions && pnpm run setup:lui && pnpm run ne exp --experiment pilot/2.0.3 --experiment pilot/2.0.4 --experiment pilot/lui --experiment pilot/lui-cli"
+    "bench": "pnpm run setup:logseq && pnpm run setup:lui && pnpm run ne exp --experiment pilot/2.0.4 --experiment pilot/lui"
   }
 }

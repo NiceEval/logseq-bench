@@ -55,8 +55,9 @@ test("pair interleaved results by occurrence and publish only known labels and c
   assert.equal(projectTrace("handoff", conversation, [], []).prompt, null);
 });
 
-test("use latest SDK plans only, including published active cells, without reused or stale records", async () => {
+test("use latest SDK plans only, including executed, carried and regraded cells", async () => {
   const runId = "14563d66-9f6b-4ed0-9381-74b324888772";
+  const prevRunId = "00000000-0000-0000-0000-000000000001";
   const run = {
     runId, ...modelConfig, state: "active", experimentId: "pilot/" + current, adapter: { name: "codex" },
     flags: { ...graphFlags, ...releases[current], release: current, target: current, skill: true },
@@ -66,6 +67,8 @@ test("use latest SDK plans only, including published active cells, without reuse
     verdict: "scored", outcome: "completed", scoreEarned: 10, rawScoreEarned: 10, scoreMax: 12, zeroedByGate: false,
     inputTokens: 8, outputTokens: 5,
   };
+  const carried = { ...cell, evalId: "pilot/handoff", action: "carried", originRunId: prevRunId, locator: "@A13" };
+  const regraded = { ...cell, evalId: "pilot/outline", action: "regraded", originRunId: prevRunId, locator: "@A14" };
   const runs = [run, { ...run, flags: { ...run.flags, fixtureDigest: "stale" } },
     { ...run, flags: { ...run.flags, skill: false } }, { ...run, experimentId: current }];
   const operations: string[] = [];
@@ -86,19 +89,25 @@ test("use latest SDK plans only, including published active cells, without reuse
     query,
     readRunSnapshot(id: number) {
       assert.ok(id < 3, "do not open legacy runs");
-      return { ...runs[id], cells: [cell, { ...cell, action: "carried" }, { ...cell, originRunId: "old" },
-        { ...cell, action: "pending", locator: null }, { ...cell, evalId: "controls/tasks" }] };
+      return { ...runs[id], cells: [
+        cell, carried, regraded,
+        { ...cell, action: "pending", locator: null },
+        { ...cell, evalId: "pilot/tag", locator: null },
+        { ...cell, evalId: "controls/tasks" },
+      ] };
     },
   };
   const records = await collectTraces(reader);
   assert.deepEqual(operations, ["run.list"]);
+  assert.equal(records.length, 3);
+  assert.deepEqual(records.map(r => r.summary.task), ["tasks", "handoff", "outline"]);
   assert.equal(records[0].detail, null);
   assert.ok(!JSON.stringify(records[0].summary).includes("@A12"));
   const detail = await loadDetail(query, "tasks", cell.locator);
   assert.equal(detail.calls[0].state, "failed");
   const built = await collectTraces(reader, graphFlags, true);
+  assert.equal(built.length, 3);
   assert.deepEqual(built[0].detail, detail);
-  assert.equal(records.length, 1);
   assert.equal(records[0].summary.verdict, "scored");
   assert.equal(records[0].summary.earned, 10);
   assert.equal(records[0].summary.possible, 12);

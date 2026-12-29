@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cases, prompts } from "../src/cases.ts";
 import { luiModels } from "../src/lui-models.ts";
-import { modelConfig } from "../src/runtime.ts";
+import { current, modelConfig } from "../src/runtime.ts";
 import { comparisons } from "../site/scores.js";
 import { projectTrace } from "../site/traces.js";
 
@@ -15,15 +15,15 @@ function cells(run: string, model: string, version = "lui") {
 
 test("tabs share the LUI run and isolate model experiments from version comparisons", () => {
   const { groups, models } = comparisons([
-    ...cells("release", modelConfig.model, "2.0.3"),
+    ...cells("release", modelConfig.model, current),
     ...cells("native", modelConfig.model),
     ...cells("alternative", luiModels[0]).map(c => ({ ...c, verdict: "failed" })),
   ]);
   assert.equal(groups.length, 1);
   const versions = groups[0].rows;
+  assert.equal(versions.length, 2);
   assert.equal(versions[0].history[0].id, "release");
-  assert.equal(versions[1].selected, -1);
-  assert.equal(versions[2].history[0].id, "native");
+  assert.equal(versions[1].history[0].id, "native");
   const [shared, other, missing] = models[0].rows;
   assert.equal(shared.history[shared.selected].id, "native");
   assert.equal(other.label, luiModels[0]);

@@ -4,47 +4,50 @@ import { scoreboard, targets } from "../site/scores.js";
 import { modelConfig } from "../src/runtime.ts";
 import { cases } from "../src/cases.ts";
 
-function run(day: number, outcomes: string[], experiment="2.0.4") {
-  const skill = experiment !== "lui";
-  return { id:String(day), date:new Date(day*86400000).toISOString(), version:experiment,
-    model:modelConfig.model, reasoning:modelConfig.reasoningEffort, skill, experiment,
-    cases:outcomes.map((verdict,i)=>({id:cases[i],verdict})) };
+function run(day: number, outcomes: string[], experiment = "2.0.4") {
+  return { id: String(day), date: new Date(day * 86400000).toISOString(), version: experiment,
+    model: modelConfig.model, reasoning: modelConfig.reasoningEffort, skill: true, experiment,
+    cases: outcomes.map((verdict, i) => ({ id: cases[i], verdict })) };
 }
-function scoredRun(day: number, pairs: [number, number, boolean?][], experiment="2.0.4") {
-  const skill = experiment !== "lui";
-  return { id:String(day), date:new Date(day*86400000).toISOString(), version:experiment,
-    model:modelConfig.model, reasoning:modelConfig.reasoningEffort, skill, experiment,
-    cases:pairs.map(([earned, possible, zeroedByGate], i)=>({
-      id:cases[i], verdict:"scored", earned, rawEarned: zeroedByGate ? possible : earned, possible, zeroedByGate: Boolean(zeroedByGate),
+function scoredRun(day: number, pairs: [number, number, boolean?][], experiment = "2.0.4") {
+  return { id: String(day), date: new Date(day * 86400000).toISOString(), version: experiment,
+    model: modelConfig.model, reasoning: modelConfig.reasoningEffort, skill: true, experiment,
+    cases: pairs.map(([earned, possible, zeroedByGate], i) => ({
+      id: cases[i], verdict: "scored", earned, rawEarned: zeroedByGate ? possible : earned, possible, zeroedByGate: Boolean(zeroedByGate),
     })) };
 }
-const pass = cases.map(()=>"passed");
-const fail = cases.map(()=>"failed");
+const pass = cases.map(() => "passed");
+const fail = cases.map(() => "failed");
 
 test("missing, errored and duplicate attempts cannot substitute for a complete trial", () => {
-  const duplicate = run(5,pass);
+  const duplicate = run(5, pass);
   duplicate.cases[3].id = cases[0];
-  const [group] = scoreboard([{...run(6,pass),state:"interrupted"},run(1,pass),run(2,fail),run(3,["passed"]),run(4,[...pass.slice(1),"error"]),duplicate]);
-  const [missing,latest] = group.rows;
-  assert.equal(missing.selected,-1);
-  assert.equal(latest.selected,4);
-  assert.equal(latest.history[latest.selected].scores.total,0);
-  assert.equal(latest.history.at(-1).scores.total,100);
+  const [group] = scoreboard([{ ...run(6, pass), state: "interrupted" }, run(1, pass), run(2, fail), run(3, ["passed"]), run(4, [...pass.slice(1), "error"]), duplicate]);
+  const [latest, missing] = group.rows;
+  assert.equal(missing.selected, -1);
+  assert.equal(latest.selected, 4);
+  assert.equal(latest.history[latest.selected].scores.total, 0);
+  assert.equal(latest.history.at(-1).scores.total, 100);
 });
 
 test("one comparison per model and effort, matching only configured targets", () => {
-  const groups = scoreboard([run(1,["failed",...pass.slice(1)]),
-    run(2,pass,"ab/baseline"),run(3,pass,"reference"),{...run(4,pass),reasoning:"high"},
-    {...run(5,pass),model:"other"},run(6,pass,"lui"),run(7,fail,"2.0.3"),
-    run(10,pass,"lui-cli"),
-    {...run(8,pass),skill:false},{...run(9,pass,"lui"),skill:true},{...run(11,pass,"lui-cli"),skill:false}]);
-  assert.equal(groups.length,3);
+  const groups = scoreboard([
+    run(1, ["failed", ...pass.slice(1)], "2.0.4"),
+    run(2, pass, "ab/baseline"),
+    run(3, pass, "reference"),
+    { ...run(4, pass), reasoning: "high" },
+    { ...run(5, pass), model: "other" },
+    run(6, pass, "lui"),
+    { ...run(8, pass, "2.0.4"), skill: false },
+    { ...run(9, pass, "lui"), skill: false },
+  ]);
+  assert.equal(groups.length, 3);
   const rows = groups[0].rows;
   assert.deepEqual(rows.map((row: { label: string }) => row.label), targets.map(target => target.label));
   assert.deepEqual(rows.map((row: { history: unknown[] }) => row.history.length), targets.map(() => 1));
   assert.deepEqual(rows.map((row: { history: { scores: { total: number } }[] }) => row.history[0].scores.total),
-    [0, ((pass.length - 1) * 100) / pass.length, 100, 100]);
-  assert.equal(rows[1].history[0].scores.handoff,0);
+    [((pass.length - 1) * 100) / pass.length, 100]);
+  assert.equal(rows[0].history[0].scores.handoff, 0);
 });
 
 test("scored runs aggregate weighted points, partial scores and gate-zeroed cases", () => {

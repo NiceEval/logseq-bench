@@ -1,7 +1,7 @@
 import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile, writeText } from "niceeval/sandbox";
 import { graphFlags } from "./graph.ts";
 import { installLogseq, installNative, installNativeCli, installTools } from "./installation.ts";
-import { compactDatabase, lui, nativeBundle, nativeCliFiles, releaseFiles, type Release } from "./runtime.ts";
+import { compactDatabase, nativeBundle, nativeCliFiles, releaseFiles, type Release } from "./runtime.ts";
 
 const base = instaboxSandbox({
   templateId: "minimal",
@@ -24,16 +24,6 @@ const cliWorkspaceNotes = [
   "",
 ].join("\n");
 
-const nativeWorkspaceNotes = [
-  "# Workspace",
-  "",
-  `- 笔记里的今天是 \`${graphFlags.asOf}\`。`,
-  "- Logseq Native 已打开 `Bench` 图谱，内置 `logseq.cli.*` HTTP API 配置文件位于 `/tmp/logseq-bench/api.curl`。",
-  `- 调用示例：\`curl -sS -K /tmp/logseq-bench/api.curl -d '{"method":"logseq.cli.listPages","args":[{}]}'\``,
-  "- 可用方法包括 `getPageData`、`getPageBlocksTree`、`datascriptQuery`、`insertBlockTree`、`addBlockTag`、`upsertBlockProperty` 等。",
-  "",
-].join("\n");
-
 export function desktopSandbox(release: Release) {
   const { cli, worker, linuxKeytar, skillFile, skillDir, runtime } = releaseFiles(release);
   const sandbox = base
@@ -53,15 +43,6 @@ export function desktopSandbox(release: Release) {
 }
 
 export function nativeSandbox() {
-  const sandbox = base
-    .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz", changeFrequency: changeFrequency.rare }))
-    .before(shell({ id: "install-native", user: "root", changeFrequency: changeFrequency.rare, command: installNative }))
-    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
-    .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));
-  return { sandbox, runtime: lui };
-}
-
-export function nativeCliSandbox() {
   const { cli, skillFile, linuxKeytar, runtime } = nativeCliFiles();
   const sandbox = base
     .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz", changeFrequency: changeFrequency.rare }))

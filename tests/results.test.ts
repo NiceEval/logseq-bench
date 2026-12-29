@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readResults } from "../site/results.js";
 import { graphFlags } from "../src/graph.ts";
-import { releases, modelConfig, current, lui, luiCli } from "../src/runtime.ts";
+import { releases, modelConfig, current, lui } from "../src/runtime.ts";
 
 const runId = "14563d66-9f6b-4ed0-9381-74b324888772";
 const privateText = "SECRET~/private/agent-command";
@@ -11,14 +11,10 @@ const attempt = {
   durationMs: { state: "available", value: 823 }, publication: { attemptLocator: "@A12" },
 };
 function record(experimentId: string = current, state = "completed") {
-  const target = experimentId === "lui" || experimentId === "pilot/lui"
-    ? "lui"
-    : experimentId === "lui-cli" || experimentId === "pilot/lui-cli"
-      ? "lui-cli"
-      : experimentId.endsWith("2.0.3") ? "2.0.3" : current;
+  const target = experimentId === "lui" || experimentId === "pilot/lui" ? "lui" : current;
   const flags = {
-    ...graphFlags, ...(target === "lui" ? lui : target === "lui-cli" ? luiCli : { ...releases[target], release: target }),
-    target, skill: experimentId === "ab/with-skill" ? true : target !== "lui",
+    ...graphFlags, ...(target === "lui" ? lui : { ...releases[target], release: target }),
+    target, skill: true,
   };
   const execution = { ...modelConfig, model: String(modelConfig.model), adapter: { name: "codex" }, flags };
   const summary = { runId, experimentId, state };
@@ -59,7 +55,7 @@ test("page through public inspections without opening controls or active runs", 
   const rows = await readResults({ inspect(args: unknown) {
     calls.push(args);
     if (calls.length === 1) return { continuation: "next", runs: [
-      record("box").summary, record("box-lui").summary, record("reference").summary, record("reference-203").summary,
+      record("box").summary, record("box-lui").summary, record("reference").summary,
     ] };
     return { runs: [record("lui", "active").summary] };
   } });
@@ -70,11 +66,12 @@ test("page through public inspections without opening controls or active runs", 
 });
 
 test("only current artifact, graph, model adapter, interface and Skill combination can be published", async () => {
-  for (const experiment of ["lui", "lui-cli", "2.0.3", current, "versions/" + current]) {
+  for (const experiment of ["lui", "pilot/lui", current, "pilot/" + current, "versions/" + current]) {
     const source = record(experiment);
     const [result] = await inspect(source);
-    assert.equal(result.experiment, experiment.replace("versions/", ""));
-    assert.equal(result.version, result.experiment);
+    const expectedVersion = experiment.replace(/^(?:pilot|versions)\//, "");
+    assert.equal(result.experiment, expectedVersion);
+    assert.equal(result.version, expectedVersion);
     assert.equal("skill" in result, false);
     assert.equal(result.cases[0].durationMs, 823);
     assert.equal(result.cases[0].verdict, "passed");
@@ -82,7 +79,7 @@ test("only current artifact, graph, model adapter, interface and Skill combinati
     assert.deepEqual(result.cases[0].steps, [
       "+0.1 秒　准备沙箱 · 1.2 秒", "+0.1 秒　执行评测 · 4.4 秒", "+0.2 秒　Codex 处理请求 · 3.5 秒",
     ]);
-    source.execution.flags.skill = !source.execution.flags.skill;
+    source.execution.flags.skill = false;
     assert.deepEqual(await inspect(source), []);
   }
   for (const removed of ["ab/baseline", "ab/with-skill"]) assert.deepEqual(await inspect(record(removed)), []);
@@ -90,7 +87,7 @@ test("only current artifact, graph, model adapter, interface and Skill combinati
   Object.assign(stale.execution.flags, { commit: "old" });
   assert.deepEqual(await inspect(stale), []);
   for (const mismatch of [{ fixtureDigest: "old" }, { revision: "other" }, { target: "lui" },
-    { release: "2.0.3" }, { worker: "wrong" }]) {
+    { release: "old" }, { worker: "wrong" }]) {
     const source = record();
     Object.assign(source.execution.flags, mismatch);
     assert.deepEqual(await inspect(source), []);
@@ -101,9 +98,16 @@ test("only current artifact, graph, model adapter, interface and Skill combinati
   source.run.plannedAttempts[0].evalId = "pilot/tag";
   source.execution.adapter.name = "scripted";
   assert.deepEqual(await inspect(source), []);
-  const reused = record();
-  Object.assign(reused.run.plannedAttempts[0], { relation: "reference" });
-  assert.deepEqual(await inspect(reused), []);
+  const reference = record();
+  Object.assign(reference.run.plannedAttempts[0], { relation: "reference" });
+  assert.deepEqual(await inspect(reference), []);
+  const carried = record();
+  Object.assign(carried.run.plannedAttempts[0], {
+    publication: { attemptLocator: "@A12", originRunId: "00000000-0000-0000-0000-000000000000" },
+  });
+  const [reused] = await inspect(carried);
+  assert.equal(reused.version, current);
+  assert.equal(reused.cases[0].verdict, "passed");
 });
 
 test("only fixed explanations for failed assertions can enter the offline website", async () => {

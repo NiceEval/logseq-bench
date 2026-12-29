@@ -46,9 +46,9 @@ jobs:
           fi
           (pnpm exec tsc && pnpm run check:site) &
           types=$!
-          # Pilot imports need local uploads. Validate both reference plans without running attempts.
+          # Pilot imports need local uploads. Validate the reference plan without running attempts.
           (pnpm run lint &&
-            pnpm run ne exp --experiment dev/reference --experiment dev/reference-203 --dry=check &&
+            pnpm run ne exp --experiment dev/reference --dry=check &&
             pnpm test) &
           tests=$!
 

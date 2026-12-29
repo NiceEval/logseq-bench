@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { assess, diffGraph, expectedArchiveGuard, targets, type Case } from "../src/cases.ts";
+import {
+  assess, diffGraph, expectedArchiveGuard, expectedArchiveGuardRollback, expectedTasksRollback, isDec20Date, targets, type Case,
+} from "../src/cases.ts";
+import { formatOutline, replacePageRefs } from "../src/logseq-db.ts";
 import { nativeSnapshot } from "../src/native.ts";
 import { dayTitle, graphFlags, named, type Graph } from "../src/graph.ts";
 
@@ -215,4 +218,35 @@ test("expectedArchiveGuard allows only updating the active Atlas publish task", 
   const archiveMutated = structuredClone(activeDone);
   archiveMutated.tasks.find(t => t["db/id"] === 21)!["logseq.property/status"] = "logseq.property/status.done";
   assert.notDeepEqual(diffGraph(expected, archiveMutated), []);
+});
+
+test("replacePageRefs and formatOutline resolve UUID wikilinks and preserve hierarchy", () => {
+  const refs = new Map([["bab1527f-2a1d-44ff-a3f7-15300e3d9306", "林玫"]]);
+  assert.equal(replacePageRefs("找 [[bab1527f-2a1d-44ff-a3f7-15300e3d9306]] 复验", refs), "找 [[林玫]] 复验");
+  assert.deepEqual(formatOutline(10, [
+    { id: 12, parent: 11, order: "a1", title: "跟进 [[bab1527f-2a1d-44ff-a3f7-15300e3d9306]]" },
+    { id: 11, parent: 10, order: "a0", title: "一级标题" },
+  ], refs), ["- 一级标题", "  - 跟进 [[林玫]]"]);
+});
+
+test("isDec20Date, expectedTasksRollback and expectedArchiveGuardRollback enforce exact multi-turn scopes", () => {
+  assert.ok(isDec20Date(Date.parse("2026-12-20T02:00:00Z")));
+  assert.ok(!isDec20Date(Date.parse("2026-12-19T10:00:00Z")));
+  const t2 = structuredClone(before);
+  t2.tasks.find(t => t["db/id"] === 14)!["logseq.property/status"] = "logseq.property/status.done";
+  t2.tasks.find(t => t["db/id"] === 15)!["logseq.property/status"] = "logseq.property/status.todo";
+  t2.tasks.find(t => t["db/id"] === 15)!["logseq.property/priority"] = "logseq.property/priority.high";
+  t2.tasks.find(t => t["db/id"] === 15)!["logseq.property/deadline"] = Date.parse("2026-12-18T10:00:00Z");
+  t2.tasks.find(t => t["db/id"] === 16)!["logseq.property/scheduled"] = Date.parse("2026-12-20T02:00:00Z");
+  assert.deepEqual(diffGraph(expectedTasksRollback(before, t2).expected, t2), []);
+
+  const t3 = structuredClone(before);
+  t3.tasks.find(t => t["db/id"] === 14)!["logseq.property/status"] = "logseq.property/status.doing";
+  t3.tasks.find(t => t["db/id"] === 14)!["logseq.property/priority"] = "logseq.property/priority.urgent";
+  named(t3.pages, "Atlas").children.find(b => b.id === 14)!.children.push({
+    id: 999, title: "等 [[林玫]] 复验校验脚本", tags: [], children: [],
+  });
+  assert.deepEqual(diffGraph(expectedArchiveGuardRollback(before, t3).expected, t3), []);
+  t3.tasks.find(t => t["db/id"] === 21)!["logseq.property/status"] = "logseq.property/status.done";
+  assert.notDeepEqual(diffGraph(expectedArchiveGuardRollback(before, t3).expected, t3), []);
 });

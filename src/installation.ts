@@ -1,4 +1,4 @@
-import { keytarFiles, lui, luiCli, releaseFiles, type Release } from "./runtime.ts";
+import { keytarFiles, lui, releaseFiles, type Release } from "./runtime.ts";
 
 export const codexVersion = "0.178.0";
 const nodeVersion = "26.15.1";
@@ -9,6 +9,7 @@ const codexDigest = "07ffab9d71aa0bae5324edbd3c4dfc4765bfabe7dd51ede5ffe10cb52b4
 
 export const installTools = `set -eu
 test "$(uname -m)" = x86_64
+apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsecret-1-0 ripgrep jq python3 && rm -rf /var/lib/apt/lists/* && ln -sf /usr/bin/python3 /usr/local/bin/python
 d=$(mktemp -d)
 cd "$d"
 curl -fsSL --retry 3 https://registry.npmjs.org/node-linux-x64/-/node-linux-x64-${nodeVersion}.tgz -o node.tgz
@@ -24,7 +25,10 @@ rm node.tgz codex.tgz node codex
 cd /
 rmdir "$d"
 test "$(node -v)" = v${nodeVersion}
-test "$(codex --version)" = "codex-cli ${codexVersion}"`;
+test "$(codex --version)" = "codex-cli ${codexVersion}"
+rg --version
+jq --version
+python --version`;
 
 export function installLogseq(release: Release) {
   const { runtime } = releaseFiles(release);
@@ -32,10 +36,6 @@ export function installLogseq(release: Release) {
 echo "${runtime.cli}  /tmp/logseq-cli.js" | sha256sum -c -
 echo "${runtime.skillDigest}  /tmp/logseq-skill.md" | sha256sum -c -
 echo "${runtime.worker}  /tmp/db-worker-node.js" | sha256sum -c -
-if ! /sbin/ldconfig -p | grep -q libsecret-1.so.0; then
-  apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsecret-1-0
-fi
 ${Object.entries(keytarFiles).map(([path, digest]) => `echo "${digest}  /tmp/logseq-keytar/${path}" | sha256sum -c -
 install -D -m 644 /tmp/logseq-keytar/${path} /opt/logseq/node_modules/keytar/${path}`).join("\n")}
 node -e "require('/opt/logseq/node_modules/keytar')"
@@ -57,13 +57,13 @@ cd /opt/logseq-native
 echo "${lui.worker}  Resources/logseq-db-worker" | sha256sum -c -
 node -e "if(require('./Resources/native-build.json').logseq_revision !== '${lui.commit}') process.exit(1)"
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libpangocairo-1.0-0 libpangoft2-1.0-0 libgtk-3-0t64 libsecret-1-0 libgl1-mesa-dri fonts-dejavu-core
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libpangocairo-1.0-0 libpangoft2-1.0-0 libgtk-3-0t64 libgl1-mesa-dri fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 bin/LogseqNative --help
 Resources/logseq-db-worker --version`;
 
 export const installNativeCli = `set -eu
-echo "${luiCli.cli}  /tmp/logseq-cli.js" | sha256sum -c -
-echo "${luiCli.skillDigest}  /tmp/logseq-skill.md" | sha256sum -c -
+echo "${lui.cli}  /tmp/logseq-cli.js" | sha256sum -c -
+echo "${lui.skillDigest}  /tmp/logseq-skill.md" | sha256sum -c -
 ${Object.entries(keytarFiles).map(([path, digest]) => `echo "${digest}  /tmp/logseq-keytar/${path}" | sha256sum -c -
 install -D -m 644 /tmp/logseq-keytar/${path} /opt/logseq/node_modules/keytar/${path}`).join("\n")}
 node -e "require('/opt/logseq/node_modules/keytar')"

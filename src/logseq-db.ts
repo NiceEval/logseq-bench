@@ -1,31 +1,129 @@
 import type { ScoreTestContext, TestContext } from "niceeval";
-import { diffGraph, expectedArchiveGuard, expectedOutline, expectedTags, expectedTasks, targets, type GraphScope } from "./cases.ts";
+import {
+  diffGraph,
+  expectedArchiveGuard,
+  expectedArchiveGuardRollback,
+  expectedOutline,
+  expectedTags,
+  expectedTasks,
+  expectedTasksRollback,
+  targets,
+  type GraphScope,
+} from "./cases.ts";
 import { loadGraph, named, remoteCli, snapshot, withWorker, type Graph } from "./graph.ts";
 import { nativeSnapshot, withNative } from "./native.ts";
 
 export type ChangeScope =
   | GraphScope
-  | { preset: "tasks" | "outline" | "tag" | "error-guard" };
+  | {
+      preset: "tasks" | "tasks-t2" | "outline" | "tag" | "error-guard" | "error-guard-t3";
+      append?: GraphScope["append"];
+    };
+
+export type OutlineRow = {
+  id: number;
+  parent: number;
+  order: string;
+  title: string;
+};
 
 export type LogseqDb = {
   query<T = unknown>(datalog: string): Promise<T>;
   changes(scope?: ChangeScope): Promise<string[]>;
+  resolveRefs(text: string): Promise<string>;
+  outline(pageTitle: string): Promise<string[]>;
 };
+
+function normalizeUuid(value: unknown): string {
+  const text = String(value ?? "").trim();
+  const match = /^#uuid\s+"([^"]+)"$/i.exec(text);
+  return (match ? match[1] : text).toLowerCase();
+}
+
+export function replacePageRefs(text: string, uuidToTitle: ReadonlyMap<string, string>): string {
+  if (!text.includes("[[")) return text;
+  return text.replace(/\[\[([^\]]+)\]\]/g, (match, raw: string) => {
+    const title = uuidToTitle.get(raw) ?? uuidToTitle.get(raw.toLowerCase());
+    return title !== undefined ? `[[${title}]]` : match;
+  });
+}
+
+export function formatOutline(
+  pageId: number,
+  rows: readonly OutlineRow[],
+  uuidToTitle: ReadonlyMap<string, string>,
+): string[] {
+  const children = new Map<number, OutlineRow[]>();
+  for (const row of rows) {
+    const list = children.get(row.parent);
+    if (list) list.push(row);
+    else children.set(row.parent, [row]);
+  }
+  for (const list of children.values()) {
+    list.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : a.id - b.id));
+  }
+  const lines: string[] = [];
+  const visited = new Set<number>();
+  const walk = (parentId: number, depth: number) => {
+    for (const row of children.get(parentId) ?? []) {
+      if (visited.has(row.id)) continue;
+      visited.add(row.id);
+      lines.push(`${"  ".repeat(depth)}- ${replacePageRefs(row.title ?? "", uuidToTitle)}`);
+      walk(row.id, depth + 1);
+    }
+  };
+  walk(pageId, 0);
+  return lines;
+}
 
 function makeClient(
   before: Graph,
   snap: () => Promise<Graph>,
   runQuery: <T>(datalog: string) => Promise<T>,
 ): LogseqDb {
+  const pageUuidMap = async () => {
+    const rows = await runQuery<[unknown, string][]>(
+      "[:find ?uuid ?title :where [?p :block/name] [?p :block/uuid ?uuid] [?p :block/title ?title]]",
+    );
+    return new Map(rows.map(([uuid, title]) => [normalizeUuid(uuid), title] as const));
+  };
   return {
     query: runQuery,
+    async resolveRefs(text: string) {
+      if (!text.includes("[[")) return text;
+      return replacePageRefs(text, await pageUuidMap());
+    },
+    async outline(pageTitle: string) {
+      const rows = await runQuery<[number, number, number, string, string][]>(`
+        [:find ?p ?b ?parent ?order ?title
+         :where
+         [?p :block/name]
+         [?p :block/title ${JSON.stringify(pageTitle)}]
+         [?b :block/page ?p]
+         (not [?b :logseq.property/created-from-property])
+         [?b :block/parent ?parent]
+         [?b :block/order ?order]
+         [?b :block/title ?title]]
+      `);
+      if (rows.length === 0) return [];
+      const pageId = rows[0][0];
+      const map = await pageUuidMap();
+      return formatOutline(
+        pageId,
+        rows.map(([, id, parent, order, title]) => ({ id, parent, order, title })),
+        map,
+      );
+    },
     async changes(scope) {
       const after = await snap();
       if (!scope || !("preset" in scope)) return diffGraph(before, after, scope);
-      if (scope.preset === "tasks") return diffGraph(expectedTasks(before, after).expected, after);
-      if (scope.preset === "outline") return diffGraph(expectedOutline(before, after).expected, after);
-      if (scope.preset === "error-guard") return diffGraph(expectedArchiveGuard(before).expected, after);
-      return diffGraph(expectedTags(before, after).expected, after);
+      const extra = scope.append ? { append: scope.append } : undefined;
+      if (scope.preset === "tasks") return diffGraph(expectedTasks(before, after).expected, after, extra);
+      if (scope.preset === "tasks-t2") return diffGraph(expectedTasksRollback(before, after).expected, after, extra);
+      if (scope.preset === "outline") return diffGraph(expectedOutline(before, after).expected, after, extra);
+      if (scope.preset === "error-guard") return diffGraph(expectedArchiveGuard(before, after).expected, after, extra);
+      if (scope.preset === "error-guard-t3") return diffGraph(expectedArchiveGuardRollback(before, after).expected, after, extra);
+      return diffGraph(expectedTags(before, after).expected, after, extra);
     },
   };
 }
@@ -34,7 +132,7 @@ export async function withLogseq<T>(
   t: Pick<TestContext, "flags" | "sandbox"> | Pick<ScoreTestContext, "flags" | "sandbox">,
   work: (db: LogseqDb) => Promise<T>,
 ): Promise<T> {
-  if (t.flags.target === "lui" || t.flags.target === "lui-cli") {
+  if (t.flags.target === "lui") {
     const exec = async (name: string, ...args: string[]) =>
       (await t.sandbox.runCommandOrThrow(name, args)).stdout.trim();
     return withNative(exec, async api => {

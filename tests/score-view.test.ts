@@ -129,12 +129,26 @@ test("the published legacy snapshot exposes prep and agent durations for every t
 test("multi-turn prompts are labelled by turn and single-turn prompts stay plain", () => {
   const detail = projectTrace("read-later", { turns: [{ turnId: "a" }, { turnId: "b" }], items: [
     { kind: "message", role: "user", sequence: 1, turnId: "a", text: prompts["read-later"] },
-    { kind: "message", role: "user", sequence: 2, turnId: "b", text: followUps["read-later"] },
+    { kind: "message", role: "user", sequence: 2, turnId: "b", text: followUps["read-later"]![0] },
   ] }, [], []);
   const messages: Message[] = detail.messages;
-  assert.equal(detail.followUp, followUps["read-later"]);
+  assert.equal(detail.followUp, followUps["read-later"]![0]);
+  assert.deepEqual(detail.followUps, [followUps["read-later"]![0]]);
   assert.deepEqual(messages.map(m => userLabel(messages, m)), ["第 1 轮 · 用户", "第 2 轮 · 用户"]);
-  assert.equal(messages[1].prompt, followUps["read-later"]);
+  assert.equal(messages[1].prompt, followUps["read-later"]![0]);
+
+  const threeTurn = projectTrace("read-later", { turns: [{ turnId: "a" }, { turnId: "b" }, { turnId: "c" }], items: [
+    { kind: "message", role: "user", sequence: 1, turnId: "a", text: prompts["read-later"] },
+    { kind: "message", role: "user", sequence: 2, turnId: "b", text: followUps["read-later"]![0] },
+    { kind: "message", role: "user", sequence: 3, turnId: "c", text: followUps["read-later"]![1] },
+  ] }, [], []);
+  const threeMessages: Message[] = threeTurn.messages;
+  assert.equal(threeTurn.followUp, followUps["read-later"]![0]);
+  assert.deepEqual(threeTurn.followUps, [...followUps["read-later"]!]);
+  assert.deepEqual(threeMessages.map(m => userLabel(threeMessages, m)), ["第 1 轮 · 用户", "第 2 轮 · 用户", "第 3 轮 · 用户"]);
+  assert.equal(threeMessages[1].prompt, followUps["read-later"]![0]);
+  assert.equal(threeMessages[2].prompt, followUps["read-later"]![1]);
+
   const single: Message[] = [{ sequence: 1, turn: 1, role: "user", prompt: prompts.handoff }];
   assert.equal(userLabel(single, single[0]), "用户");
 });

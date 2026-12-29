@@ -6,9 +6,8 @@ const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{num
 export const targets = [
   ...versions.map(version => ({ version, label: version })),
   { version: "lui", label: "LUI " + lui.revision, revision: lui.revision },
-  { version: "lui-cli", label: "LUI " + lui.revision + " (CLI)", revision: lui.revision },
 ];
-const expectedSkill = version => version !== "lui";
+const expectedSkill = () => true;
 const roundScore = value => {
   const rounded = Math.round(value * 100) / 100;
   return Object.is(rounded, -0) ? 0 : rounded;
@@ -104,7 +103,7 @@ export function scoreboard(runs) {
   for (const run of runs) {
     const index = targets.findIndex(row => row.version === run.experiment && row.version === run.version);
     if (index < 0) continue;
-    if (run.skill !== undefined && run.skill !== expectedSkill(targets[index].version)) continue;
+    if (run.skill !== undefined && run.skill !== expectedSkill()) continue;
     group(run.model, run.reasoning).rows[index].history.push({ ...run, scores: score(run) });
   }
   for (const { rows } of groups.values()) {

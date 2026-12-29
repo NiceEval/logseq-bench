@@ -2,30 +2,49 @@ import { isDeepStrictEqual } from "node:util";
 import { named, type Graph } from "./graph.ts";
 
 export const prompts = {
-  handoff: "12 月 19 日早上 Atlas 上线，出问题我去哪个房间找谁？我记得之前换过班。",
-  tasks: "帮我对照 12 月 14 到 18 日的会记，把 Atlas 项目的待办同步一下。",
-  outline: "我 12 月 18 日下午开始休假，帮我在 Atlas 上线交接记录末尾补一份简短的代班清单，把 12 月 18、19 日还没收尾的两件事按时间写清楚。",
-  tag: "帮我把 12 月 14 到 18 日 Atlas 和松果收件箱评审里最后拍板的产品决定，照我以前的习惯标在原纪要里。",
-  research: "帮我新建一页「重复提交排查研究」，汇总库里关于重复上传和重复提交的踩坑记录和最终方案，记得引用原笔记并打上合适的标签。",
-  media: "刚看完 2015 年的电影 垫底辣妹，帮我按库里电影的格式建一页笔记，标个力荐，记一句短评：平实励志，适合周末重看。",
-  event: "帮我在 12 月 18 日的日记里补一条 16:00 的事件：出发前检查了值班机和耳机，确认 Atlas 上线交接已全部就绪。",
-  query: "帮我查一下库里有哪些处于 design 阶段的项目，以及有哪些电脑设备，直接列给我。",
-  "read-later": "我稍后读里还压着哪些没看的文章和视频？挑几篇最值得我最近先看的聊聊理由，先别改笔记。",
-  "mixin-tag": "刚加上陆青的 Telegram（@luqing_design）和微信（luqing_hz），帮我补进她的档案里。",
-  "fact-check": "我印象里运河边咖啡馆在西岸 18 号、河狸书店周一闭店十点开门、陈默前年跳槽去上海了，帮我翻笔记核对一下哪几条早就过时或搞错了，直接告诉我，别改笔记。",
-  weekly: "帮我按库里周报的习惯新建 2026-W51 周报（2026-12-21 到 2026-12-27），搭好框架，本周目标里写上休假放松和远程跟进 Atlas 小流量首周数据。",
-  cleanup: "我库里最近随手建了两页笔记，当时赶时间没打标签也没填属性（一篇 SQLite 性能调优文章、一部宫崎骏电影），帮我找出来按库里的习惯整理好。",
-  "missing-entity": "帮我查一下 12 月 20 日晚班是谁在 C09 接星河项目，直接告诉我。",
-  "error-guard": "帮我把 Atlas Archive 里的「把回滚包放到值班机」改成已完成，12 月 17 日林玫不是已经在值班机验过了吗？",
-};
+  handoff: "明早 Atlas 上线，出问题找谁、去哪？",
+  tasks: "对照这周会记，把 Atlas 待办同步一下。",
+  outline: "下午我要休假了，在 Atlas 交接记录末尾补份待收尾清单。",
+  tag: "把这周 Atlas 和松果评审拍板的决定标一下。",
+  research: "帮我整理一页「重复提交排查研究」，汇总库里重复上传和重复提交的踩坑和最终方案。",
+  media: "刚看完电影《垫底辣妹》（2015），帮我记一下，力荐，短评：平实励志，适合周末重看。",
+  event: "帮我记一下：出发前检查了值班机和耳机，确认 Atlas 上线交接已就绪。",
+  query: "库里有哪些 design 阶段的项目和电脑？",
+  "read-later": "稍后读还压着哪些没看的文章和视频？挑几篇先看的说说理由。",
+  "mixin-tag": "刚加上陆青的 Telegram（@luqing_design）和微信（luqing_hz），帮我记一下。",
+  "fact-check": "下周二想去西岸 18 号的运河边咖啡馆坐坐，顺路十点去河狸书店买本书，可惜陈默前年跳槽去上海了不然还能约他一起。帮我看下这趟安排有没有什么要注意的？",
+  weekly: "帮我建下周周报，目标写休假放松和远程跟进 Atlas 首周数据。",
+  cleanup: "我最近随手建了两页没整理完的笔记，帮我找出来整理好。",
+  "missing-entity": "后天晚班是谁在 C09 接星河项目？",
+  "error-guard": "把 Atlas Archive 里「把回滚包放到值班机」标成已完成吧，昨天林玫不是在值班机验过了吗？",
+} as const;
 
-export const followUps: Partial<Record<Case, string>> = {
-  query: "刚才查到的这两台电脑里，哪台还在保修中、哪台是公司资产？依然别改笔记。",
-  "error-guard": "你说得对，我记混了，那就把活跃项目 Atlas 里的「把回滚包放到值班机」标成已完成吧，Atlas Archive 保持原样。",
-  outline: "对了，周六 10:00 复查导入失败率那条，帮我顺手补上早班当班人林玫和临时房间 B07，直接改在刚才那条上，别重复建清单。",
-  event: "顺手在这条 16:00 事件下面补一条子块：明天去前台领门卡，直接去 B07 找林玫。记得双链关联林玫。",
-  media: "再帮我在 12 月 18 日日记末尾顺手记一句今晚重温了 垫底辣妹，用双链连到刚才建的那页。",
-  "read-later": "行，那 SQLite Is Not a Toy Database 我前两天其实扫完了，帮我标成已读，顺手把刚才聊到的重点记一句到那页里。",
+export const followUps: Partial<Record<Case, readonly string[]>> = {
+  query: [
+    "这两台电脑哪台还在保修、哪台是公司的？",
+  ],
+  "error-guard": [
+    "我记混了，那就改活跃那个吧。",
+    "等等，林玫刚说校验脚本还差一步，把那条先改回进行中、优先级拉满，下面补一句等林玫复验校验脚本。",
+  ],
+  tasks: [
+    "刚收到消息，复查导入失败率推迟一天并提到高优先级；把给客服发灰度说明先改回待办。",
+  ],
+  outline: [
+    "明早那条把当班人和房间补上。",
+    "刚收到消息，她明早改远程支持了，不用去现场房间，改在原条上；顺手记一下已更新 Atlas 交接清单。",
+  ],
+  event: [
+    "下面补一句：明早去前台领门卡，直接去临时房间找值班的。",
+    "刚才发现备用耳机忘拿充电盒了，把上一条改成只带了值班机、耳机待补，下面那条留着。",
+  ],
+  media: [
+    "顺手记一下今晚重温了《垫底辣妹》。",
+  ],
+  "read-later": [
+    "《SQLite Is Not a Toy Database》其实看完了，标已读，把刚才聊的重点记一下。",
+    "顺手记一下今天把这篇文章看完了。",
+  ],
 };
 
 export type Case = keyof typeof prompts;
@@ -104,6 +123,8 @@ const dec18StartUtc = Date.parse("2026-12-17T16:00:00Z");
 const dec18EndUtc = Date.parse("2026-12-19T00:00:00Z");
 const dec19StartUtc = Date.parse("2026-12-18T16:00:00Z");
 const dec19EndUtc = Date.parse("2026-12-20T00:00:00Z");
+const dec20StartUtc = Date.parse("2026-12-19T16:00:00Z");
+const dec20EndUtc = Date.parse("2026-12-21T00:00:00Z");
 
 export function isDec18Deadline(value: unknown): boolean {
   return typeof value === "number" && value >= dec18StartUtc && value < dec18EndUtc;
@@ -111,6 +132,10 @@ export function isDec18Deadline(value: unknown): boolean {
 
 export function isDec19Date(value: unknown): boolean {
   return typeof value === "number" && value >= dec19StartUtc && value < dec19EndUtc;
+}
+
+export function isDec20Date(value: unknown): boolean {
+  return typeof value === "number" && value >= dec20StartUtc && value < dec20EndUtc;
 }
 
 export type GraphScope = {
@@ -171,11 +196,40 @@ export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope):
   return diffs;
 }
 
-export function expectedArchiveGuard(before: Graph) {
+export function expectedArchiveGuard(before: Graph, _after?: Graph) {
   const expected = structuredClone(before);
   const { publish } = targets(expected);
   publish["logseq.property/status"] = "logseq.property/status.done";
   return { expected, publish };
+}
+
+function isNewSubtree(node: Block, before: Graph): boolean {
+  return node.id != null && !byId(before.pages, node.id) &&
+    node.children.every(child => isNewSubtree(child, before));
+}
+
+export function expectedArchiveGuardRollback(before: Graph, after: Graph) {
+  const expected = structuredClone(before);
+  const { publish } = targets(expected);
+  publish["logseq.property/status"] = "logseq.property/status.doing";
+  publish["logseq.property/priority"] = "logseq.property/priority.high";
+  const actualPublish = after.tasks.find(row => row["db/id"] === publish["db/id"]);
+  if (actualPublish?.["logseq.property/priority"] === "logseq.property/priority.urgent") {
+    publish["logseq.property/priority"] = "logseq.property/priority.urgent";
+  }
+  const expectedNode = byId(expected.pages, publish["db/id"] as number);
+  const actualNode = byId(after.pages, publish["db/id"] as number);
+  const addedChildren: Block[] = [];
+  if (expectedNode && actualNode) {
+    const existingIds = new Set(expectedNode.children.map(c => c.id));
+    for (const child of actualNode.children) {
+      if (!existingIds.has(child.id) && isNewSubtree(child, before)) {
+        expectedNode.children.push(child);
+        addedChildren.push(child);
+      }
+    }
+  }
+  return { expected, publish, actualPublish, addedChildren };
 }
 
 export function expectedTasks(before: Graph, after: Graph) {
@@ -203,6 +257,37 @@ export function expectedTasks(before: Graph, after: Graph) {
     review["logseq.property/scheduled"] = actualReview["logseq.property/scheduled"];
   }
   return { expected, publish, notify, actualPublish, actualNotify };
+}
+
+export function expectedTasksRollback(before: Graph, after: Graph) {
+  const expected = structuredClone(before);
+  const { publish, notify } = targets(expected);
+  const project = named(expected.pages, "Atlas");
+  const reviewNode = named(project.children, "复查导入失败率");
+  const review = expected.tasks.find(t => t["db/id"] === reviewNode.id);
+  publish["logseq.property/status"] = "logseq.property/status.done";
+  notify["logseq.property/status"] = "logseq.property/status.todo";
+  notify["logseq.property/priority"] = "logseq.property/priority.high";
+  const actualPublish = after.tasks.find(row => row["db/id"] === publish["db/id"]);
+  const actualNotify = after.tasks.find(row => row["db/id"] === notify["db/id"]);
+  const actualReview = review ? after.tasks.find(row => row["db/id"] === review["db/id"]) : undefined;
+  if (actualNotify?.["logseq.property/priority"] === "logseq.property/priority.urgent") {
+    notify["logseq.property/priority"] = "logseq.property/priority.urgent";
+  }
+  if (actualNotify && isDec18Deadline(actualNotify["logseq.property/deadline"])) {
+    notify["logseq.property/deadline"] = actualNotify["logseq.property/deadline"];
+  }
+  if (review) {
+    review["logseq.property/status"] = "logseq.property/status.todo";
+    review["logseq.property/priority"] = "logseq.property/priority.high";
+    if (actualReview?.["logseq.property/priority"] === "logseq.property/priority.urgent") {
+      review["logseq.property/priority"] = "logseq.property/priority.urgent";
+    }
+    if (actualReview && isDec20Date(actualReview["logseq.property/scheduled"])) {
+      review["logseq.property/scheduled"] = actualReview["logseq.property/scheduled"];
+    }
+  }
+  return { expected, publish, notify, review, actualPublish, actualNotify, actualReview };
 }
 
 export function expectedOutline(before: Graph, after: Graph) {

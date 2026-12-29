@@ -1,5 +1,6 @@
 import { defineScoreEval } from "niceeval";
 import { equals, not, pattern } from "niceeval/expect";
+import { followUps, prompts } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
@@ -7,7 +8,7 @@ export default defineScoreEval({
   async test(t) {
     await withLogseq(t, async db => {
       // 第一轮：组合条件只读筛选，校验召回与精确率
-      const first = await t.send("帮我查一下库里有哪些处于 design 阶段的项目，以及有哪些电脑设备，直接列给我。");
+      const first = await t.send(prompts.query);
 
       t.check(await db.changes(), equals([])).gate().label("第一轮查询未修改任何笔记");
       t.check(first.reply, pattern(/松果收件箱/)).score(1).label("列出松果收件箱");
@@ -21,12 +22,12 @@ export default defineScoreEval({
       ).score(1).label("不混入非 design 阶段项目");
 
       // 第二轮：承接首轮结果追问设备的生命周期/资产 Mixin Tag，且保持全程只读
-      const second = await t.send("刚才查到的这两台电脑里，哪台还在保修中、哪台是公司资产？依然别改笔记。");
+      const second = await t.send(followUps.query![0]);
 
       t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");
-      t.check(second.reply, pattern(/MacBook Pro M4[^\n。；;]*保修中|保修中[^\n。；;]*MacBook Pro M4/i))
+      t.check(second.reply, pattern(/MacBook Pro M4[^\n。；;]*(?:保修中|在保修)|(?:保修中|在保修)[^\n。；;]*MacBook Pro M4/i))
         .score(2).label("指出 MacBook Pro M4 处于保修中");
-      t.check(second.reply, pattern(/ThinkPad[^\n。；;]*公司资产|公司资产[^\n。；;]*ThinkPad/i))
+      t.check(second.reply, pattern(/ThinkPad[^\n。；;]*(?:公司资产|(?<!不)是公司的|属于公司)|(?:公司资产|(?<!不)是公司的|属于公司)[^\n。；;]*ThinkPad/i))
         .score(2).label("指出值班机 ThinkPad 为公司资产");
     });
   },

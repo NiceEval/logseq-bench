@@ -12,14 +12,13 @@ export default defineExperiment({
   adapter: codexAgent({
     version: codexVersion,
     configFile: "evals/codex.toml",
-    // LUI native bundles do not ship an official HTTP API agent skill; never leak the Node CLI skill.
-    before: [shell("test ! -e .agents/skills/logseq-cli")],
+    before: [shell("cmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md")],
     skills: [],
   }),
   model: "swe-2.1",
   reasoningEffort: modelConfig.reasoningEffort,
   attempts: 1,
   evals: ["pilot/"],
-  flags: { ...runtime, ...graphFlags, skill: false, target: "lui", codexVersion },
+  flags: { ...runtime, ...graphFlags, skill: true, target: "lui", codexVersion },
   sandbox,
 });
