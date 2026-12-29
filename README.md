@@ -5,7 +5,7 @@ knowledge base. NiceEval runs on the host. Each model attempt receives an
 isolated InstaBox and a fresh copy of the same initial graph. The Skill study
 follows the [Obsidian Task Center A/B study](../obsidian-task-center/evals/README.md).
 
-## Browse the graph
+## Browse results and the graph
 
 Use Node 24.15+ and pnpm 10.33.0. The viewer works without Logseq or cloud credentials.
 
@@ -16,11 +16,17 @@ pnpm run site:build
 pnpm run site
 ```
 
-Search pages, blocks and tasks, follow references, explore the entire network
-or inspect the neighborhood of one page. The offline HTML embeds the public
-fixture and requests. It reads no personal files or experiment results. The
-[viewer notes](site/README.md) document the adapted upstream Logseq graph
-layout, site styles, licenses and local build. The viewer is read-only.
+The leaderboard and chart show local model runs for this fixture. Switch
+between releases, Skill A/B and LUI, select a model and reasoning level,
+or inspect individual task scores. Open a score to see the request, recorded
+activity and failed checks. Follow links into the original read-only notebook.
+Use the [viewer notes](site/README.md) for scoring rules and upstream sources.
+
+The server reads NiceEval results again when you reload. Regenerate the
+offline HTML with `pnpm run site:build` after a run. The file contains the
+public graph, requests and summarized results, including model names and
+local run IDs. Raw commands, conversations and diagnostics stay on the host.
+No model results are bundled with the repository.
 
 ## Shared graph contract
 

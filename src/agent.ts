@@ -1,7 +1,7 @@
 import { defineExperiment } from "niceeval";
 import { codexAgent } from "niceeval/adapter";
 import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile } from "niceeval/sandbox";
-import { current, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
+import { current, lui, modelConfig, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
 import { codexVersion, installLogseq, installNative, installTools } from "./installation.ts";
 import { graphFlags } from "./graph.ts";
 
@@ -52,8 +52,7 @@ export function experiment(skill: boolean, evals = ["pilot/"], target: Release |
         : "test ! -e .agents/skills/logseq-cli")],
       skills: skill && skillDir ? [{ kind: "local", path: skillDir }] : [],
     }),
-    model: "gpt-6.3-astra",
-    reasoningEffort: "medium",
+    ...modelConfig,
     attempts: 1,
     evals,
     sandboxCache: { before: "bypass" },

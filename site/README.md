@@ -1,9 +1,25 @@
-# Logseq Bench graph viewer
+# Logseq Bench results and graph viewer
 
 Run `pnpm run site:build` in the repository root, then open `site/dist/index.html` locally.
-The file contains the public initial fixture, task prompts, artwork, scripts, and styles.
-It does not read a personal graph or fetch a database. Filtering, following references,
-and zooming are local. It displays the initial state, without any model submissions.
+The build reads local NiceEval results through its inspection CLI and embeds a
+public summary alongside prompts and the initial graph. No browser requests or
+personal graph access are required. Running `pnpm run site` refreshes results
+on page reload. Rebuild the offline file after running new evaluations.
+
+## Reading the results
+
+Use the existing NiceEval run and attempt records. There is no separate results
+database. Keep versions, Skill A/B and native LUI in distinct views. Compare
+the same model and reasoning effort on the same fixture. An attempt earns
+one point when every assertion passes. For each configuration, rank the most
+recent run with one graded attempt per task, with equal weights and ties sharing
+rank. Select a direction for a single-task view of the same complete runs.
+Missing, interrupted and partial runs remain available for inspection. They
+never contribute a zero or join two points across a gap. Never publish raw
+transcripts, shell output, credentials or arbitrary diagnostic text.
+The public summary includes run IDs for local follow-up with
+`pnpm run ne show run:<id>`. Installation checks and scripted controls are
+excluded. The graph explorer always shows the original notebook.
 
 ## Sources and modifications
 

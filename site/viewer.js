@@ -289,19 +289,8 @@ input.onkeydown=e=>{
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".search,#category,[data-group]"))matches.hidden=true;});
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){matches.hidden=true;input.blur();}
-  if(e.key==="/"&&document.activeElement!==input&&!$("#run").open){e.preventDefault();input.focus();}
+  if(e.key==="/"&&document.activeElement!==input&&!$("#run").open){e.preventDefault();$("#graph").scrollIntoView();input.focus({preventScroll:true});}
 });
-const directions={
-  handoff:["跨页检索","从临时调班记录里找到当班人","值班通讯录","十二月调班"],
-  tasks:["任务更新","按会议的最新进展同步原任务","Atlas","Atlas 上线碰头"],
-  outline:["交接整理","把未完事项按时间整理成清单","Atlas","Atlas 上线碰头"],
-  tag:["决策归档","区分最终决定、讨论稿和已撤销的提议","Atlas 上线碰头","松果移动端评审"],
-};
-$("#tasks").innerHTML=Object.entries(data.prompts).map(([id,request],i)=>{
-  const [title,scope,...related]=directions[id];
-  return '<details><summary><code class="num">0'+(i+1)+'</code><strong>'+title+'</strong><span>'+scope+
-    '</span></summary><article><p>'+esc(request)+'</p>相关笔记　'+related.map(link).join("　·　")+'</article></details>';
-}).join("");
 $("#versions").innerHTML=data.versions.map(([name,revision])=>
   '<div class="row"><strong>Logseq '+esc(name)+'</strong><span>CLI · Skill 关闭</span><code>'+esc(revision)+'</code></div>').join("")+
   '<a class="row" href="https://github.com/logseq/logseq/actions/runs/'+data.native.run+'"><strong>Logseq LUI ↗</strong><span>原生桌面 · HTTP</span><code>'+esc(data.native.revision)+'</code></a>';
@@ -309,6 +298,7 @@ for(const button of document.querySelectorAll("[data-run]")) button.onclick=()=>
 for (const [label,cmd] of [
   ["本地检查两个发布版","pnpm install --frozen-lockfile\npnpm run smoke:versions"],
   ["验证 LUI 云机安装","pnpm run smoke:lui"],
+  ["运行 Skill A/B","pnpm run setup:logseq\npnpm run ne exp ab/"],
   ["运行发布版模型对比","pnpm run setup:versions\npnpm run ne exp versions/"],
   ["运行 LUI 模型评测","pnpm run setup:lui\npnpm run ne exp lui"],
 ]) {

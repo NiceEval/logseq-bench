@@ -21,6 +21,7 @@ export const releases = {
 };
 export type Release = keyof typeof releases;
 export const current = "2.0.4";
+export const modelConfig = { model: "gpt-6.3-astra", reasoningEffort: "medium" } as const;
 export const lui = {
   revision: "5d28a27",
   commit: "5d28a2713d585af63617a238cc5201deffbd4dd8",

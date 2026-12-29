@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Logseq Bench · 图谱与评测任务</title>
+<title>Logseq Bench · 版本成绩与趋势</title>
 <meta name="description" content="在同一份 Logseq 知识图谱中，评估 Codex 跨页检索、更新任务、编辑大纲和关联标签的能力。">
 <link rel="icon" href="@@logo@@">
 <style>@@css@@</style>
@@ -11,19 +11,47 @@
 <body>
 <header id="top">
   <a href="#top" class="brand"><img class="app-logo-link" src="@@logo@@" width="32" height="32" alt="">Logseq Bench</a>
-  <nav aria-label="站点导航"><a href="#graph">图谱</a><a href="#cases">评测任务</a><a href="#method">方法</a></nav>
+  <nav aria-label="站点导航"><a href="#scores">排行榜</a><a href="#trends">版本趋势</a><a href="#cases">任务</a><a href="#graph">图谱</a><a href="#method">方法</a></nav>
   <button class="run bg-logseq-600 rounded-lg" data-run><span aria-hidden="true">›_</span> 运行评测</button>
 </header>
 <main>
-  <section class="hero text-center">
-    <h1 class="text-3xl sm:text-6xl">Logseq <span class="text-logseq-100">Bench</span></h1>
-    <p class="text-logseq-50/80">两年的日记、会议与项目记录，Codex 能从中找对线索、整理好笔记吗？</p>
-    <div class="actions">
-      <a class="bg-logseq-400 rounded-lg text-base py-3 px-4" href="#graph"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="9" r="3"/><circle cx="8" cy="18" r="3"/><path d="M9 7l6 1M7 9l1 6m3 1 5-5"/></svg>探索图谱</a>
-      <a class="bg-logseq-600 rounded-lg text-base py-3 px-4" href="#cases">查看任务 <span>↓</span></a>
+  <section class="intro">
+    <div><h1>Logseq <span class="text-logseq-100">Bench</span></h1>
+    <p>用两年的日记、项目和会议记录，比较 Codex 在不同 Logseq 版本上的表现。</p></div>
+    <a id="notebook" class="bg-logseq-600 rounded-lg" href="#graph"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="9" r="3"/><circle cx="8" cy="18" r="3"/><path d="M9 7l6 1M7 9l1 6m3 1 5-5"/></svg>探索图谱 <span></span> ↗</a>
+  </section>
+  <section id="scores" aria-label="模型成绩">
+    <div class="filters">
+      <div class="switch" id="studies" role="group" aria-label="对比实验"></div>
+      <select id="model" aria-label="模型和推理强度"></select>
+    </div>
+    <div class="panels">
+      <div class="panel bg-logseq-700">
+        <div class="panel-head"><h2>排行榜</h2><span id="ranking-count"></span></div>
+        <div id="ranking"></div>
+        <p id="score-note"></p>
+      </div>
+      <div class="panel bg-logseq-700" id="trends">
+        <div class="panel-head"><h2 id="trend-title">版本趋势</h2>
+          <select id="metric" aria-label="趋势指标"><option value="total">总分</option></select>
+        </div>
+        <div id="plot"></div>
+        <p id="trend-note"></p>
+      </div>
     </div>
   </section>
-  <section class="viewer bg-logseq-700" id="graph" aria-label="共享初始图谱">
+  <section id="cases" class="section">
+    <div class="inspect-head"><h2>评测任务</h2>
+      <div><select id="configuration" aria-label="任务的运行配置"></select>
+      <select id="trial" aria-label="历史运行" hidden></select></div>
+    </div>
+    <p>图谱日期为 <time id="as-of"></time>。展开任务查看原始请求、执行情况和判分依据。</p>
+    <div id="tasks"></div>
+  </section>
+  <section id="graph" class="section">
+    <h2>图谱浏览器</h2>
+    <p>每次评测都从这份只读快照的独立副本开始。搜索笔记，或点击节点查看页面和反向链接。</p>
+  <section class="viewer bg-logseq-700" aria-label="共享初始图谱">
     <div class="bar">
       <div class="identity"><span class="status"></span><strong>个人知识库</strong><span class="version"></span><div class="counts"></div></div>
       <div class="search">
@@ -47,13 +75,10 @@
       <aside id="page" aria-label="页面内容"></aside>
     </div>
   </section>
-  <section id="cases" class="section">
-    <h2>评测任务</h2><p>图谱时间为 <time id="as-of"></time>。每题从同一份数据开始。展开任务，查看 Codex 收到的请求和判分范围。</p>
-    <div id="tasks"></div>
   </section>
   <section id="method" class="section">
     <h2>如何比较版本</h2>
-    <p>NiceEval 为每次尝试创建独立的 InstaBox。Codex 通过指定版本的接口操作 Logseq，评测器读取执行前后的图谱，核对目标和无关内容。每个方向分别计分。</p>
+    <p>NiceEval 为每次尝试创建独立的 InstaBox。Codex 通过指定版本的接口操作 Logseq，评测器读取执行前后的图谱，核对目标和无关内容。每题所有检查都通过得 1 分，四题等权换算为百分制。每种配置展示最近一次四题完整判分的结果。未完成的运行仅供查阅，分数相同则并列。</p>
     <div id="versions"></div>
     <p class="note">发布版使用各自随包提供的命令行工具。LUI 使用原生桌面内置的 HTTP 接口，单独报告。安装验证和脚本对照不计入模型成绩。</p>
     <button class="bg-logseq-400 py-3 px-4 rounded-lg" data-run>查看运行命令 <span>→</span></button>
@@ -65,6 +90,7 @@
   <h2>运行评测</h2><p>在 logseq-bench 根目录使用 Node 24.15+ 和 pnpm。</p>
   <div id="commands"></div><p class="note">云机验证需要 INSTABOX_API_KEY。LUI 首次下载需要已登录的 gh。模型对比还需配置 CODEX_API_KEY 和 CODEX_BASE_URL，会产生调用费用。</p>
 </dialog>
+<script type="application/json" id="scores-data">@@scores@@</script>
 <script type="application/json" id="fixture">@@data@@</script>
 <script id="source-code" type="application/json">@@source@@</script>
 <script type="module">@@js@@</script>
