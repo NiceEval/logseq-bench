@@ -40,6 +40,19 @@ comparison tab. A stale link must never select a different run.
 Only published cells from the current graph, artifact and SDK default
 plan qualify. Tool outcomes and grading are independent.
 
+The dialog loads a React root on demand and unmounts it on close. The four
+TUFFUI sources under `src/components/ui` are local adaptations of the shadcn
+registry items at `https://tuffui.com/r/{run-trace,agent-status,streaming-message,tool-call-block}.json`.
+They use the site's scoped CSS and display recorded events only. Commands and
+output mount on expansion. Replies are plain text and never include reasoning.
+
+Read all timing pages and replace private identifiers with local indices.
+Only publish allowlisted step names. Group the complete timeline into setup,
+evaluation and collection/cleanup. Count elapsed intervals once, keeping Codex
+turns inside evaluation. Keep the recorded score duration separate if its end
+differs from the full trace. The breakdown and zoomable flame graph share
+the same intervals. No new timing data is inferred for individual shell calls.
+
 At build time, `traces.js` opens a pinned NiceEval Inspection SDK reader,
 filters scored Codex runs and pairs calls with results by tool occurrence ID.
 The reader closes after projection. The page embeds a summary index and loads

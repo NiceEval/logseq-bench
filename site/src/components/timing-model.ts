@@ -1,0 +1,90 @@
+export type Timing = {
+  kind: "prepare" | "eval" | "agent" | "finish";
+  name: string;
+  parent?: number;
+  start: number;
+  duration: number;
+  completed: boolean;
+};
+
+export type TraceSpan = {
+  id: string;
+  parentId?: string;
+  name: string;
+  kind: Timing["kind"];
+  startMs: number;
+  endMs: number;
+  status: "ok" | "error";
+};
+
+export const formatMs = (ms: number) => ms < 1000 ? ms + " 毫秒" : (ms / 1000).toFixed(1) + " 秒";
+export const lengthMs = (s: TraceSpan) => s.endMs - s.startMs;
+const titles = { prepare: "环境准备", eval: "执行评测", finish: "结果收集与清理" };
+
+function unionMs(spans: TraceSpan[]) {
+  let end = 0, total = 0;
+  for (const s of spans) {
+    total += Math.max(0, s.endMs - Math.max(end, s.startMs));
+    end = Math.max(end, s.endMs);
+  }
+  return total;
+}
+
+// The public projection is chronological, with parents before their children.
+// Preserve actual offsets and use only contiguous root intervals for the strip.
+export function buildTiming(rows: Timing[]) {
+  const groups: TraceSpan[] = [], steps: TraceSpan[] = [];
+  const parents = new Map<number, TraceSpan>();
+  for (const [index, row] of rows.entries()) {
+    const { name, start: startMs, kind, completed } = row;
+    const endMs = startMs + row.duration;
+    const status = completed ? "ok" : "error";
+    const id = String(index);
+    let parent = row.parent == null ? undefined : parents.get(row.parent);
+    if (!parent) {
+      const stage = kind === "agent" ? "eval" : kind;
+      let group = groups.at(-1);
+      if (!group || group.kind !== stage || startMs > group.endMs) {
+        group = { id: "stage-" + index, name: titles[stage], kind: stage, startMs, endMs, status };
+        groups.push(group);
+      }
+      group.endMs = Math.max(group.endMs, endMs);
+      parent = group;
+      if (kind === "eval") {
+        parents.set(index, group);
+        if (!completed) group.status = "error";
+        continue;
+      }
+    }
+    const span = { id, parentId: parent.id, kind, name, startMs, endMs, status } satisfies TraceSpan;
+    parents.set(index, span);
+    steps.push(span);
+  }
+  // Keep an error visible even when a short parent is collapsed.
+  const byId = new Map([...groups, ...steps].map(s => [s.id, s]));
+  for (const step of steps) {
+    if (step.status !== "error") continue;
+    let parent = step.parentId && byId.get(step.parentId);
+    while (parent) {
+      parent.status = "error";
+      parent = parent.parentId && byId.get(parent.parentId);
+    }
+  }
+  const turns = steps.filter(s => s.kind === "agent");
+  for (const group of groups.filter(g => g.kind === "eval")) {
+    const requests = turns.filter(s => s.parentId === group.id);
+    if (!requests.length) continue;
+    let cursor = group.startMs;
+    for (const [i, turn] of [...requests, null].entries()) {
+      const endMs = turn?.startMs ?? group.endMs;
+      if (endMs > cursor) steps.push({
+        ...group, id: group.id + "-gap-" + i, parentId: group.id, status: "ok",
+        name: i === 0 ? "请求前" : turn ? "两轮之间" : "请求后", startMs: cursor, endMs,
+      });
+      cursor = Math.max(cursor, turn?.endMs ?? endMs);
+    }
+  }
+  steps.sort((a,b) => a.startMs - b.startMs);
+  const elapsedMs = Math.max(0, ...groups.map(g => g.endMs), ...steps.map(s => s.endMs));
+  return { groups, steps, elapsedMs, agentMs: turns.length ? unionMs(turns) : null };
+}

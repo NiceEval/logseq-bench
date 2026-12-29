@@ -2,5 +2,5 @@
   "extends": "astro/tsconfigs/base",
   "include": [".astro/types.d.ts", "src/**/*", "astro.config.ts"],
   "exclude": ["dist", "public"],
-  "compilerOptions": { "allowJs": true, "allowImportingTsExtensions": true, "types": ["node"] }
+  "compilerOptions": { "jsx": "react-jsx", "allowJs": true, "allowImportingTsExtensions": true, "types": ["node"] }
 }

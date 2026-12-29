@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { withInspectionReader } from "niceeval/inspection/host";
+import { readTiming, projectTiming } from "./timing.js";
 import { redactTraceText } from "./redact.js";
 import { graphFlags } from "../src/graph.ts";
 import { cases, prompts } from "../src/cases.ts";
@@ -150,10 +151,7 @@ export function projectTrace(task, conversation, assertions, activities, include
     }),
     calls, truncated: Boolean(conversation?.itemsTruncated || conversation?.omittedItemCount),
     checks: assertions.map(projectCheck),
-    spans: activities.filter(a => phases.has(a.phase) && Number.isFinite(a.startOffsetMs) &&
-      a.startOffsetMs >= 0 && Number.isFinite(a.durationMs) && a.durationMs >= 0)
-      .map(a => ({ name: phases.get(a.phase), start: a.startOffsetMs, duration: a.durationMs,
-        completed: a.outcome === "completed" })).sort((a, b) => a.start - b.start),
+    spans: projectTiming(activities, phases),
   };
 }
 
@@ -162,7 +160,7 @@ export async function loadDetail(query, task, locator) {
   const [execution, checks, timing] = await Promise.all([
     query.inspect({ kind: "attempt.trace", locator }),
     query.inspect({ kind: "attempt.assertions", locator, projection: "compact" }),
-    query.inspect({ kind: "attempt.timing", locator }),
+    readTiming(query, locator),
   ]);
   const conversation = execution.trace.conversation;
   // The SDK bounds previews by byte count. Request just the shortened items,
@@ -177,7 +175,7 @@ export async function loadDetail(query, task, locator) {
     return { ...item, ...full, inputTruncated: !!full.inputTruncation, outputTruncated: !!full.outputTruncation,
       textTruncated: !!full.textTruncation };
   }));
-  return projectTrace(task, { ...conversation, items }, checks.assertions, timing.timing.activities, true);
+  return projectTrace(task, { ...conversation, items }, checks.assertions, timing, true);
 }
 
 export async function collectTraces(reader, graph = graphFlags, build = false) {
