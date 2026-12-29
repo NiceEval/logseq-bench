@@ -2,6 +2,6 @@ import { defineConfig } from "niceeval";
 
 export default defineConfig({
   name: "Logseq Bench",
-  maxConcurrency: 2,
+  maxConcurrency: 4,
   timeoutMs: 600_000,
 });

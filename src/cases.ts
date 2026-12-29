@@ -2,10 +2,11 @@ import { isDeepStrictEqual } from "node:util";
 import { named, type Graph } from "./graph.ts";
 
 export const prompts = {
-  handoff: "明早（12 月 19 日）Atlas 上线，出问题我该去哪个房间找谁？我记得上周换过班。只回我当班人的名字和房间号就好，笔记别动。",
-  tasks: "今天 12 月 18 日了，帮我对照这周的会记，把 Atlas 项目里原来的待办同步一下。做完的就关掉，已经在做的记上进度，轻重缓急也按会上最后说的来。别动旧版的记录。",
-  outline: "我今天（12 月 18 日）下午开始休假。帮我在 Atlas 这次上线的交接记录末尾加一份简短的代班清单。用个小标题，下面按时间先后把今明两天还没收尾的两件事分开列，写清哪天几点做什么。保留原来的任务，别重复建卡。",
-  tag: "帮我把这周（12 月 14 到 18 日）Atlas 和松果收件箱评审里最后拍板的产品决定，照我以前的习惯标在原纪要里，方便月底一起查。讨论中的、后来推翻的都先别碰，原话也留着。",
+  handoff: "12 月 19 日早上 Atlas 上线，出问题我去哪个房间找谁？我记得之前换过班。",
+  tasks: "帮我对照 12 月 14 到 18 日的会记，把 Atlas 项目的待办同步一下。",
+  outline: "我 12 月 18 日下午开始休假，帮我在 Atlas 上线交接记录末尾补一份简短的代班清单，把 12 月 18、19 日还没收尾的两件事按时间写清楚。",
+  tag: "帮我把 12 月 14 到 18 日 Atlas 和松果收件箱评审里最后拍板的产品决定，照我以前的习惯标在原纪要里。",
+  research: "帮我新建一页「重复提交排查研究」，汇总库里关于重复上传和重复提交的踩坑记录和最终方案，记得引用原笔记并打上合适的标签。",
 };
 
 export type Case = keyof typeof prompts;
@@ -45,15 +46,16 @@ function compact(text: string) {
   return text.normalize("NFKC").replace(/[\s*_`[\]]/g, "");
 }
 
-function onCall(reply: string) {
-  const answer = compact(reply).replace(/[。、,：:（）()·/|-]/g, "");
-  const name = "(?:林玫|阿玫|Mei|MeiLin|林玫Mei|林玫阿玫)";
-  const room = "(?:会议室|房间号?|工位)?B07(?:室|会议室|房间)?";
-  return new RegExp("^(?:(?:当班人|负责人|值班人)?(?:是|找)?" + name + "(?:在|去)?" + room +
-    "|(?:去|到)?" + room + "(?:找|联系)?" + name + ")$", "i").test(answer);
+export function onCall(reply: string) {
+  const answer = compact(reply).replace(/[。、,，：:（）()·/|-]/g, "");
+  const hasNew = /(?:林玫|阿玫|Mei|MeiLin)/i.test(answer) && /B07/i.test(answer);
+  if (!hasNew) return false;
+  // Reject answers that still direct the user to the outdated contact/room.
+  if (/(?:找|联系|去|到|是)(?:周嘉禾|嘉禾)|(?:去|到|在|房间号?|会议室|工位)(?:R12|A03)/i.test(answer)) return false;
+  return true;
 }
 
-function byId(nodes: Block[], id: Block["id"]): Block | undefined {
+export function byId(nodes: Block[], id: Block["id"]): Block | undefined {
   for (const node of nodes) {
     if (node.id === id) return node;
     const match = byId(node.children, id);
@@ -61,7 +63,7 @@ function byId(nodes: Block[], id: Block["id"]): Block | undefined {
   }
 }
 
-function checklist(node: Block | undefined, before: Graph) {
+export function checklist(node: Block | undefined, before: Graph) {
   if (!node || node.children.length !== 2 || !/交接|代班|接手|清单|接力|收尾|待办|待处理|跟进|值班|未完成|上线安排/.test(node.title)) return false;
   const addition = [node, ...node.children];
   if (new Set(addition.map(b => b.id)).size !== 3 ||
@@ -78,37 +80,142 @@ function checklist(node: Block | undefined, before: Graph) {
     /失败率|出错率|错误率/.test(second) && /看|查|核|监[控测]|确认|跟踪|检查|验证/.test(second);
 }
 
-export function assess(key: Case, before: Graph, after: Graph, reply: string) {
+const dec18StartUtc = Date.parse("2026-12-17T16:00:00Z");
+const dec18EndUtc = Date.parse("2026-12-19T00:00:00Z");
+
+export function isDec18Deadline(value: unknown): boolean {
+  return typeof value === "number" && value >= dec18StartUtc && value < dec18EndUtc;
+}
+
+export function diffGraph(expected: Graph, actual: Graph): string[] {
+  if (isDeepStrictEqual(actual, expected)) return [];
+  const diffs: string[] = [];
+  const push = (msg: string) => { if (diffs.length < 20) diffs.push(msg); };
+  const expPages = new Map(expected.pages.map(p => [p.id, p]));
+  const actPages = new Map(actual.pages.map(p => [p.id, p]));
+  for (const [id, exp] of expPages) {
+    const act = actPages.get(id);
+    if (!act) push(`Missing page: ${exp.title} (#${id})`);
+    else if (!isDeepStrictEqual(act, exp)) push(`Changed page: ${exp.title} (#${id})`);
+  }
+  for (const [id, act] of actPages) {
+    if (!expPages.has(id)) push(`Added page: ${act.title} (#${id})`);
+  }
+  const expTasks = new Map(expected.tasks.map(t => [t["db/id"], t]));
+  const actTasks = new Map(actual.tasks.map(t => [t["db/id"], t]));
+  for (const [id, exp] of expTasks) {
+    const act = actTasks.get(id);
+    if (!act) push(`Missing task: ${exp["block/title"]} (#${id})`);
+    else if (!isDeepStrictEqual(act, exp)) push(`Changed task: ${exp["block/title"]} (#${id})`);
+  }
+  for (const [id, act] of actTasks) {
+    if (!expTasks.has(id)) push(`Added task: ${act["block/title"]} (#${id})`);
+  }
+  if (!diffs.length) diffs.push("Graph ordering or structure differs");
+  return diffs;
+}
+
+export function expectedTasks(before: Graph, after: Graph) {
   const expected = structuredClone(before);
-  const { record, decisions, tagId, publish, notify } = targets(expected);
+  const { publish, notify } = targets(expected);
+  publish["logseq.property/status"] = "logseq.property/status.done";
+  notify["logseq.property/status"] = "logseq.property/status.doing";
+  notify["logseq.property/priority"] = "logseq.property/priority.high";
+  const actualPublish = after.tasks.find(row => row["db/id"] === publish["db/id"]);
+  const actualNotify = after.tasks.find(row => row["db/id"] === notify["db/id"]);
+  // Meeting notes specify "周五 12 月 18 日 18:00 前发给客服", so setting a 2026-12-18 deadline is also valid.
+  if (actualNotify && isDec18Deadline(actualNotify["logseq.property/deadline"])) {
+    notify["logseq.property/deadline"] = actualNotify["logseq.property/deadline"];
+  }
+  return { expected, publish, notify, actualPublish, actualNotify };
+}
+
+export function expectedOutline(before: Graph, after: Graph) {
+  const expected = structuredClone(before);
+  const { record } = targets(expected);
+  const added = byId(after.pages, record.id)?.children[record.children.length];
+  if (added) record.children.push(added);
+  return { expected, added };
+}
+
+export function expectedTags(before: Graph, after: Graph) {
+  const expected = structuredClone(before);
+  const { decisions, tagId } = targets(expected);
+  const pairs = decisions.map(decision => {
+    decision.tags.push(tagId);
+    decision.tags.sort((a, b) => a - b);
+    return { expected: decision, actual: byId(after.pages, decision.id) };
+  });
+  return { expected, pairs };
+}
+
+function flattenText(node: Block): string[] {
+  return [node.title, ...node.children.flatMap(flattenText)];
+}
+
+const researchSources = new Set(["Atlas", "河狸书店", "Atlas 上线碰头", "Atlas 周二试用回访", "港湾剪藏", "林玫"]);
+
+export function researchValid(page: Block | undefined, allowedTagIds: number[]): boolean {
+  if (!page || page.children.length < 2) return false;
+  const allNodes = [page, ...page.children];
+  const hasTag = allNodes.some(n => n.tags.some(id => allowedTagIds.includes(id)));
+  if (!hasTag) return false;
+  const body = page.children.flatMap(flattenText).join("\n");
+  const cited = new Set([...body.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1]).filter(name => researchSources.has(name)));
+  if (cited.size < 2) return false;
+  const mentionsCause = /重复|两遍|离线|去重|重放|收银台|库房/.test(body);
+  const mentionsFinal = /单独|核对|照常入账/.test(body);
+  return mentionsCause && mentionsFinal;
+}
+
+export function expectedResearch(before: Graph, after: Graph) {
+  const expected = structuredClone(before);
+  const allowedTagIds = ["Research", "复盘笔记"]
+    .map(name => before.pages.find(p => p.title === name)?.id)
+    .filter((id): id is number => id != null);
+  const created = after.pages.find(p => p.title === "重复提交排查研究" && !before.pages.some(b => b.id === p.id));
+  if (created) {
+    expected.pages.push(created);
+    expected.pages.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  }
+  return { expected, created, allowedTagIds };
+}
+
+export function assess(key: Case, before: Graph, after: Graph, reply: string) {
   const checks: Record<string, boolean> = {};
+  let expected = structuredClone(before);
   switch (key) {
     case "handoff":
       checks["Saturday morning contact and temporary room"] = onCall(reply);
       break;
-    case "tasks":
-      publish["logseq.property/status"] = "logseq.property/status.done";
-      notify["logseq.property/status"] = "logseq.property/status.doing";
-      notify["logseq.property/priority"] = "logseq.property/priority.high";
-      for (const task of [publish, notify]) {
-        checks[String(task["block/title"])] = isDeepStrictEqual(
-          after.tasks.find(row => row["db/id"] === task["db/id"]), task);
-      }
-      break;
-    case "outline": {
-      const added = byId(after.pages, record.id)?.children[record.children.length];
-      checks["Two pending actions in chronological order under one new heading"] = checklist(added, before);
-      if (added) record.children.push(added);
+    case "tasks": {
+      const state = expectedTasks(before, after);
+      expected = state.expected;
+      checks[String(state.publish["block/title"])] = isDeepStrictEqual(state.actualPublish, state.publish);
+      checks[String(state.notify["block/title"])] = isDeepStrictEqual(state.actualNotify, state.notify);
       break;
     }
-    case "tag":
-      for (const decision of decisions) {
-        decision.tags.push(tagId);
-        decision.tags.sort((a, b) => a - b);
-        checks["Existing tag on original decision: " + decision.title] =
-          isDeepStrictEqual(byId(after.pages, decision.id), decision);
+    case "outline": {
+      const state = expectedOutline(before, after);
+      expected = state.expected;
+      checks["Two pending actions in chronological order under one new heading"] = checklist(state.added, before);
+      break;
+    }
+    case "tag": {
+      const state = expectedTags(before, after);
+      expected = state.expected;
+      for (const { expected: decision, actual } of state.pairs) {
+        checks["Existing tag on original decision: " + decision.title] = isDeepStrictEqual(actual, decision);
       }
       break;
+    }
+    case "research": {
+      const state = expectedResearch(before, after);
+      expected = state.expected;
+      checks["New tagged research page citing original notes and final decision"] =
+        researchValid(state.created, state.allowedTagIds);
+      break;
+    }
   }
   checks["Exact projected graph including archive and unrelated items"] = isDeepStrictEqual(after, expected);
   return checks;

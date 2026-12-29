@@ -37,6 +37,7 @@ const reasons = new Map([
   ["把回滚包放到值班机", "回滚包任务未按最新进展更新"],
   ["给客服发灰度说明", "客服通知任务的状态或优先级不符合要求"],
   ["Two pending actions in chronological order under one new heading", "交接清单的层级、顺序、时间或事项不符合要求"],
+  ["New tagged research page citing original notes and final decision", "新建研究页的标签、双链引用或最终方案总结不符合要求"],
   ["Exact projected graph including archive and unrelated items", "图谱变更与允许的修改范围不一致"],
 ]);
 
@@ -60,9 +61,10 @@ function failureReasons(attempt, show) {
 // Show only timings from recorded activity intervals. Nested intervals
 // overlap, so do not add these durations to derive the total elapsed time.
 const phases = new Map([
-  ["attempt.setup", "准备运行"], ["agent.install", "安装 Codex"],
-  ["eval.run", "执行评测"], ["agent.send", "Codex 处理请求"],
-  ["verdict.fold", "汇总判分"], ["attempt.teardown", "回收环境"],
+  ["attempt.setup", "准备运行"], ["attempt.before", "准备运行"], ["sandbox.prepare", "准备沙箱"],
+  ["agent.install", "安装 Codex"], ["eval.run", "执行评测"], ["agent.send", "Codex 处理请求"],
+  ["verdict.fold", "汇总判分"], ["assertion.evaluate", "汇总判分"],
+  ["attempt.teardown", "回收环境"], ["attempt.after", "回收环境"],
 ]);
 function timeline(attempt, show) {
   const locator = attempt.publication?.attemptLocator;
@@ -92,6 +94,19 @@ const actions = [
   [/\blogseq\s+search\b/, "搜索笔记"],
   [/\blogseq\s+(?:get|show|list)\b|\blogseq\.cli\.(?:listPages|getPageData|getPageBlocksTree)\b/, "读取图谱"],
 ];
+function commandPreview(item) {
+  if (typeof item.command?.argv?.preview === "string") return item.command.argv.preview;
+  if (typeof item.input === "string") {
+    try {
+      const parsed = JSON.parse(item.input);
+      if (typeof parsed?.command === "string") return parsed.command;
+    } catch {
+      // Ignore malformed opaque tool input.
+    }
+  }
+  return "";
+}
+
 function toolCalls(attempt,show) {
   const locator = attempt.publication?.attemptLocator;
   if (attempt.state !== "executed" || !/^@[a-z0-9]+$/i.test(locator)) return [];
@@ -99,7 +114,7 @@ function toolCalls(attempt,show) {
   const calls = [];
   for (const item of conversation.items) {
     if (item.kind !== "tool-call") continue;
-    const preview = item.command?.argv?.preview ?? "";
+    const preview = commandPreview(item);
     const label = actions.find(([pattern]) => pattern.test(preview))?.[1];
     calls.push(label ?? "其他工具调用");
   }
@@ -146,9 +161,12 @@ function projectRun(summary, show) {
       !Object.entries({ ...graphFlags, ...expected }).every(([key, val]) => flags[key] === val)) return;
   if (typeof model !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,95}$/i.test(model) || /^(sk-|gh[pousr]_|github_pat_)/i.test(model) ||
       !["none", "minimal", "low", "medium", "high", "xhigh"].includes(reasoning)) return;
-  const prefix = version === "lui" ? "native/" : "pilot/";
-  const ids = plannedAttempts.map(a => a.evalId.slice(prefix.length));
-  if (!plannedAttempts.every((a, i) => a.evalId === prefix + ids[i] && cases.includes(ids[i]))) return;
+  const prefixes = version === "lui" ? ["pilot/", "native/"] : ["pilot/"];
+  const ids = plannedAttempts.map(a => {
+    const match = prefixes.find(p => a.evalId.startsWith(p));
+    return match ? a.evalId.slice(match.length) : "";
+  });
+  if (!plannedAttempts.every((a, i) => ids[i] && cases.includes(ids[i]))) return;
   if (plannedAttempts.some(a => a.state === "executed" &&
       (a.relation === "reference" || (a.publication?.originRunId && a.publication.originRunId !== id)))) return;
   return {

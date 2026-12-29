@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { graphFlags } from "./graph.ts";
+
+const repoRoot = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 
 // From GitHub's release asset digest and its extracted JS/Skill files.
 export const releases = {
@@ -32,7 +35,8 @@ export const lui = {
   tarDigest: "0eea2986091df38d8b8a0f28c04f0c54c5b301ba6762de014f500bc629bf52bb",
   worker: "3fc0287e8f66881b27a34809d27c7e0380c77bec6784b8ba401e43c5ee4b3ae0",
 };
-export const nativeBundle = pathToFileURL(resolve(".niceeval-runtime", lui.commit, lui.tar));
+export const nativeBundle = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, lui.tar));
+export const benchDatabase = pathToFileURL(resolve(repoRoot, "evals/fixtures/bench.sqlite"));
 
 export function releaseFiles(release: Release) {
   const root = `.niceeval-runtime/${release}`;
@@ -40,7 +44,7 @@ export function releaseFiles(release: Release) {
   return {
     runtime: { release, ...releases[release] },
     releaseUrl: `https://github.com/logseq/logseq/releases/download/${release}/Logseq-linux-x86_64-${release}.zip`,
-    database: pathToFileURL(resolve(root, graphFlags.fixtureDigest + ".sqlite")),
+    database: benchDatabase,
     cli: pathToFileURL(resolve(root, "logseq-cli.js")),
     worker: pathToFileURL(resolve(root, "db-worker-node.js")),
     skillDir,

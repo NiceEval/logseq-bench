@@ -1,11 +1,23 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extractFile } from "@electron/asar";
+import { graphFlags } from "./graph.ts";
 import { publish } from "./publish.ts";
-import { buildGraph } from "./build-graph.ts";
 import { current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
+
+// Flush WAL if local Logseq Desktop has the symlinked LogseqBench graph open.
+const localDb = resolve(homedir(), "logseq/graphs/LogseqBench/db.sqlite");
+if (existsSync(localDb + "-wal")) {
+  try {
+    execFileSync("sqlite3", [localDb, "PRAGMA wal_checkpoint(PASSIVE);"], { stdio: "ignore", timeout: 5_000 });
+  } catch {
+    // Ignore if sqlite3 CLI is unavailable or DB is busy.
+  }
+}
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const valid = (file: URL, digest: string) => existsSync(file) && sha256(readFileSync(file)) === digest;
@@ -19,7 +31,7 @@ const graphOutput = new URL("../site/public/graph/", import.meta.url);
 const stamp = new URL("published.sha256", releaseFiles(current).cli);
 const fingerprint = sha256(Buffer.concat([
   readFileSync(new URL("./publish.ts", import.meta.url)),
-  Buffer.from(releaseFiles(current).database.href + releaseFiles(current).runtime.archive),
+  Buffer.from(graphFlags.fixtureDigest + releaseFiles(current).runtime.archive),
 ]));
 const needsPublish = process.argv.includes("--publish") && (
   !existsSync(stamp) || readFileSync(stamp, "utf8") !== fingerprint ||
@@ -102,11 +114,6 @@ if (process.argv.includes("--lui")) {
     prepareRelease(version);
     prepareHost(version);
   }
-  // Allow every release to stop its worker and remove its scratch directory
-  // even if one of the parallel imports fails.
-  const results = await Promise.allSettled(versions.map(buildGraph));
-  const failures = results.filter(result => result.status === "rejected");
-  if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Graph preparation failed");
   if (needsPublish) {
     mkdirSync("/tmp/agent-runs/logseq-bench", { recursive: true });
     await publish(fileURLToPath(publishArchive));

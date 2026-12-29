@@ -1,26 +1,6 @@
----
-import { atlas } from "../../../evals/fixtures/vault.ts";
-import type { Note } from "../../../evals/fixtures/schema.ts";
-
-function count(notes: Note[]): number {
-  return notes.reduce((total, note) => total + 1 + count(note.children ?? []), 0);
-}
-const blocks = atlas.pages.reduce((n, p) => n + count(p.outline) + count(p.tasks), 0);
-const tasks = atlas.pages.reduce((n, p) => n + p.tasks.length, 0);
-const format = (n: number) => n.toLocaleString("en-US");
----
 <section id="graph" class="section">
-  <div class="inspect-head">
-    <h2>个人知识库</h2>
-    <div>
-      <a href="/graph/index.html#/graph" target="notebook">全库图谱</a>
-      <a href="/graph/index.html#/page/Atlas" target="_blank" rel="noopener">Logseq Publish ↗</a>
-    </div>
-  </div>
-  <p>{format(atlas.pages.length)} 个页面 · {format(blocks)} 个块 · {format(tasks)} 个任务 · {atlas.tags.length} 个标签</p>
   <iframe name="notebook" loading="lazy" src="/graph/index.html#/page/Atlas" title="Logseq Publish 只读评测图谱"></iframe>
 </section>
 <style>
-  a { color: var(--link); font-size: 15px }
   iframe { display: block; width: 100%; height: clamp(500px, 75vh, 840px); border: 1px solid var(--line); border-radius: 14px }
 </style>

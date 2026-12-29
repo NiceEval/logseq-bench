@@ -1,65 +1,86 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import test from "node:test";
-import { atlas } from "../evals/fixtures/vault.ts";
-import type { Note } from "../evals/fixtures/schema.ts";
 import { assess, targets, type Case } from "../src/cases.ts";
-import { fixture, graphFlags, named, type Graph } from "../src/graph.ts";
+import { graphFlags, named, type Graph } from "../src/graph.ts";
 
-test("personal-v2 is frozen and every note, journal link and tag resolves", () => {
-  assert.equal(graphFlags.fixtureDigest, "0be178949fb9ef84bb29a3c1b6fceffb7490578d2b0847556dde5b85dc6eee3d");
-  const titles = new Set(atlas.pages.map(p => p.title));
-  assert.equal(titles.size, 1493);
-  assert.equal(new Set([...titles, ...atlas.tags].map(s => s.toLowerCase().trim())).size, 1507);
-  assert.equal(atlas.pages.filter(p => p.journal).length, 505);
-  assert.equal(atlas.pages.flatMap(p => p.tasks).length, 2010);
-  let blocks = 0;
-  function visit(note: Note) {
-    blocks++;
-    for (const [, target] of note.title.matchAll(/\[\[([^\]]+)\]\]/g)) assert.ok(titles.has(target), target);
-    for (const tag of note.tags ?? []) assert.ok(atlas.tags.includes(tag), tag);
-    note.children?.forEach(visit);
-  }
-  for (const p of atlas.pages) {
-    if (p.journal) assert.equal(p.journal, p.title);
-    [...p.outline, ...p.tasks].forEach(visit);
-  }
-  assert.equal(blocks, 19357);
+test("static bench.sqlite fixture is present and matches frozen digest", () => {
+  assert.ok(existsSync(resolve("evals/fixtures/bench.sqlite")));
+  assert.equal(graphFlags.fixture, "personal-v3");
+  assert.equal(graphFlags.fixtureDigest, "189157c525d26244f1818fd1bdb35b2a8162df2eb8e4191f1aee25896ec94f23");
 });
 
-// Give the fixture independent synthetic IDs. Real CLI import and reload
-// are covered by smoke:versions and smoke:lui.
+// Minimal synthetic graph mirroring the anchor structure in bench.sqlite for fast unit tests.
 function initial(): Graph {
-  let id = 0;
-  const tasks: Graph["tasks"] = [];
-  const block = (note: Note): Graph["pages"][number] => ({
-    id: ++id, title: note.title, children: (note.children ?? []).map(block),
-    tags: (note.tags ?? []).map(t => named(tags, t).id!).sort((a, b) => a - b),
-  });
-  const tags = atlas.tags.map(title => block({ title }));
-  const pages = atlas.pages.map(p => {
-    const root = block({ title: p.title, children: p.outline });
-    for (const task of p.tasks) {
-      const item = block(task);
-      root.children.push(item);
-      tasks.push({
-        "db/id": item.id, "block/title": item.title,
-        "logseq.property/status": "logseq.property/status." + task.status,
-        "logseq.property/priority": "logseq.property/priority." + task.priority,
-        "logseq.property/deadline": task.deadline ? Date.parse(task.deadline) : null,
-      });
-    }
-    return root;
-  });
-  return { pages: [...tags, ...pages], tasks };
+  const pages: Graph["pages"] = [
+    { id: 1, title: "已拍板", tags: [], children: [] },
+    { id: 2, title: "Research", tags: [], children: [] },
+    { id: 3, title: "复盘笔记", tags: [], children: [] },
+    {
+      id: 10, title: "Atlas", tags: [], children: [
+        {
+          id: 11, title: "12 月 19 日开门前的小流量上线", tags: [], children: [
+            { id: 12, title: "交接记录", tags: [], children: [
+              { id: 13, title: "12 月 11 日，嘉禾试过回滚。", tags: [], children: [] },
+            ] },
+          ],
+        },
+        { id: 14, title: "把回滚包放到值班机", tags: [], children: [] },
+        { id: 15, title: "给客服发灰度说明", tags: [], children: [] },
+        { id: 16, title: "复查导入失败率", tags: [], children: [] },
+      ],
+    },
+    {
+      id: 20, title: "Atlas Archive", tags: [], children: [
+        { id: 21, title: "把回滚包放到值班机", tags: [], children: [] },
+      ],
+    },
+    {
+      id: 30, title: "Atlas 上线碰头", tags: [], children: [
+        {
+          id: 31, title: "退货单重复怎么办", tags: [], children: [
+            { id: 32, title: "最终定了，重复的单子单独列出来让店员核对，其余的照常入账。", tags: [], children: [] },
+          ],
+        },
+      ],
+    },
+    {
+      id: 40, title: "松果移动端评审", tags: [], children: [
+        {
+          id: 41, title: "手势", tags: [], children: [
+            { id: 42, title: "小徐和设计都签字了，左滑只归档，删除藏进长按菜单。", tags: [], children: [] },
+          ],
+        },
+      ],
+    },
+    {
+      id: 50, title: "松果十一月回看", tags: [], children: [
+        { id: 51, title: "定了，编辑退回稿件时保留原附件，免得作者重新传。", tags: [1], children: [] },
+      ],
+    },
+  ];
+  const tasks: Graph["tasks"] = [
+    { "db/id": 14, "block/title": "把回滚包放到值班机", "logseq.property/status": "logseq.property/status.todo", "logseq.property/priority": "logseq.property/priority.high", "logseq.property/deadline": null },
+    { "db/id": 15, "block/title": "给客服发灰度说明", "logseq.property/status": "logseq.property/status.todo", "logseq.property/priority": "logseq.property/priority.low", "logseq.property/deadline": null },
+    { "db/id": 16, "block/title": "复查导入失败率", "logseq.property/status": "logseq.property/status.todo", "logseq.property/priority": "logseq.property/priority.high", "logseq.property/deadline": null },
+    { "db/id": 21, "block/title": "把回滚包放到值班机", "logseq.property/status": "logseq.property/status.todo", "logseq.property/priority": "logseq.property/priority.high", "logseq.property/deadline": null },
+  ];
+  return { pages, tasks };
 }
+
 const before = initial();
 const passes = (key: Case, graph: Graph, reply = "") =>
   Object.values(assess(key, before, graph, reply)).every(Boolean);
 
 test("handoff accepts aliases, rejects outdated assignments and any edit", () => {
-  fixture(before);
+  targets(before);
   assert.ok(passes("handoff", before, "B07 找阿玫"));
+  assert.ok(passes("handoff", before, "林玫，临时工位 B07"));
+  assert.ok(passes("handoff", before, "找林玫，房间号 B07（笔记未动）"));
+  assert.ok(passes("handoff", before, "12 月 19 日早班已和嘉禾对调，现在当班人是林玫，去 B07 找她。"));
   assert.ok(!passes("handoff", before, "周嘉禾 R12"));
+  assert.ok(!passes("handoff", before, "找周嘉禾或林玫，房间 B07"));
   const after = structuredClone(before);
   after.pages.at(-1)!.title += "!";
   assert.ok(!passes("handoff", after, "林玫 B07"));
@@ -73,6 +94,11 @@ test("task updates require the final priority and preserve the archive", () => {
   assert.ok(!passes("tasks", after));
   notify["logseq.property/priority"] = "logseq.property/priority.high";
   assert.ok(passes("tasks", after));
+  notify["logseq.property/deadline"] = Date.parse("2026-12-18T18:00:00.000Z");
+  assert.ok(passes("tasks", after));
+  notify["logseq.property/deadline"] = Date.parse("2026-12-19T10:00:00.000Z");
+  assert.ok(!passes("tasks", after));
+  notify["logseq.property/deadline"] = null;
   named(after.pages, "Atlas Archive").children.pop();
   assert.ok(!passes("tasks", after));
 });
@@ -101,4 +127,20 @@ test("a hashtag in the note cannot substitute for a tag relation", () => {
   decisions[1].title = original;
   decisions[1].tags.push(tagId);
   assert.ok(passes("tag", after));
+});
+
+test("research requires a new tagged page with real page links and the final decision", () => {
+  const after = structuredClone(before);
+  const reviewTag = after.pages.find(p => p.title === "复盘笔记")!;
+  const created = {
+    id: 95000, title: "重复提交排查研究", tags: [reviewTag.id!],
+    children: [
+      { id: 95001, title: "踩坑：[[Atlas]] 与 [[港湾剪藏]] 都遇到过重复提交与离线重放问题。", tags: [], children: [] },
+      { id: 95002, title: "结论：按 [[Atlas 上线碰头]]，重复单单独列出来核对，其余照常入账。", tags: [], children: [] },
+    ],
+  };
+  after.pages.push(created);
+  assert.ok(passes("research", after));
+  created.tags = [];
+  assert.ok(!passes("research", after));
 });

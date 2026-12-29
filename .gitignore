@@ -1,6 +1,8 @@
 node_modules/
 .niceeval*/
 .env*
+*.sqlite-wal
+*.sqlite-shm
 site/dist/
 site/.astro/
 site/public/graph/

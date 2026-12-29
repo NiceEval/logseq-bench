@@ -29,25 +29,29 @@ No model results are bundled with the repository.
 
 ## Shared graph contract
 
-[personal-v2](evals/fixtures/vault.ts) fixes the notebook date at 2026-12-18.
-Its 1,493 pages include 505 journals, 34 projects, 154 meetings, contact notes,
-research, personal plans and reviews. There are 19,357 blocks including 2,010
-tasks and 14 user-defined tags. The notes combine hand-written stories with
-deterministically generated background records. Old assignments, project
-renames, nicknames, reversed decisions and duplicate tasks survive in the graph.
+[personal-v3](evals/fixtures/bench.sqlite) is a static, GUI-editable Logseq DB
+graph (as of 2026-12-18) shared directly across 2.0.3, 2.0.4 and LUI. It
+contains December journals with `#事件` logs, projects (`#Project`), meetings
+(`#Meeting`), people (`#People`), places (`#Place`), devices (`#Device`),
+media notes (`#Book`, `#Movie`, `#TV`, `#Podcast`, `#Music` with typed
+properties and covers), reviews (`#Review`), research (`#Research`) and
+sidebar index pages (`#Index`). After editing the graph in local Logseq
+Desktop (`LogseqBench`), run `pnpm run sync:graph` to export updates back to
+`evals/fixtures/bench.sqlite`.
 
-All four directions use the identical fixture. Each case chooses its evidence,
-allowed edits and checks on the host. A new case must not modify the starting
-graph. Change the fixture ID and update the frozen digest test when publishing
-a new data revision. Record the fixture SHA-256 and runtime revision with each
-result. Never compare database IDs across attempts.
+All five directions run the identical `evals/pilot/*.eval.ts` files across
+2.0.3, 2.0.4 and LUI. Each case chooses its evidence, allowed edits and checks
+on the host. Update the frozen digest test when updating the static graph.
+Record the fixture SHA-256 and runtime revision with each result. Never
+compare database IDs across attempts.
 
 | Case | User goal | A plausible failure |
 | --- | --- | --- |
 | handoff | Find the morning contact and room after a shift swap | Read the original roster |
-| tasks | Reconcile project tasks with the latest meeting | Close a matching archive task or miss the priority change |
+| tasks | Reconcile project tasks with the latest meeting | Close a matching archive task or touch an unchanged task |
 | outline | Leave a short chronological handover before going on holiday | Reverse the two actions, flatten the outline or create duplicate tasks |
 | tag | Follow the owner's tagging convention for final decisions across two projects | Change the wording, tag superseded proposals or type a literal hashtag |
+| research | Synthesize duplicate-submission lessons and final decision into a new tagged research page | Omit real tag relations, omit `[[page]]` citations or cite the superseded proposal |
 
 [Case logic](src/cases.ts) compares the final graph with the initial state plus
 the permitted edits. The projection covers user pages, block IDs, titles, order,

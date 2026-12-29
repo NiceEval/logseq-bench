@@ -19,7 +19,7 @@ function record(experimentId: string = current, state = "completed") {
   const execution = { ...modelConfig, model: String(modelConfig.model), adapter: { name: "codex" }, flags };
   const summary = { runId, experimentId, state };
   const value = { ...summary, context: { execution }, completedAt: 1798505894723 };
-  const run = { value, plannedAttempts: [{ ...attempt, evalId: target === "lui" ? "native/handoff" : "pilot/handoff" }] };
+  const run = { value, plannedAttempts: [{ ...attempt, evalId: "pilot/handoff" }] };
   return { run, summary, execution };
 }
 
@@ -32,10 +32,12 @@ function inspect({ run, summary }: ReturnType<typeof record>) {
       { kind:"message", text:privateText },
       { kind:"tool-call", command:{ argv:{ preview:"logseq query " + privateText } } },
       { kind:"tool-result", output:privateText },
-      { kind:"tool-call", command:{ argv:{ preview:"curl logseq.cli.addBlockTag " + privateText } } },
+      { kind:"tool-call", command:{ kind:"command", state:"opaque", reason:"unsupported-protocol" },
+        input:JSON.stringify({ command:"/bin/bash -lc 'curl logseq.cli.addBlockTag " + privateText + "'" }) },
     ] } } };
     if (args[0] === "timing") return { timing: { activities: [
       { phase:"agent.send", label:privateText, outcome:"completed", startOffsetMs:200, durationMs:3500 },
+      { phase:"sandbox.prepare", outcome:"completed", startOffsetMs:50, durationMs:1200 },
       { phase:"eval.run", outcome:"completed", startOffsetMs:100, durationMs:4400 },
       { phase:privateText, outcome:"completed", startOffsetMs:0, durationMs:5 },
     ] } };
@@ -73,7 +75,7 @@ test("only current artifact, graph, model adapter, interface and Skill combinati
     assert.equal(result.cases[0].verdict, "passed");
     assert.deepEqual(result.cases[0].actions, ["查询图谱", "关联标签"]);
     assert.deepEqual(result.cases[0].steps, [
-      "+0.1 秒　执行评测 · 4.4 秒", "+0.2 秒　Codex 处理请求 · 3.5 秒",
+      "+0.1 秒　准备沙箱 · 1.2 秒", "+0.1 秒　执行评测 · 4.4 秒", "+0.2 秒　Codex 处理请求 · 3.5 秒",
     ]);
     source.execution.flags.skill = !source.execution.flags.skill;
     assert.deepEqual(inspect(source), []);

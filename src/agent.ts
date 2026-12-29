@@ -1,9 +1,7 @@
-import { defineExperiment } from "niceeval";
-import { codexAgent } from "niceeval/adapter";
-import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile } from "niceeval/sandbox";
-import { current, lui, modelConfig, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
-import { codexVersion, installLogseq, installNative, installTools } from "./installation.ts";
+import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile, writeText } from "niceeval/sandbox";
 import { graphFlags } from "./graph.ts";
+import { installLogseq, installNative, installTools } from "./installation.ts";
+import { benchDatabase, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
 
 const base = instaboxSandbox({
   templateId: "minimal",
@@ -17,7 +15,25 @@ const base = instaboxSandbox({
     command: installTools,
   }));
 
-function desktop(release: Release) {
+const cliWorkspaceNotes = [
+  "# Workspace",
+  "",
+  `- 笔记里的今天是 \`${graphFlags.asOf}\`。`,
+  "- 操作图谱请使用 `logseq` CLI，每条命令带上 `--graph Bench --root-dir /tmp/logseq-bench`。",
+  "",
+].join("\n");
+
+const nativeWorkspaceNotes = [
+  "# Workspace",
+  "",
+  `- 笔记里的今天是 \`${graphFlags.asOf}\`。`,
+  "- Logseq Native 已打开 `Bench` 图谱，内置 `logseq.cli.*` HTTP API 配置文件位于 `/tmp/logseq-bench/api.curl`。",
+  `- 调用示例：\`curl -sS -K /tmp/logseq-bench/api.curl -d '{"method":"logseq.cli.listPages","args":[{}]}'\``,
+  "- 可用方法包括 `getPageData`、`getPageBlocksTree`、`datascriptQuery`、`insertBlockTree`、`addBlockTag`、`upsertBlockProperty` 等。",
+  "",
+].join("\n");
+
+export function desktopSandbox(release: Release) {
   const { cli, database, worker, linuxKeytar, skillFile, skillDir, runtime } = releaseFiles(release);
   const sandbox = base
     .before(uploadFile({ id: "shared-graph", source: database, to: "/tmp/personal.sqlite" }))
@@ -25,38 +41,16 @@ function desktop(release: Release) {
     .before(uploadFile({ id: "logseq-skill", source: skillFile, to: "/tmp/logseq-skill.md" }))
     .before(uploadFile({ id: "logseq-worker", source: worker, to: "/tmp/db-worker-node.js" }))
     .before(uploadDirectory({ id: "logseq-keytar", source: linuxKeytar, to: "/tmp/logseq-keytar" }))
-    .before(shell({ id: "install-logseq", user: "root", command: installLogseq(release) }));
+    .before(shell({ id: "install-logseq", user: "root", command: installLogseq(release) }))
+    .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
   return { sandbox, runtime, skillDir };
 }
 
-function nativeDesktop() {
+export function nativeSandbox() {
   const sandbox = base
+    .before(uploadFile({ id: "shared-graph", source: benchDatabase, to: "/tmp/personal.sqlite" }))
     .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz" }))
-    .before(uploadDirectory({ id: "vault-source", source: new URL("../evals/fixtures/", import.meta.url),
-      to: "/tmp/initial/evals/fixtures" }))
-    .before(uploadFile({ id: "native-seed", source: new URL("./populate.ts", import.meta.url),
-      to: "/tmp/initial/src/populate.ts" }))
-    .before(shell({ id: "install-native", user: "root", command: installNative }));
-  return { sandbox, runtime: lui, skillDir: undefined };
-}
-
-export function experiment(skill: boolean, evals = ["pilot/"], target: Release | "lui" = current) {
-  const { sandbox, runtime, skillDir } = target === "lui" ? nativeDesktop() : desktop(target);
-  if (skill && !skillDir) throw new Error("The Node CLI Skill is not a native LUI Skill");
-  return defineExperiment({
-    adapter: codexAgent({
-      version: codexVersion,
-      configFile: "evals/codex.toml",
-      before: [shell(skill
-        ? "cmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md"
-        : "test ! -e .agents/skills/logseq-cli")],
-      skills: skill && skillDir ? [{ kind: "local", path: skillDir }] : [],
-    }),
-    ...modelConfig,
-    attempts: 1,
-    evals,
-    sandboxCache: { before: "bypass" },
-    flags: { ...runtime, ...graphFlags, skill, target, codexVersion },
-    sandbox,
-  });
+    .before(shell({ id: "install-native", user: "root", command: installNative }))
+    .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));
+  return { sandbox, runtime: lui };
 }

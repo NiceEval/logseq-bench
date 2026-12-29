@@ -1,5 +1,4 @@
 ---
-import { atlas } from "../../../evals/fixtures/vault.ts";
 import { prompts } from "../../../src/cases.ts";
 import { readResults } from "../../results.js";
 import { scoreboard } from "../../scores.js";
@@ -14,7 +13,6 @@ const data = JSON.stringify({ prompts, groups: scoreboard(readResults()) }).repl
       <div class="panel bg-logseq-700">
         <div class="panel-head"><h2>排行榜</h2><span id="ranking-count"></span></div>
         <div id="ranking"></div>
-        <p>点击分项查看任务、执行记录和判分依据。</p>
       </div>
       <div class="panel bg-logseq-700" id="trends">
         <div class="panel-head"><h2 id="trend-title">版本趋势</h2>
@@ -24,14 +22,6 @@ const data = JSON.stringify({ prompts, groups: scoreboard(readResults()) }).repl
         <p id="trend-note"></p>
       </div>
     </div>
-  </section>
-  <section id="cases" class="section">
-    <div class="inspect-head"><h2>评测任务</h2>
-      <div><select id="configuration" aria-label="任务的运行配置"></select>
-      <select id="trial" aria-label="历史运行" hidden></select></div>
-    </div>
-    <p>图谱日期为 <time>{atlas.asOf}</time>。展开任务查看原始请求、执行情况和判分依据。</p>
-    <div id="tasks"></div>
   </section>
 <script type="application/json" id="scores-data" is:inline set:html={data}></script>
 <script>

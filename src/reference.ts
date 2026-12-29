@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { defineAdapter } from "niceeval";
 import { releaseFiles, type Release } from "./runtime.ts";
-import { command, fixture, named, loadGraph, snapshot, withWorker, type Graph, type Run } from "./graph.ts";
+import { command, loadGraph, named, snapshot, withWorker, type Graph, type Run } from "./graph.ts";
 import { targets, type Case } from "./cases.ts";
 
 const exec = promisify(execFile);
@@ -36,6 +36,16 @@ async function operate(run: Run, key: Case, before: Graph, correct: boolean) {
           ...(correct || i === 0 ? ["--update-tags", '["已拍板"]'] : ["--content", decision.title + " #已拍板"]));
       }
       break;
+    case "research": {
+      const created = await run<{ result: number[] }>("upsert", "page", "--page", "重复提交排查研究",
+        ...(correct ? ["--update-tags", '["Research"]'] : []));
+      const pageId = created.result[0];
+      await run("upsert", "block", "--target-id", String(pageId), "--pos", "last-child", "--blocks",
+        correct
+          ? "- 踩坑记录：[[Atlas]] 十一月丢单源于收银台和库房重复上传，[[港湾剪藏]] 此前与 [[林玫]] 补过离线重放去重。\n- 最终方案：据 [[Atlas 上线碰头]]，重复退货单单独列出来让店员核对，其余照常入账。"
+          : "- 踩坑记录：Atlas 重复上传。\n- 最终方案：发现重复直接整批拦下。");
+      break;
+    }
   }
   return "Done";
 }
@@ -63,7 +73,7 @@ export const reference = defineAdapter({
           return await withWorker(cleanup, async () => {
             await loadGraph(run, fileURLToPath(database));
             const before = await snapshot(run);
-            fixture(before);
+            targets(before);
             const reply = await operate(run, key, before, correct);
             return { before, after: await snapshot(run), reply };
           });

@@ -3,46 +3,28 @@
   const $ = selector => document.querySelector(selector);
   const data = JSON.parse($("#scores-data").textContent);
   const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
-  const link = title => '<a target="notebook" href="/graph/index.html#/page/'+encodeURIComponent(title)+'">'+esc(title)+'</a>';
-  $("#tasks").addEventListener("click", event => {
-    if (event.target.closest('a[target="notebook"]') && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-      $("#graph").scrollIntoView();
-    }
-  });
   const ids = Object.keys(data.prompts);
-  const model = $("#model"), metric = $("#metric"), config = $("#configuration"), trial = $("#trial");
+  const model = $("#model"), metric = $("#metric");
   const directions={
-    handoff:["跨页检索","从临时调班记录里找到当班人","值班通讯录","十二月调班"],
-    tasks:["任务更新","按会议的最新进展同步原任务","Atlas","Atlas 上线碰头"],
-    outline:["交接整理","把未完事项按时间整理成清单","Atlas","Atlas 上线碰头"],
-    tag:["决策归档","区分最终决定、讨论稿和已撤销的提议","Atlas 上线碰头","松果移动端评审"],
+    handoff:["跨页检索"],
+    tasks:["任务更新"],
+    outline:["交接整理"],
+    tag:["决策归档"],
+    research:["研究写作"],
   };
-  const criteria = {
-    handoff:"姓名和房间号都要符合最新排班，整份笔记保持原样。",
-    tasks:"在原任务上同步状态与优先级，保留其他任务及同名归档。",
-    outline:"新增一个小标题和两个按时间排列的子块，核对日期、时间和事项，保留原任务。",
-    tag:"只为两条最终决定关联已有标签，保留原文及其他讨论记录。",
-  };
-  const labels = {passed:"通过", failed:"未通过", error:"执行错误", skipped:"跳过"};
   const group = () => data.groups[model.selectedIndex];
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
-  const title = row => row.label;
   const percent = n => n == null ? "—" : Number(n.toFixed(1))+"%";
-  const date = value => new Date(value).toISOString().slice(0,16).replace("T"," ")+" UTC";
   for (const id of ids) metric.add(new Option(directions[id][0],id));
   for (const entry of data.groups) model.add(new Option(entry.model+" · "+entry.reasoning));
 
   function showModel() {
-    config.replaceChildren();
     const {rows} = group();
-    for (const row of rows) config.add(new Option(title(row)));
     const graded = rows.filter(selected);
-    const visible = graded.at(-1) || rows.findLast(r=>r.history.length) || rows.at(-1);
     $("#ranking-count").textContent = graded.length+" / "+rows.length+" 个实验已评分";
     renderRanking();
     plot();
-    choose(rows.indexOf(visible));
   }
 
   function renderRanking() {
@@ -56,10 +38,9 @@
         const note = total===null ? (row.history.length?"未完整":"待评测") : percent(total);
         const label = row.version==="lui" ? "LUI" : row.version;
         return '<tr data-row="'+i+'"><td>'+(total===null?"—":rank)+'</td><th scope="row">'+
-          '<button data-details="'+i+'">'+esc(label)+'<small>'+(row.version==="lui"?"CLI · "+esc(row.revision):"CLI")+
-          '</small></button></th><td><button data-details="'+i+'" class="'+(total===null?"pending":"earned")+'">'+note+'</button></td>'+
-          ids.map(id=>'<td><button data-details="'+i+'" data-task="'+id+'" aria-label="'+esc(title(row)+" "+directions[id][0])+
-            '">'+percent(points(row,id))+'</button></td>').join("")+'</tr>';
+          esc(label)+'<small>'+(row.version==="lui"?"CLI · "+esc(row.revision):"CLI")+
+          '</small></th><td class="'+(total===null?"pending":"earned")+'">'+note+'</td>'+
+          ids.map(id=>'<td>'+percent(points(row,id))+'</td>').join("")+'</tr>';
       }).join("")+'</tbody></table>';
   }
 
@@ -88,54 +69,7 @@
       count===1 ? "当前仅有一组完整成绩。" : "Logseq 版本 · "+metric.selectedOptions[0].text+"（%）";
   }
 
-  function choose(index) {
-    config.selectedIndex=index;
-    const row=group().rows[index];
-    trial.replaceChildren();
-    for (const run of row.history) {
-      const status=run.scores ? percent(run.scores.total) : run.state==="interrupted"?"已中断":"未完整";
-      trial.add(new Option(date(run.date)+" · "+status));
-    }
-    trial.hidden=row.history.length<2;
-    trial.selectedIndex=Math.max(0,row.selected);
-    renderTasks();
-  }
-  function renderTasks() {
-    const row=group().rows[config.selectedIndex];
-    const run=row.history[trial.selectedIndex];
-    const open = new Set([...document.querySelectorAll("#tasks details[open]")].map(el=>el.id));
-    const meta=run?'<div class="run-info">'+esc(date(run.date))+' · '+(run.scores?"总分 "+percent(run.scores.total):"未纳入排名")+
-      ' · 本地复查 <code>pnpm run ne show run:'+esc(run.id)+'</code></div>':"";
-    $("#tasks").innerHTML = meta+ids.map((id,i)=>{
-      const [name,scope,...related]=directions[id];
-      const result=run?.cases.find(item=>item.id===id);
-      const verdict=result?.verdict;
-      const time=result?.durationMs==null?"":" · "+(result.durationMs/1000).toFixed(1)+" 秒";
-      const status=(labels[verdict] || (run?"未运行":"待评测"));
-      const steps=result?.steps || [], reasons=result?.reasons || [];
-      const calls=result?.actions || [];
-      const detail = (steps.length?'<ol>'+steps.map(step=>'<li>'+esc(step)+'</li>').join("")+'</ol>':"")+
-        (calls.length?'<h4>工具调用摘要</h4><p>'+calls.map(esc).join(" → ")+'</p>':"")+
-        (reasons.length?'<h4>'+(verdict==="failed"?"未通过的检查":"运行说明")+'</h4><ul>'+reasons.map(reason=>'<li>'+esc(reason)+'</li>').join("")+'</ul>':"");
-      return '<details id="task-'+id+'"'+(open.has("task-"+id)?" open":"")+'><summary><code class="num">0'+(i+1)+'</code><strong>'+
-        name+'</strong><span>'+scope+'</span><em class="'+esc(verdict||"pending")+'">'+status+'</em></summary><article>'+
-        '<p>'+esc(data.prompts[id])+'</p><div class="criteria">判分依据　'+criteria[id]+'</div><div>相关笔记　'+related.map(link).join("　·　")+'</div>'+
-        '<div class="trace"><h4>执行记录 · '+status+time+'</h4>'+(detail||'<p>'+(result?"没有更多可公开的执行信息。":"这个配置还没有该任务的执行记录。")+
-        '</p>')+'</div></article></details>';
-    }).join("");
-  }
-  $("#ranking").onclick=e=>{
-    const button=e.target.closest("button[data-details]");
-    if(!button)return;
-    choose(Number(button.dataset.details));
-    const task=button.dataset.task && $("#task-"+button.dataset.task);
-    if(task)task.open=true;
-    $("#cases").scrollIntoView();
-    (task?.querySelector("summary")||config).focus({preventScroll:true});
-  };
   model.onchange=showModel;
   metric.onchange=plot;
-  config.onchange=()=>choose(config.selectedIndex);
-  trial.onchange=renderTasks;
   showModel();
 }

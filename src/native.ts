@@ -13,8 +13,7 @@ export LOGSEQ_SERVER_CONFIG="$LOGSEQ_UI_STATE_DIR/configs.edn"
 mkdir -p "$LOGSEQ_UI_STATE_DIR" "$LOGSEQ_ROOT_DIR/graphs"
 if ! test -f "$LOGSEQ_ROOT_DIR/graphs/Bench/db.sqlite"; then
   ./Resources/logseq-db-worker --create-graph --root-dir "$LOGSEQ_ROOT_DIR" --graphs-dir "$LOGSEQ_ROOT_DIR/graphs" --repo logseq_db_Bench
-  # Native startup discovers graphs by db.sqlite. The app initializes the empty file.
-  touch "$LOGSEQ_ROOT_DIR/graphs/Bench/db.sqlite"
+  cp /tmp/personal.sqlite "$LOGSEQ_ROOT_DIR/graphs/Bench/db.sqlite"
   printf '%s' logseq_db_Bench > "$LOGSEQ_ROOT_DIR/last-repo"
   printf '%s' '{"http-server-enabled":"true","ls-last-repo":"logseq_db_Bench"}' > "$LOGSEQ_UI_STATE_DIR/ui-state.json"
 fi
@@ -64,9 +63,15 @@ async function propertyValues(api: Api) {
   };
 }
 
-export async function seedNative(exec: Exec) {
-  await exec("node", "/tmp/initial/src/populate.ts");
-  await exec("rm", "-r", "/tmp/initial/src/populate.ts", "/tmp/initial/evals/fixtures");
+export async function withNativeGraph<T>(
+  exec: Exec,
+  work: (before: Graph, snap: () => Promise<Graph>) => Promise<T>,
+) {
+  return withNative(exec, async api => {
+    const before = await nativeSnapshot(api);
+    targets(before);
+    return work(before, () => nativeSnapshot(api));
+  });
 }
 
 // Read the actual DataScript IDs and structured values. Compare IDs only within this attempt.

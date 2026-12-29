@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { atlas } from "../evals/fixtures/vault.ts";
-import type { Note } from "../evals/fixtures/schema.ts";
+import { targets } from "./cases.ts";
+
+const repoRoot = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 
 export const graphFlags = {
-  fixture: atlas.id,
-  asOf: atlas.asOf,
-  fixtureDigest: createHash("sha256").update(JSON.stringify(atlas)).digest("hex"),
+  fixture: "personal-v3",
+  asOf: "2026-12-18",
+  fixtureDigest: createHash("sha256")
+    .update(readFileSync(resolve(repoRoot, "evals/fixtures/bench.sqlite")))
+    .digest("hex"),
 };
 
 // Only CLI data crosses the boundary. Neither the expected state nor the
@@ -46,6 +51,19 @@ export async function withWorker<T>(run: Run, work: () => Promise<T>) {
   return result;
 }
 
+export async function withCliGraph<T>(
+  exec: (name: string, ...args: string[]) => Promise<string>,
+  work: (before: Graph, snap: () => Promise<Graph>) => Promise<T>,
+) {
+  const run = remoteCli(exec);
+  return withWorker(run, async () => {
+    await loadGraph(run);
+    const before = await snapshot(run);
+    targets(before);
+    return work(before, () => snapshot(run));
+  });
+}
+
 type Block = {
   id: number | null;
   title: string;
@@ -79,7 +97,7 @@ export function pageTrees(roots: TreeNode[], rows: TreeNode[]): Block[] {
   }
   const block = (row: TreeNode): Block => ({
     id: row.id,
-    title: row.title.replace(/\[\[([^\]]+)\]\]/g, (text, key) => names.has(key) ? "[[" + names.get(key) + "]]" : text),
+    title: (row.title ?? "").replace(/\[\[([^\]]+)\]\]/g, (text, key) => names.has(key) ? "[[" + names.get(key) + "]]" : text),
     tags: (row.tags ?? []).map(t => t.id).sort((a, b) => a - b),
     children: (children.get(row.id) ?? [])
       .sort((a, b) => a.order < b.order ? -1 : a.order > b.order ? 1 : a.id - b.id).map(block),
@@ -119,38 +137,4 @@ export function named(nodes: Block[], title: string) {
   const matches = nodes.filter(node => node.title === title);
   if (matches.length !== 1) throw new Error("Ambiguous or missing fixture node: " + title);
   return matches[0];
-}
-
-export function fixture(graph: Graph) {
-  const tags = new Map(atlas.tags.map(tag => [tag, named(graph.pages, tag).id!]));
-  const tasks = new Map(graph.tasks.map(t => [t["db/id"], t]));
-  let count = 0;
-  function compare(expected: Note[], actual: Block[], page: string) {
-    if (expected.length !== actual.length) throw new Error("Initial block count differs in " + page);
-    expected.forEach((item, index) => {
-      const node = actual[index];
-      if (item.title !== node.title) throw new Error("Initial title differs in " + page + ": " + node.title);
-      if (!("status" in item)) {
-        const expectedTags = (item.tags ?? []).map(t => tags.get(t)).sort((a, b) => a! - b!);
-        if (expectedTags.length !== node.tags.length || expectedTags.some((id, i) => id !== node.tags[i])) {
-          throw new Error("Initial tags differ in " + page + ": " + node.title);
-        }
-      }
-      compare(item.children ?? [], node.children, page);
-    });
-  }
-  for (const page of atlas.pages) {
-    const root = named(graph.pages, page.title);
-    compare([...page.outline, ...page.tasks], root.children, page.title);
-    for (const [i, expected] of page.tasks.entries()) {
-      const row = tasks.get(root.children[page.outline.length + i].id);
-      if (row?.["logseq.property/status"] !== "logseq.property/status." + expected.status ||
-          row["logseq.property/priority"] !== "logseq.property/priority." + expected.priority ||
-          row["logseq.property/deadline"] !== (expected.deadline ? Date.parse(expected.deadline + "T00:00:00Z") : null)) {
-        throw new Error("Invalid initial task in " + page.title + ": " + expected.title);
-      }
-      count++;
-    }
-  }
-  if (count !== graph.tasks.length) throw new Error("Unexpected initial tasks");
 }
