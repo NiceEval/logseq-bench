@@ -36,21 +36,21 @@ const nativeWorkspaceNotes = [
 export function desktopSandbox(release: Release) {
   const { cli, worker, linuxKeytar, skillFile, skillDir, runtime } = releaseFiles(release);
   const sandbox = base
-    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(uploadFile({ id: "logseq-cli", source: cli, to: "/tmp/logseq-cli.js" }))
     .before(uploadFile({ id: "logseq-skill", source: skillFile, to: "/tmp/logseq-skill.md" }))
     .before(uploadFile({ id: "logseq-worker", source: worker, to: "/tmp/db-worker-node.js" }))
     .before(uploadDirectory({ id: "logseq-keytar", source: linuxKeytar, to: "/tmp/logseq-keytar" }))
-    .before(shell({ id: "install-logseq", user: "root", command: installLogseq(release) }))
+    .before(shell({ id: "install-logseq", user: "root", changeFrequency: changeFrequency.rare, command: installLogseq(release) }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
   return { sandbox, runtime, skillDir };
 }
 
 export function nativeSandbox() {
   const sandbox = base
-    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz" }))
-    .before(shell({ id: "install-native", user: "root", command: installNative }))
+    .before(shell({ id: "install-native", user: "root", changeFrequency: changeFrequency.rare, command: installNative }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));
   return { sandbox, runtime: lui };
 }

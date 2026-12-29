@@ -110,7 +110,7 @@ export async function collectTraces(reader, graph = graphFlags, build = false) {
     if (!header.experimentId.startsWith("pilot/") || !header.coverage.published) continue;
     const run = await reader.readRunSnapshot(header.runId);
     const version = eligibleVersion(run, graph);
-    if (!version || run.experimentId !== "pilot/" + version) continue;
+    if (!version || run.experimentId !== header.experimentId) continue;
     const { cells } = run;
     for (const cell of cells) {
       const { locator, evalId, attemptOrdinal } = cell;

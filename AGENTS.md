@@ -5,9 +5,10 @@
 ## 仓库结构
 
 - `evals/fixtures/bench.sqlite`：唯一静态评测图谱（2019–2026 多年日志、74 条任务、组合 Mixin Tag、稍后读、周报模板、原生 `#Query` 块、历年错误与过时记录）。
-- `evals/pilot/*.eval.ts`：15 道正式评测题，被 `experiments/pilot/{2.0.3,2.0.4,lui}.ts` 共同执行。
+- `evals/pilot/*.eval.ts`：15 道正式评测题，由版本对比和 LUI 模型对比共同执行。
 - `evals/controls/*.eval.ts`：5 道 0 成本本地假 Agent 回归控制题，供 `experiments/dev/{reference,reference-203}.ts` 校验评测锚点与评分逻辑。
 - `experiments/pilot/`：云端 InstaBox 正式对比实验（`2.0.3`、`2.0.4`、`lui`）。
+- `experiments/pilot/models/`：同一 LUI 上的独立模型对比。文件名与模型 ID 一致，新增模型时同步 `src/lui-models.ts` 并检查 `pnpm run plan:models`。
 - `experiments/dev/`：本地参考控制实验（`reference`、`reference-203`）。
 - `src/logseq-db.ts`：极薄的图谱评测入口 `withLogseq(t, async db => ...)`，只暴露 `db.query(datalog)` 与 `db.changes(scope)`，不封装业务 helper。
 - `src/prepare.ts`：自动从本地 `~/logseq/graphs/LogseqBench` 同步修改到 `evals/fixtures/bench.sqlite`，并按 SHA-256 增量通过 EDN 往返压缩为 `.niceeval-runtime/bench-compact.sqlite`（~2.9 MB）供云端沙箱快速上传，同时负责 Logseq Publish 静态导出。
@@ -43,7 +44,9 @@ pnpm run check:all         # tsc + astro check + niceeval lint + niceeval exp --
 pnpm run smoke:versions    # 0 成本本地参考控制回归（dev/reference & dev/reference-203）
 pnpm run test:site         # 构建 Logseq Publish + Astro 静态站并运行站点校验
 pnpm run dev               # 本地预览排行榜与只读 Logseq Publish（http://127.0.0.1:4173）
-pnpm run bench             # 云端 InstaBox 全量评测（pilot/2.0.3、pilot/2.0.4、pilot/lui）
+pnpm run plan:models       # 预览 LUI 模型对比，不调用模型
+pnpm run bench:models      # 先查网关模型，再跑 LUI 模型对比
+pnpm run bench             # 云端 InstaBox 版本对比（pilot/2.0.3、pilot/2.0.4、pilot/lui）
 ```
 
 ## 隐私与安全边界

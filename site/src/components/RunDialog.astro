@@ -1,8 +1,10 @@
 ---
 const commands = [
   ["检查两个发布版", "pnpm run smoke:versions"],
-  ["预览三个实验", "pnpm run plan"],
-  ["运行全部评测", "pnpm run bench"],
+  ["预览版本对比", "pnpm run plan"],
+  ["运行版本对比", "pnpm run bench"],
+  ["预览 LUI 模型对比", "pnpm run plan:models"],
+  ["运行 LUI 模型对比", "pnpm run bench:models"],
 ];
 ---
 <dialog id="run" class="bg-logseq-700">

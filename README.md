@@ -74,6 +74,22 @@ pnpm run bench
 3. 以 10 并发在 InstaBox 沙箱中运行 `pilot/2.0.3`、`pilot/2.0.4`、`pilot/lui`（3 × 15 = 45 attempts）；
 4. 跑完后执行 `pnpm run build` 即可在静态站查看最新成绩。
 
+## LUI 模型对比
+
+`experiments/pilot/models/` 下的 `deepseek-v4.1-flash` 和 `swe-2.1` 各跑同一套 15 题。两者共用固定的 LUI 构建、Codex 版本、图谱、medium 推理强度和裁判。每个模型独立计分，不设基准模型。原有 `pnpm run bench` 仅运行版本对比。
+
+```sh
+pnpm run plan:models   # 预览 30 个评测项
+pnpm run check:models  # 只读检查当前网关的模型列表
+pnpm run bench:models  # 检查通过后准备环境并运行，模型调用会产生费用
+```
+
+网关须支持 Codex 的 Responses 请求，并在 `CODEX_BASE_URL/models` 列出两个模型。列表检查不验证实际推理或工具调用。模型对比页直接显示同一 LUI 上各模型的独立成绩，已有的 `pilot/lui` 记录不需要重复运行。
+
+## 本地联调 NiceEval
+
+在相邻的 NiceEval 源码仓库执行 `pnpm run build:package`，然后回到本仓库执行 `pnpm link ../NiceEval/niceeval/packages/niceeval`。用 `pnpm run ne --version` 和 `pnpm run check:all` 验证。链接仅供本机开发，重新安装依赖后需重新链接。请保留仓库的版本锁定，不提交本机 link 覆盖配置。
+
 ## 许可与说明
 
 - 本仓库为独立评测项目，图谱中的所有人物、项目、证件号与事件均为合成虚构数据。

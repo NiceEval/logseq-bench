@@ -4,7 +4,8 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { cases } from "../src/cases.ts";
 import { graphFlags, readGraphFlags } from "../src/graph.ts";
-import { lui, releases } from "../src/runtime.ts";
+import { isLuiModelExperiment, luiModels } from "../src/lui-models.ts";
+import { lui, modelConfig, releases } from "../src/runtime.ts";
 
 // Astro's dev daemon runs in site/ and its static build bundles this module
 // into a temporary directory. Use the project root in both execution modes.
@@ -13,6 +14,7 @@ const experiments = new Map([
   ...Object.keys(releases).map(v => ["versions/" + v, v]),
   ...Object.keys(releases).map(v => ["pilot/" + v, v]),
   ...Object.keys(releases).map(v => [v, v]),
+  ...luiModels.map(name => ["pilot/models/" + name, "lui"]),
   ["pilot/lui", "lui"],
   ["lui", "lui"],
 ]);
@@ -227,6 +229,8 @@ export function eligibleVersion({ runId, experimentId, state, adapter, flags, mo
   if (!Object.entries(graph).every(([key, val]) => flags[key] === val)) return;
   if (typeof model !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,95}$/i.test(model) || /^(sk-|gh[pousr]_|github_pat_)/i.test(model) ||
       !["none", "minimal", "low", "medium", "high", "xhigh"].includes(reasoningEffort)) return;
+  if (experimentId.startsWith("pilot/models/") &&
+      (!isLuiModelExperiment(experimentId, model) || reasoningEffort !== modelConfig.reasoningEffort)) return;
   return version;
 }
 
