@@ -9,7 +9,7 @@ import { lui, releases } from "../src/runtime.ts";
 
 // Astro's dev daemon runs in site/ and its static build bundles this module
 // into a temporary directory. Use the project root in both execution modes.
-const root = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
+export const root = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 const experiments = new Map([
   ...Object.keys(releases).map(v => ["versions/" + v, v]),
   ...Object.keys(releases).map(v => ["pilot/" + v, v]),
@@ -34,7 +34,7 @@ function inspect(...args) {
   return doc;
 }
 
-const reasons = new Map([
+export const reasons = new Map([
   ["Agent completed the turn", "Codex 未正常完成本轮任务"],
   ["Saturday morning contact and temporary room", "当班人、临时房间或回复格式不符合要求"],
   ["当班人与临时房间正确", "当班人或临时房间不符合最新调班记录"],
@@ -84,7 +84,7 @@ function failureReasons(attempt, show) {
 
 // Show only timings from recorded activity intervals. Nested intervals
 // overlap, so do not add these durations to derive the total elapsed time.
-const phases = new Map([
+export const phases = new Map([
   ["attempt.setup", "准备运行"], ["attempt.before", "准备运行"], ["sandbox.prepare", "准备沙箱"],
   ["agent.install", "安装 Codex"], ["eval.run", "执行评测"], ["agent.send", "Codex 处理请求"],
   ["verdict.fold", "汇总判分"], ["assertion.evaluate", "汇总判分"],
@@ -118,7 +118,7 @@ const actions = [
   [/\blogseq\s+search\b/, "搜索笔记"],
   [/\blogseq\s+(?:get|show|list)\b|\blogseq\.cli\.(?:listPages|getPageData|getPageBlocksTree)\b/, "读取图谱"],
 ];
-function commandPreview(item) {
+export function commandPreview(item) {
   if (typeof item.command?.argv?.preview === "string") return item.command.argv.preview;
   if (typeof item.input === "string") {
     try {
@@ -188,20 +188,30 @@ function projectAttempt(id, attempt, show) {
   return { id, verdict, durationMs, tokens, costUsd, steps, actions: toolCalls(attempt,show), reasons: messages };
 }
 
+// Trace pages can show published cells while the rest of a run is active.
+export function eligibleVersion({ runId, experimentId, state, adapter, flags, model, reasoningEffort }, graph = graphFlags) {
+  const version = experiments.get(experimentId);
+  if (!version || !["active", "completed", "failed", "interrupted"].includes(state)) return;
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runId)) return;
+  const expected = version === "lui" ? lui : { ...releases[version], release: version };
+  if (adapter?.name !== "codex" || flags?.target !== version || flags.skill !== false ||
+      !Object.entries(expected).every(([key, val]) => flags[key] === val)) return;
+  if (!Object.entries(graph).every(([key, val]) => flags[key] === val)) return;
+  if (typeof model !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,95}$/i.test(model) || /^(sk-|gh[pousr]_|github_pat_)/i.test(model) ||
+      !["none", "minimal", "low", "medium", "high", "xhigh"].includes(reasoningEffort)) return;
+  return version;
+}
+
 function projectRun(summary, show) {
   const { runId: id, experimentId: experiment, state } = summary;
-  const version = experiments.get(experiment);
-  if (!version || !["completed", "failed", "interrupted"].includes(state)) return;
+  if (!experiments.has(experiment) || !["completed", "failed", "interrupted"].includes(state)) return;
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
   const { run } = show("run:" + id);
   const { value, plannedAttempts } = run;
-  const { adapter, flags, model, reasoningEffort: reasoning } = value.context.execution;
-  const expected = version === "lui" ? lui : { ...releases[version], release: version };
-  if (value.runId !== id || value.experimentId !== experiment || value.state !== state ||
-      adapter?.name !== "codex" || flags?.target !== version || flags.skill !== false ||
-      !Object.entries({ ...graphFlags, ...expected }).every(([key, val]) => flags[key] === val)) return;
-  if (typeof model !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,95}$/i.test(model) || /^(sk-|gh[pousr]_|github_pat_)/i.test(model) ||
-      !["none", "minimal", "low", "medium", "high", "xhigh"].includes(reasoning)) return;
+  if (value.runId !== id || value.experimentId !== experiment || value.state !== state) return;
+  const { model, reasoningEffort: reasoning } = value.context.execution;
+  const version = eligibleVersion({ ...value.context.execution, runId: id, experimentId: experiment, state });
+  if (!version) return;
   const prefixes = version === "lui" ? ["pilot/", "native/"] : ["pilot/"];
   const ids = plannedAttempts.map(a => {
     const match = prefixes.find(p => a.evalId.startsWith(p));

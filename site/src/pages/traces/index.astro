@@ -1,0 +1,61 @@
+---
+import "../../../vendor/logseq.css";
+import "../../../layout.css";
+import "../../../dashboard.css";
+import "../../../traces.css";
+import logo from "../../../vendor/logseq.png";
+import Header from "../../components/Header.astro";
+import RunDialog from "../../components/RunDialog.astro";
+import { readTraces } from "../../../traces.js";
+import { lui } from "../../../../src/runtime.ts";
+const records = (await readTraces()).map(record => record.summary);
+const index = JSON.stringify({ records, revision: lui.revision }).replaceAll("<", "\\u003c");
+---
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>执行轨迹 — Logseq Bench</title>
+  <link rel="icon" href={logo.src}>
+</head>
+<body>
+  <Header traces />
+  <main id="traces">
+    <div class="trace-heading">
+      <h1>执行轨迹 <span>Agent Trace</span></h1>
+      {records.length > 0 && <div class="trace-filters">
+        <label>模型与推理强度<select id="trace-model"></select></label>
+      </div>}
+    </div>
+    {records.length ? (
+      <div class="workspace">
+        <aside>
+          <section class="surface">
+            <h2>逐题对比 <span id="task-count"></span></h2>
+            <div id="matrix"></div>
+            <div class="legend" id="legend"></div>
+          </section>
+          <p id="scope"></p>
+        </aside>
+        <article class="surface">
+          <div id="selection"></div>
+          <div id="trace-body" aria-live="polite"></div>
+        </article>
+      </div>
+    ) : (
+      <section class="surface empty">
+        <h2>暂无可展示的执行轨迹</h2>
+        <p>完成一次 Codex 评测后，重新构建站点即可查看逐题记录。</p>
+        <a href="/#scores">返回排行榜 →</a>
+      </section>
+    )}
+    <noscript>请启用 JavaScript 查看执行轨迹。</noscript>
+  </main>
+  <RunDialog />
+  <script type="application/json" id="trace-index" is:inline set:html={index}></script>
+  <script>
+    import "../../../trace-browser.js";
+  </script>
+</body>
+</html>

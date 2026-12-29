@@ -6,13 +6,17 @@ import { targets } from "./cases.ts";
 
 const repoRoot = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 
-export const graphFlags = {
-  fixture: "personal-v3",
-  asOf: "2026-12-18",
-  fixtureDigest: createHash("sha256")
-    .update(readFileSync(resolve(repoRoot, "evals/fixtures/bench.sqlite")))
-    .digest("hex"),
-};
+export function readGraphFlags() {
+  return {
+    fixture: "personal-v3",
+    asOf: "2026-12-18",
+    fixtureDigest: createHash("sha256")
+      .update(readFileSync(resolve(repoRoot, "evals/fixtures/bench.sqlite")))
+      .digest("hex"),
+  };
+}
+
+export const graphFlags = readGraphFlags();
 
 // Only CLI data crosses the boundary. Neither the expected state nor the
 // reference actions are copied into the agent's filesystem.

@@ -21,6 +21,23 @@ if all assertions pass. Tasks have equal weight and ties share rank. Partial
 runs can be inspected but never combined or plotted as zero. Run IDs allow
 local follow-up via `pnpm run ne show run:<id>`.
 
+## Agent traces
+
+Open `/traces/` to compare tasks within a single fixture digest, model and
+reasoning level. The matrix shows the newest independent attempt per version
+and task from the SDK default latest plan for each experiment. Only published
+cells from the current fixture qualify, even while a run is active. No history
+is requested. A task verdict comes from grading, independently of
+individual tool outcomes.
+
+At build time, `traces.js` opens a pinned NiceEval Inspection SDK reader,
+filters scored Codex runs and pairs calls with results by tool occurrence ID.
+The reader closes after projection. The page embeds a summary index and loads
+one static JSON document per selected attempt. Only whitelisted action and
+check labels, statuses, timings and known benchmark prompts may be shown.
+Show a prompt only when verified against the recorded user message. Missing
+results and truncated traces remain explicit. Rebuild after recording runs.
+
 ## Published notebook
 
 `pnpm run site:graph` runs automatically before dev and build. It only opens a
