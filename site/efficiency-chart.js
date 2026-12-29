@@ -23,10 +23,8 @@ function positionLabels({ scene, interaction }) {
     const { tr, label, color, rate } = point.datum;
     const link = document.createElement("a");
     link.href = tr.querySelector("a").href;
-    const name = document.createElement("span");
-    name.className = "ref";
-    name.textContent = label;
-    link.append(name, " " + point.datum.value);
+    link.className = "ref";
+    link.textContent = label;
     link.style.color = color;
     link.setAttribute("aria-label", label + " · " + rate + " · 查看执行轨迹");
     link.tabIndex = -1;
@@ -67,7 +65,14 @@ export function scatter(data, format) {
     focusRing: { radius: 13, fill: "none", strokeWidth: 1.5 },
     maxFocusDistance: 16,
     tooltip: {
-      use: tooltip, placement: ["right", "left", "bottom", "top"], offset: 18,
+      // Leave room for the name above or below a tied point.
+      use: tooltip, placement: ["bottom", "top"], offset: 44,
+      anchor: ([{ x, y }], { surface }) => {
+        // On narrow screens keep the card on the same side as its point.
+        if (surface.width >= 380) return { x, y };
+        const side = Math.sign(x - surface.width / 2);
+        return { x: x + side * 32, y };
+      },
       content: ([{ datum }]) => ({
         title: datum.label, color: datum.color,
         rows: [{ label: "通过率", value: datum.rate }, ...datum.details],

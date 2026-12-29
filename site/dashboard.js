@@ -135,7 +135,6 @@ import { availableAxes, metrics } from "./efficiency.js";
       if (!Number.isFinite(scores?.[key]) || !Number.isFinite(scores.total)) return [];
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
-        value: formats[activeAxis](scores[key]),
         x: minutes ? scores[key] / 60000 : scores[key], y: scores.total, rate: percent(scores.total),
         details: Object.entries(metrics).map(([axis, metric]) =>
           ({ label: metric.label, value: formats[axis](scores[metric.key]) })),
