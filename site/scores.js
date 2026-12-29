@@ -6,6 +6,7 @@ const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{num
 const targets = [
   ...versions.map(version => ({ version, label: version })),
   { version: "lui", label: "LUI " + lui.revision, revision: lui.revision },
+  { version: "lui-cli", label: "LUI " + lui.revision + " (CLI)", revision: lui.revision },
 ];
 const expectedSkill = version => version !== "lui";
 const roundScore = value => {

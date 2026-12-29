@@ -34,7 +34,7 @@ export async function withLogseq<T>(
   t: Pick<TestContext, "flags" | "sandbox"> | Pick<ScoreTestContext, "flags" | "sandbox">,
   work: (db: LogseqDb) => Promise<T>,
 ): Promise<T> {
-  if (t.flags.target === "lui") {
+  if (t.flags.target === "lui" || t.flags.target === "lui-cli") {
     const exec = async (name: string, ...args: string[]) =>
       (await t.sandbox.runCommandOrThrow(name, args)).stdout.trim();
     return withNative(exec, async api => {

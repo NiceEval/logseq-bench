@@ -39,7 +39,7 @@ function dateText(date) {
   return date ? new Date(date).toLocaleString("zh-CN", { hour12: false }) : "时间未知";
 }
 const esc = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const version = r => r.version === "lui" ? "LUI " + revision : "Logseq " + r.version;
+const version = r => r.version === "lui" ? "LUI " + revision : r.version === "lui-cli" ? "LUI " + revision + " (CLI)" : "Logseq " + r.version;
 const experiment = r => [version(r), r.model, r.reasoning].join(" · ");
 const verdict = state => '<span class="verdict ' + state + '">' + icon(state) + stateLabels[state] + '</span>';
 const tokens = r => r?.tokens?.toLocaleString("en-US") ?? "-";

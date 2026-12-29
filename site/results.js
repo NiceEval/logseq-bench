@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { cases } from "../src/cases.ts";
 import { graphFlags, readGraphFlags } from "../src/graph.ts";
 import { isLuiModelExperiment, luiModels } from "../src/lui-models.ts";
-import { lui, modelConfig, releases } from "../src/runtime.ts";
+import { lui, luiCli, modelConfig, releases } from "../src/runtime.ts";
 
 // Astro's dev daemon runs in site/ and its static build bundles this module
 // into a temporary directory. Use the project root in both execution modes.
@@ -18,6 +18,8 @@ const experiments = new Map([
   ...luiModels.map(name => ["pilot/models/" + name, "lui"]),
   ["pilot/lui", "lui"],
   ["lui", "lui"],
+  ["pilot/lui-cli", "lui-cli"],
+  ["lui-cli", "lui-cli"],
 ]);
 
 export const readerOptions = { cwd: root, redaction: { envFile: ".env", includeProcessEnv: true } };
@@ -240,7 +242,7 @@ export function eligibleVersion({ runId, experimentId, state, adapter, flags, mo
   const version = experiments.get(experimentId);
   if (!version || !["active", "completed", "failed", "interrupted"].includes(state)) return;
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(runId)) return;
-  const expected = version === "lui" ? lui : { ...releases[version], release: version };
+  const expected = version === "lui" ? lui : version === "lui-cli" ? luiCli : { ...releases[version], release: version };
   if (adapter?.name !== "codex" || flags?.target !== version || flags.skill !== expectedSkill(version) ||
       !Object.entries(expected).every(([key, val]) => flags[key] === val)) return;
   if (!Object.entries(graph).every(([key, val]) => flags[key] === val)) return;
@@ -261,7 +263,7 @@ async function projectRun(summary, query, graph, details) {
   const { model, reasoningEffort: reasoning } = value.context.execution;
   const version = eligibleVersion({ ...value.context.execution, runId: id, experimentId: experiment, state }, graph);
   if (!version) return;
-  const prefixes = version === "lui" ? ["pilot/", "native/"] : ["pilot/"];
+  const prefixes = version === "lui" || version === "lui-cli" ? ["pilot/", "native/"] : ["pilot/"];
   const ids = plannedAttempts.map(a => {
     const match = prefixes.find(p => a.evalId.startsWith(p));
     return match ? a.evalId.slice(match.length) : "";

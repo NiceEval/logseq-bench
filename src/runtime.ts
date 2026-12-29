@@ -36,8 +36,26 @@ export const lui = {
   worker: "3fc0287e8f66881b27a34809d27c7e0380c77bec6784b8ba401e43c5ee4b3ae0",
 };
 export const nativeBundle = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", lui.commit, lui.tar));
+export const luiCli = {
+  ...lui,
+  cliRevision: "00e88bb",
+  cli: "f99d036f4b91fd4b43e7e1b8abdaf8a550991777f015967f9cdc3f323b25feee",
+  skillDigest: "6b406e99fc8e840d42b9750d1c88363f097b5f37b2767e130ea144f46f3ee486",
+};
 export const benchDatabase = pathToFileURL(resolve(repoRoot, "evals/fixtures/bench.sqlite"));
 export const compactDatabase = pathToFileURL(resolve(repoRoot, ".niceeval-runtime", "bench-compact.sqlite"));
+
+export function nativeCliFiles() {
+  const root = `.niceeval-runtime/${lui.commit}`;
+  const skillDir = `${root}/.agents/skills/logseq-cli`;
+  return {
+    runtime: luiCli,
+    cli: pathToFileURL(resolve(repoRoot, root, "logseq-cli.js")),
+    skillDir,
+    skillFile: pathToFileURL(resolve(repoRoot, skillDir, "SKILL.md")),
+    linuxKeytar: releaseFiles(current).linuxKeytar,
+  };
+}
 
 export function releaseFiles(release: Release) {
   const root = `.niceeval-runtime/${release}`;

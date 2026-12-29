@@ -47,6 +47,8 @@
     "site:graph": "node src/prepare.ts --publish",
     "test:site": "pnpm run build && node --test site/publish.test.ts",
     "check:site": "astro check --root site",
-    "bench": "pnpm run setup:versions && pnpm run setup:lui && pnpm run ne exp --experiment pilot/2.0.3 --experiment pilot/2.0.4 --experiment pilot/lui"
+    "plan:lui-cli": "pnpm run setup:lui && pnpm run ne exp --experiment pilot/lui-cli --dry",
+    "bench:lui-cli": "pnpm run setup:lui && pnpm run ne exp --experiment pilot/lui-cli",
+    "bench": "pnpm run setup:versions && pnpm run setup:lui && pnpm run ne exp --experiment pilot/2.0.3 --experiment pilot/2.0.4 --experiment pilot/lui --experiment pilot/lui-cli"
   }
 }

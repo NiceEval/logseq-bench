@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readResults } from "../site/results.js";
 import { graphFlags } from "../src/graph.ts";
-import { releases, modelConfig, current, lui } from "../src/runtime.ts";
+import { releases, modelConfig, current, lui, luiCli } from "../src/runtime.ts";
 
 const runId = "14563d66-9f6b-4ed0-9381-74b324888772";
 const privateText = "SECRET~/private/agent-command";
@@ -11,9 +11,13 @@ const attempt = {
   durationMs: { state: "available", value: 823 }, publication: { attemptLocator: "@A12" },
 };
 function record(experimentId: string = current, state = "completed") {
-  const target = experimentId === "lui" ? "lui" : experimentId.endsWith("2.0.3") ? "2.0.3" : current;
+  const target = experimentId === "lui" || experimentId === "pilot/lui"
+    ? "lui"
+    : experimentId === "lui-cli" || experimentId === "pilot/lui-cli"
+      ? "lui-cli"
+      : experimentId.endsWith("2.0.3") ? "2.0.3" : current;
   const flags = {
-    ...graphFlags, ...(target === "lui" ? lui : { ...releases[target], release: target }),
+    ...graphFlags, ...(target === "lui" ? lui : target === "lui-cli" ? luiCli : { ...releases[target], release: target }),
     target, skill: experimentId === "ab/with-skill" ? true : target !== "lui",
   };
   const execution = { ...modelConfig, model: String(modelConfig.model), adapter: { name: "codex" }, flags };
@@ -66,7 +70,7 @@ test("page through public inspections without opening controls or active runs", 
 });
 
 test("only current artifact, graph, model adapter, interface and Skill combination can be published", async () => {
-  for (const experiment of ["lui", "2.0.3", current, "versions/" + current]) {
+  for (const experiment of ["lui", "lui-cli", "2.0.3", current, "versions/" + current]) {
     const source = record(experiment);
     const [result] = await inspect(source);
     assert.equal(result.experiment, experiment.replace("versions/", ""));

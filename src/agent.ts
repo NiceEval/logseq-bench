@@ -1,7 +1,7 @@
 import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile, writeText } from "niceeval/sandbox";
 import { graphFlags } from "./graph.ts";
-import { installLogseq, installNative, installTools } from "./installation.ts";
-import { compactDatabase, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
+import { installLogseq, installNative, installNativeCli, installTools } from "./installation.ts";
+import { compactDatabase, lui, nativeBundle, nativeCliFiles, releaseFiles, type Release } from "./runtime.ts";
 
 const base = instaboxSandbox({
   templateId: "minimal",
@@ -59,4 +59,23 @@ export function nativeSandbox() {
     .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));
   return { sandbox, runtime: lui };
+}
+
+export function nativeCliSandbox() {
+  const { cli, skillFile, linuxKeytar, runtime } = nativeCliFiles();
+  const sandbox = base
+    .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz", changeFrequency: changeFrequency.rare }))
+    .before(shell({ id: "install-native", user: "root", changeFrequency: changeFrequency.rare, command: installNative }))
+    .before(uploadFile({ id: "lui-cli", source: cli, to: "/tmp/logseq-cli.js", changeFrequency: changeFrequency.rare }))
+    .before(uploadFile({ id: "lui-skill", source: skillFile, to: "/tmp/logseq-skill.md", changeFrequency: changeFrequency.rare }))
+    .before(uploadDirectory({ id: "logseq-keytar", source: linuxKeytar, to: "/tmp/logseq-keytar", changeFrequency: changeFrequency.rare }))
+    .before(shell({ id: "install-native-cli", user: "root", changeFrequency: changeFrequency.rare, command: installNativeCli }))
+    .before(shell({
+      id: "install-logseq-skill",
+      changeFrequency: changeFrequency.rare,
+      command: "set -eu\nlogseq skill install\ncmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md",
+    }))
+    .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
+    .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
+  return { sandbox, runtime };
 }
