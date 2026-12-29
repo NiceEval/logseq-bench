@@ -8,26 +8,21 @@ const home = traces ? import.meta.env.BASE_URL : "";
     <img src={logo.src} width="32" height="32" alt="">
   </a>
   <nav aria-label="站点导航">
-    <a href={home + "#scores"} aria-current={!traces ? "location" : undefined}>排行榜</a>
-    <a href={home + "#trends"}>效率对比</a>
+    <a class="ref" href={home + "#scores"} aria-current={!traces ? "location" : undefined}>排行榜</a>
+    <a class="ref" href={home + "#trends"}>效率对比</a>
     <button id="menu-toggle" type="button" aria-label="更多导航" aria-expanded="false" aria-controls="menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div id="menu">
-      <a href={import.meta.env.BASE_URL + "traces/"} aria-current={traces ? "page" : undefined}>执行轨迹</a>
-      <a id="notebook" href={home + "#graph"}><span class="ref">图谱</span></a>
-      <button class="run bg-sky-700 px-2 py-1 rounded text-sm" data-run>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7m8 0h7"/></svg>运行评测
-      </button>
+      <a class="ref" href={import.meta.env.BASE_URL + "traces/"} aria-current={traces ? "page" : undefined}>执行轨迹</a>
+      <a class="ref" id="notebook" href={home + "#graph"}>图谱</a>
+      <a class="ref" href="https://github.com/NiceEval/logseq-bench">GitHub</a>
     </div>
   </nav>
 </header>
 <script>
   const toggle = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
   const menu = document.getElementById("menu")!;
-  document.getElementById("run")!.addEventListener("close", () => {
-    if (toggle.offsetWidth) toggle.focus();
-  });
   function expand(open: boolean) {
     toggle.setAttribute("aria-expanded", String(open));
   }

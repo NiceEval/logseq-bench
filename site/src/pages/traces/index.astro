@@ -5,7 +5,6 @@ import "../../../dashboard.css";
 import "../../../traces.css";
 import logo from "../../../vendor/logseq.png";
 import Header from "../../components/Header.astro";
-import RunDialog from "../../components/RunDialog.astro";
 import { availableAxes } from "../../../efficiency.js";
 import { comparisons } from "../../../scores.js";
 import { readTraces } from "../../../traces.js";
@@ -59,7 +58,6 @@ const index = JSON.stringify({
     )}
     <noscript>请启用 JavaScript 查看执行轨迹。</noscript>
   </main>
-  <RunDialog />
   <script type="application/json" id="trace-index" is:inline set:html={index}></script>
   <script>
     import "../../../trace-browser.js";

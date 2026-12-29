@@ -62,10 +62,11 @@ CODEX_BASE_URL=...
 CODEX_API_KEY=...
 ```
 
-然后执行：
+首次下载 LUI 需要登录 GitHub CLI（`gh`）。可先预览版本对比，再运行评测。
 
 ```sh
-pnpm run bench
+pnpm run plan   # 预览版本对比
+pnpm run bench  # 运行评测，模型调用会产生费用
 ```
 
 `pnpm run bench` 会自动：

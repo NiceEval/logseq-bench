@@ -22,9 +22,6 @@
 #ranking a{color:#b7d5d5}
 #ranking a::after{content:"";position:absolute;inset:0}
 #ranking a:hover{opacity:1;color:#fff}
-.ref::before,.ref::after{opacity:.4}
-.ref::before{content:"[["}
-.ref::after{content:"]]"}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:10px;vertical-align:middle}
 #trends{margin-top:44px}
 .axis-tabs{gap:4px}
