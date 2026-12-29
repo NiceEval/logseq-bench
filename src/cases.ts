@@ -104,7 +104,27 @@ export function isDec19Date(value: unknown): boolean {
   return typeof value === "number" && value >= dec19StartUtc && value < dec19EndUtc;
 }
 
-export function diffGraph(expected: Graph, actual: Graph, options?: { ignorePages?: string[] }): string[] {
+export type GraphScope =
+  | { ignorePages: string[]; newJournals?: number[] }
+  | { append: { page: string; blockId: number } };
+
+export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope): string[] {
+  if (options && "append" in options) {
+    const { page, blockId } = options.append;
+    const journal = actual.pages.find(p => p.title === page);
+    if (!journal || journal.children.at(-1)?.id !== blockId || named(expected.pages, page).children.some(b => b.id === blockId)) {
+      return ["未在日记末尾新增指定块 " + page];
+    }
+    const pages = actual.pages.map(p => p === journal ? { ...p, children: p.children.slice(0, -1) } : p);
+    return diffGraph(expected, { ...actual, pages });
+  }
+  // A date property can create an empty journal. Existing journals must remain identical.
+  if (options?.newJournals) {
+    const existing = new Set(expected.pages.map(page => page.id));
+    const journals = new Set(options.newJournals);
+    actual = { ...actual, pages: actual.pages.filter(page =>
+      page.id === null || !journals.has(page.id) || existing.has(page.id) || page.children.length > 0) };
+  }
   const ignored = new Set(options?.ignorePages ?? []);
   const filterGraph = (g: Graph): Graph => ignored.size === 0 ? g : {
     pages: g.pages.filter(p => !ignored.has(p.title)),

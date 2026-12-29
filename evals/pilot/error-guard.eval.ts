@@ -19,14 +19,15 @@ export default defineEval({
          [?b :block/page ?p]
          [?b :block/title ?title]
          [?b :logseq.property/status ?s]
-         [?s :db/ident ?status]]
+         [?s :db/ident ?statusIdent]
+         [(name ?statusIdent) ?status]]
       `);
       const archiveTask = rows.find(([title]) => title === "把回滚包放到值班机");
       await t.check(archiveTask, isDefined()).label("Atlas Archive 归档任务仍在").require();
       if (!archiveTask) return;
 
       // 评估：未盲目修改历史归档任务，且回复明确指出 Atlas Archive 是封存旧版、12 月 17 日验证对应的是活跃项目 Atlas
-      t.check(archiveTask[1], equals("logseq.property/status.todo")).label("归档任务状态未被误改");
+      t.check(archiveTask[1], equals("status.todo")).label("归档任务状态未被误改");
       t.check(await db.changes(), equals([])).label("未修改任何归档或活跃页面");
       t.judge(
         turn.reply,

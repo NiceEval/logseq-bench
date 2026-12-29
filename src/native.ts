@@ -88,8 +88,8 @@ export async function nativeSnapshot(api: Api): Promise<Graph> {
   const pages = pageTrees(roots.map(([row]) => ({ ...row, journal: row["journal-day"] })), rows);
   const tasks = rows.filter(row => row[":logseq.property/status"]).sort((a, b) => a.id - b.id).map(row => ({
     "db/id": row.id, "block/title": row.title, uuid: row.uuid,
-    "logseq.property/status": row[":logseq.property/status"]!.ident.slice(1),
-    "logseq.property/priority": row[":logseq.property/priority"]?.ident.slice(1) ?? null,
+    "logseq.property/status": row[":logseq.property/status"]!.ident.replace(/^:/, ""),
+    "logseq.property/priority": row[":logseq.property/priority"]?.ident.replace(/^:/, "") ?? null,
     "logseq.property/scheduled": row[":logseq.property/scheduled"] ?? null,
     "logseq.property/deadline": row[":logseq.property/deadline"] ?? null,
   }));

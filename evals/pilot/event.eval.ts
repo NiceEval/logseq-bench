@@ -35,7 +35,7 @@ export default defineEval({
       t.check(tags.map(([tag]) => tag), some(equals("事件"))).label("关联事件标签");
       t.check(refs.map(([ref]) => ref), some(equals("Atlas"))).label("双链引用 Atlas");
       t.check(added[1], pattern(/16:00/)).label("保留 16:00 时间标记");
-      t.check(await db.changes({ ignorePages: ["Dec 18th, 2026"] }), equals([])).label("未误改其他页面或任务");
+      t.check(await db.changes({ append: { page: "2026-12-18", blockId: added[0] } }), equals([])).label("仅在当天日记末尾追加事件，保留原有内容");
     });
   },
 });

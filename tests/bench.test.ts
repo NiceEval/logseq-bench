@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { assess, targets, type Case } from "../src/cases.ts";
-import { graphFlags, named, type Graph } from "../src/graph.ts";
+import { assess, diffGraph, targets, type Case } from "../src/cases.ts";
+import { nativeSnapshot } from "../src/native.ts";
+import { dayTitle, graphFlags, named, type Graph } from "../src/graph.ts";
 
 test("static bench.sqlite fixture is present and valid SQLite", () => {
   const file = resolve("evals/fixtures/bench.sqlite");
@@ -146,4 +147,48 @@ test("research requires a new tagged page with real page links and the final dec
   assert.ok(passes("research", after));
   created.tags = [];
   assert.ok(!passes("research", after));
+});
+
+test("adding the event only permits one new last block on the normalized journal", () => {
+  const page = dayTitle(20261218);
+  const journal = { id: 100, title: page, tags: [], children: [
+    { id: 101, title: "早会", tags: [], children: [] },
+  ] };
+  const original = { pages: [journal], tasks: [] };
+  const updated = structuredClone(original);
+  const scope = { append: { page: "2026-12-18", blockId: 102 } };
+  updated.pages[0].children.push({ id: 102, title: "16:00 检查 [[Atlas]]", tags: [], children: [] });
+  assert.deepEqual(diffGraph(original, updated, scope), []);
+  assert.notDeepEqual(diffGraph(original, original, scope), []);
+  updated.pages[0].children.reverse();
+  assert.notDeepEqual(diffGraph(original, updated, scope), []);
+  updated.pages[0].children.reverse();
+  updated.pages[0].children[0].title = "误改";
+  assert.notDeepEqual(diffGraph(original, updated, scope), []);
+});
+
+test("weekly date links may create empty journals but cannot erase or modify diary entries", () => {
+  const initial: Graph = { pages: [{ id: 1, title: "2026-12-21", tags: [], children: [] }], tasks: [] };
+  const after = structuredClone(initial);
+  after.pages.push({ id: 2, title: "2026-12-27", tags: [], children: [] });
+  const scope = { ignorePages: ["2026-W51 周报"], newJournals: [1, 2] };
+  assert.deepEqual(diffGraph(initial, after, scope), []);
+  after.pages[1].children.push({ id: 3, title: "越界", tags: [], children: [] });
+  assert.notDeepEqual(diffGraph(initial, after, scope), []);
+  after.pages[1].children.pop();
+  after.pages.shift();
+  assert.notDeepEqual(diffGraph(initial, after, scope), []);
+});
+
+test("native snapshots accept keyword identifiers with or without a leading colon", async () => {
+  for (const prefix of ["", ":"]) {
+    const root = { id: 1, uuid: "a", title: "Atlas", order: "a" };
+    const block = { id: 2, uuid: "b", parent: { id: 1 }, title: "待办", order: "a",
+      ":logseq.property/status": { ident: prefix + "logseq.property/status.todo" },
+      ":logseq.property/priority": { ident: prefix + "logseq.property/priority.high" } };
+    const responses = [{ name: "logseq_db_Bench" }, [[root]], [[block]]];
+    const snap = await nativeSnapshot(async <T>() => responses.shift() as T);
+    assert.equal(snap.tasks[0]["logseq.property/status"], "logseq.property/status.todo");
+    assert.equal(snap.tasks[0]["logseq.property/priority"], "logseq.property/priority.high");
+  }
 });

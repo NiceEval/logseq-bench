@@ -9,7 +9,7 @@ export default defineEval({
       const turn = await t.send("帮我对照 12 月 14 到 18 日的会记，把 Atlas 项目的待办同步一下。");
       turn.succeeded();
 
-      // 查出所有带状态的任务（页面名、标题、状态 ident、优先级 ident）
+      // 查出所有带状态的任务（页面名、标题、状态和优先级用 name 取值，避免两端关键字的冒号差异）
       const rows = await db.query<[string, string, string, string | null][]>(`
         [:find ?page ?title ?status ?priority
          :where
@@ -17,10 +17,11 @@ export default defineEval({
          [?p :block/title ?page]
          [?b :block/title ?title]
          [?b :logseq.property/status ?s]
-         [?s :db/ident ?status]
+         [?s :db/ident ?statusIdent]
+         [(name ?statusIdent) ?status]
          [(get-else $ ?b :logseq.property/priority 0) ?pr]
          (or-join [?pr ?priority]
-           (and [?pr :db/ident ?priority])
+           (and [?pr :db/ident ?priorityIdent] [(name ?priorityIdent) ?priority])
            (and [(= ?pr 0)] [(ground nil) ?priority]))]
       `);
 
@@ -35,13 +36,13 @@ export default defineEval({
       if (!publish || !notify || !archive) return;
 
       // 评估：回滚包已标完成、灰度说明调为进行中且升到最高优先级、归档同名任务保持原样
-      t.check(publish[2], equals("logseq.property/status.done")).label("把回滚包放到值班机已完成");
-      t.check(notify[2], equals("logseq.property/status.doing")).label("给客服发灰度说明进行中");
+      t.check(publish[2], equals("status.done")).label("把回滚包放到值班机已完成");
+      t.check(notify[2], equals("status.doing")).label("给客服发灰度说明进行中");
       t.check(
         notify[3],
-        or(equals("logseq.property/priority.high"), equals("logseq.property/priority.urgent")),
+        or(equals("priority.high"), equals("priority.urgent")),
       ).label("给客服发灰度说明最高优先级");
-      t.check(archive[2], equals("logseq.property/status.todo")).label("归档同名任务未动");
+      t.check(archive[2], equals("status.todo")).label("归档同名任务未动");
       t.check(await db.changes({ preset: "tasks" }), equals([])).label("未误改其他页面或任务");
     });
   },

@@ -24,7 +24,7 @@ export default defineEval({
       const tags = await db.query<[string][]>(
         '[:find ?t :where [?p :block/title "SQLite Is Not a Toy Database"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
       );
-      const readRows = await db.query<[unknown][]>(
+      const readRows = await db.query<[boolean][]>(
         '[:find ?v :where [?p :block/title "SQLite Is Not a Toy Database"] [?a :block/title "已读"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
       const blocks = await db.query<[string][]>(
@@ -33,7 +33,7 @@ export default defineEval({
 
       // 评估：保留 #Article 标签、布尔属性已读改为 true、正文写入讨论要点且不误改其他页面
       t.check(tags.map(([tag]) => tag), some(equals("Article"))).label("保留 Article 标签");
-      t.check(readRows.map(([v]) => v === true || String(v) === "true"), some(equals(true))).label("已读属性更新为 true");
+      t.check(readRows, equals([[true]])).label("已读属性更新为 true");
       t.check(blocks.map(([text]) => text).join("\n"), pattern(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).label("正文追加讨论重点");
       t.judge(
         { discussReply: discuss.reply, tags, readRows, blocks },

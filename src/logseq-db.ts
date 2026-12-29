@@ -1,10 +1,10 @@
 import type { TestContext } from "niceeval";
-import { diffGraph, expectedOutline, expectedTags, expectedTasks, targets } from "./cases.ts";
+import { diffGraph, expectedOutline, expectedTags, expectedTasks, targets, type GraphScope } from "./cases.ts";
 import { loadGraph, named, remoteCli, snapshot, withWorker, type Graph } from "./graph.ts";
 import { nativeSnapshot, withNative } from "./native.ts";
 
 export type ChangeScope =
-  | { ignorePages?: string[] }
+  | GraphScope
   | { preset: "tasks" | "outline" | "tag" };
 
 export type LogseqDb = {
@@ -21,12 +21,10 @@ function makeClient(
     query: runQuery,
     async changes(scope) {
       const after = await snap();
-      if (scope && "preset" in scope) {
-        if (scope.preset === "tasks") return diffGraph(expectedTasks(before, after).expected, after);
-        if (scope.preset === "outline") return diffGraph(expectedOutline(before, after).expected, after);
-        if (scope.preset === "tag") return diffGraph(expectedTags(before, after).expected, after);
-      }
-      return diffGraph(before, after, scope && "ignorePages" in scope ? scope : undefined);
+      if (!scope || !("preset" in scope)) return diffGraph(before, after, scope);
+      if (scope.preset === "tasks") return diffGraph(expectedTasks(before, after).expected, after);
+      if (scope.preset === "outline") return diffGraph(expectedOutline(before, after).expected, after);
+      return diffGraph(expectedTags(before, after).expected, after);
     },
   };
 }
