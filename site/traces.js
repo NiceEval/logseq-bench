@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pairToolCalls } from "niceeval/inspection";
 import { withInspectionReader } from "niceeval/inspection/host";
-import { readTiming, projectTiming } from "./timing.js";
+import { projectTiming, timingSplitFromBreakdown } from "./timing.js";
 import { timingSplit } from "./src/components/timing-model.ts";
 import { redactTraceText } from "./redact.js";
 import { graphFlags } from "../src/graph.ts";
@@ -153,12 +154,14 @@ const checkNames = new Map([
 ]);
 
 function projectCheck(item, index) {
-  const label = item.check?.label ?? item.display?.label;
-  const gate = item.entry?.decision?.gate;
-  const result = item.entry?.decision?.result;
+  const label = item.label ?? item.check?.label ?? item.display?.label;
+  const gate = item.gate ?? item.entry?.decision?.gate;
+  const result = item.result ?? item.entry?.decision?.result;
   const contribution = item.entry?.contribution;
-  const earned = contribution && typeof contribution.earned === "number" ? contribution.earned : null;
-  const points = contribution && typeof contribution.points === "number" ? contribution.points : null;
+  const earned = typeof item.earned === "number" ? item.earned
+    : contribution && typeof contribution.earned === "number" ? contribution.earned : null;
+  const points = typeof item.points === "number" ? item.points
+    : contribution && typeof contribution.points === "number" ? contribution.points : null;
   const name = checkNames.get(label) ?? (reasons.has(label) ? label : "检查项 " + (index + 1));
   let state = "unknown";
   if (gate === "failed") {
@@ -206,60 +209,60 @@ function mentions(text) {
 }
 
 // Only project public assistant messages and recorded shell invocations.
-// A command preview can be shorter than the input, even on a detail item.
-function shellFields(item, result) {
-  if (item.tool !== "command_execution" || typeof item.input !== "string") return {};
-  let command;
-  try {
-    command = JSON.parse(item.input)?.command;
-  } catch {
-    // A truncated or malformed argument is not a verified shell command.
-    return {};
+function shellFields(paired) {
+  if (!paired.shell) return {};
+  return {
+    tool: "shell",
+    command: redactTraceText(paired.shell.command),
+    exitCode: Number.isSafeInteger(paired.shell.exitCode) ? paired.shell.exitCode : undefined,
+    output: typeof paired.shell.output === "string" ? redactTraceText(paired.shell.output) : null,
+  };
+}
+
+function normalizeTraceItem(item) {
+  if (item.kind === "tool-call") {
+    return {
+      ...item,
+      turnId: item.turnId ?? null,
+      inputPreview: item.inputPreview ?? (typeof item.input === "string" ? item.input : undefined),
+      truncated: Boolean(item.truncated ?? item.inputTruncated),
+    };
   }
-  if (typeof command !== "string") return {};
-  let output = result?.output;
-  let exitCode;
-  if (typeof output === "string") {
-    try {
-      const parsed = JSON.parse(output);
-      if (typeof parsed?.output === "string" && Number.isSafeInteger(parsed.exit_code)) {
-        output = parsed.output;
-        exitCode = parsed.exit_code;
-      }
-    } catch {
-      // Some adapters already return plain terminal text.
-    }
+  if (item.kind === "tool-result") {
+    return {
+      ...item,
+      turnId: item.turnId ?? null,
+      outputPreview: item.outputPreview ?? (typeof item.output === "string" ? item.output : undefined),
+      truncated: Boolean(item.truncated ?? item.outputTruncated),
+    };
   }
   return {
-    tool: "shell", command: redactTraceText(command), exitCode,
-    output: typeof output === "string" ? redactTraceText(output) : null,
+    ...item,
+    turnId: item.turnId ?? null,
+    truncated: Boolean(item.truncated ?? item.textTruncated),
   };
 }
 
 export function projectTrace(task, conversation, assertions, activities, includeTranscript = false) {
   const items = conversation?.items ?? [];
   const turns = new Map((conversation?.turns ?? []).map((t, index) => [t.turnId, index + 1]));
-  const results = new Map();
-  for (const item of items) {
-    if (item.kind === "tool-result" && item.toolOccurrenceId) {
-      results.set(item.toolOccurrenceId, item);
-    }
-  }
-  const calls = items.filter(i => i.kind === "tool-call").map(item => {
-    const preview = commandPreview(item).replace(/\blogseq(?:\s+--(?:root-dir|graph)\s+(?:"[^"]*"|'[^']*'|\S+))+/g, "logseq");
+  const rawCalls = items.filter(i => i.kind === "tool-call");
+  const calls = pairToolCalls(items.map(normalizeTraceItem)).map((paired, index) => {
+    const preview = (paired.shell?.command ?? commandPreview(rawCalls[index]))
+      .replace(/\blogseq(?:\s+--(?:root-dir|graph)\s+(?:"[^"]*"|'[^']*'|\S+))+/g, "logseq");
     const actions = operations.filter(([pattern]) => pattern.test(preview))
       .sort(([a], [b]) => preview.search(a) - preview.search(b)).map(([, label]) => label);
-    const result = results.get(item.toolOccurrenceId);
     return {
-      ...(includeTranscript ? shellFields(item, result) : {}),
-      inputTerms: mentions(preview), outputTerms: mentions(result?.output),
+      ...(includeTranscript ? shellFields(paired) : {}),
+      inputTerms: mentions(preview), outputTerms: mentions(paired.outputPreview),
       actions: actions.length ? actions : ["其他工具调用"],
-      state: result?.outcome === "completed" ? "completed" : result?.outcome === "failed" ? "failed" : "unknown",
-      turn: turns.get(item.turnId) ?? 1,
-      resultSequence: Number.isSafeInteger(result?.sequence) ? result.sequence : null,
-      outputLength: typeof result?.output === "string" ? result.output.length : null,
-      outputTruncated: Boolean(result?.outputTruncated),
-      sequence: Number.isSafeInteger(item.sequence) ? item.sequence : null, truncated: Boolean(item.inputTruncated),
+      state: paired.outcome === "completed" ? "completed" : paired.outcome === "failed" ? "failed" : "unknown",
+      turn: turns.get(paired.turnId) ?? 1,
+      resultSequence: Number.isSafeInteger(paired.resultSequence) ? paired.resultSequence : null,
+      outputLength: typeof paired.outputPreview === "string" ? paired.outputPreview.length : null,
+      outputTruncated: Boolean(paired.outputTruncated),
+      sequence: Number.isSafeInteger(paired.callSequence) ? paired.callSequence : null,
+      truncated: Boolean(paired.inputTruncated),
     };
   });
   const taskFollowUps = followUps[task] ?? [];
@@ -273,7 +276,7 @@ export function projectTrace(task, conversation, assertions, activities, include
       const turn = turns.get(item.turnId) ?? 1;
       if (item.role === "assistant") {
         const content = includeTranscript && typeof item.text === "string"
-          ? { text: redactTraceText(item.text), truncated: Boolean(item.textTruncated) } : {};
+          ? { text: redactTraceText(item.text), truncated: Boolean(item.textTruncated ?? item.truncated) } : {};
         return [{ sequence: item.sequence, turn, role: "assistant", terms: mentions(item.text), ...content }];
       }
       if (item.role !== "user") return [];
@@ -287,27 +290,20 @@ export function projectTrace(task, conversation, assertions, activities, include
   };
 }
 
-export async function loadDetail(query, task, locator) {
-  // The high-level detail in 0.24.3 omits toolOccurrenceId on results.
-  const [execution, checks, timing] = await Promise.all([
-    query.inspect({ kind: "attempt.trace", locator }),
-    query.inspect({ kind: "attempt.assertions", locator, projection: "compact" }),
-    readTiming(query, locator),
-  ]);
-  const conversation = execution.trace.conversation;
-  // The SDK bounds previews by byte count. Request just the shortened items,
-  // keeping any truncation that happened at recording time visible.
-  const items = await Promise.all(conversation.items.map(async item => {
-    if (!item.itemId || !(item.inputTruncated || item.outputTruncated || item.textTruncated)) return item;
-    const { detail } = await query.inspect({
-      kind: "attempt.trace.detail", locator, selector: { kind: "item", itemId: item.itemId },
-    });
-    const full = detail.item;
-    if (full.itemId !== item.itemId || full.kind !== item.kind) throw new Error("Trace item mismatch");
-    return { ...item, ...full, inputTruncated: !!full.inputTruncation, outputTruncated: !!full.outputTruncation,
-      textTruncated: !!full.textTruncation };
-  }));
-  return projectTrace(task, { ...conversation, items }, checks.assertions, timing, true);
+export async function loadDetail(reader, task, locator) {
+  const detail = await reader.readAttemptDetail(locator, {
+    expandTruncatedTrace: true,
+    maxTraceItems: Number.MAX_SAFE_INTEGER,
+    maxTextChars: Number.MAX_SAFE_INTEGER,
+    maxToolPreviewChars: Number.MAX_SAFE_INTEGER,
+    maxTimingActivities: Number.MAX_SAFE_INTEGER,
+    maxInlinedDiffFiles: 0,
+  });
+  if (Number.isFinite(detail.timing.totalActivityCount) &&
+      detail.timing.totalActivityCount > detail.timing.activities.length) {
+    throw new Error("Incomplete NiceEval timing pagination");
+  }
+  return projectTrace(task, detail.trace, detail.assertions, detail.timing.activities, true);
 }
 
 export async function collectTraces(reader, graph = graphFlags, build = false) {
@@ -332,16 +328,18 @@ export async function collectTraces(reader, graph = graphFlags, build = false) {
         possible: Number.isFinite(cell.scoreMax) ? cell.scoreMax : null,
         zeroedByGate: Boolean(cell.zeroedByGate),
       } : {};
+      const timing = timingSplitFromBreakdown(cell.timingBreakdown);
+      const timingFields = timing ? { agentMs: timing.agentMs, prepareMs: timing.prepareMs } : {};
       const summary = {
         key: [run.runId, task, attemptOrdinal].join("-"), run: run.runId, task, version,
         ordinal: attemptOrdinal, date: run.completedAt ?? run.startedAt,
         state: run.state, experiment: run.experimentId,
         model: run.model, reasoning: run.reasoningEffort,
-        verdict, ...scoreFields,
+        verdict, ...scoreFields, ...timingFields,
         duration: cell.durationMs, cost: cell.costUSD,
         tokens: cell.inputTokens == null && cell.outputTokens == null ? null : (cell.inputTokens ?? 0) + (cell.outputTokens ?? 0),
       };
-      const detail = build ? await loadDetail(reader.query, task, locator) : null;
+      const detail = build ? await loadDetail(reader, task, locator) : null;
       records.push({ summary, locator, detail });
     }
   }
@@ -349,8 +347,9 @@ export async function collectTraces(reader, graph = graphFlags, build = false) {
   return records;
 }
 
-// 公开摘要附带环境准备与 Agent 执行耗时；开发模式或缺少阶段明细的旧记录保持原样
+// 公开摘要附带环境准备与 Agent 执行耗时；优先沿用单元格汇总，旧快照回退轨迹明细推导
 export function publicSummary({ summary, detail }) {
+  if (Number.isFinite(summary?.agentMs) && Number.isFinite(summary?.prepareMs)) return summary;
   const split = timingSplit(detail?.spans);
   if (!split || !Number.isFinite(split.agentMs) || !Number.isFinite(split.prepareMs)) return summary;
   return { ...summary, agentMs: split.agentMs, prepareMs: split.prepareMs };
@@ -387,7 +386,7 @@ export async function readDetail(key) {
   if (!record) return null;
   if (!record.detail) {
     record.detail = await withInspectionReader(readerOptions,
-      reader => loadDetail(reader.query, record.summary.task, record.locator));
+      reader => loadDetail(reader, record.summary.task, record.locator));
   }
   return record.detail;
 }

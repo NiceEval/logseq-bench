@@ -66,6 +66,7 @@ test("use latest SDK plans only, including executed, carried and regraded cells"
     evalId: "pilot/tasks", action: "executed", originRunId: runId, locator: "@A12", attemptOrdinal: 0,
     verdict: "scored", outcome: "completed", scoreEarned: 10, rawScoreEarned: 10, scoreMax: 12, zeroedByGate: false,
     inputTokens: 8, outputTokens: 5,
+    timingBreakdown: { executionMs: 1200, agentMs: 800, prepareMs: 300, assertionMs: 100, teardownMs: 50 },
   };
   const carried = { ...cell, evalId: "pilot/handoff", action: "carried", originRunId: prevRunId, locator: "@A13" };
   const regraded = { ...cell, evalId: "pilot/outline", action: "regraded", originRunId: prevRunId, locator: "@A14" };
@@ -75,14 +76,8 @@ test("use latest SDK plans only, including executed, carried and regraded cells"
   const query = {
     inspect(op: { kind: string }) {
       operations.push(op.kind);
-      if (op.kind === "run.list") {
-        assert.deepEqual(op, { kind: "run.list" });
-        return { runs: runs.map((r, i) => ({ runId: i, experimentId: r.experimentId, coverage: { published: 1 } })) };
-      }
-      if (op.kind === "attempt.trace") return { trace: { conversation } };
-      if (op.kind === "attempt.assertions") return { assertions: [] };
-      assert.equal(op.kind, "attempt.timing");
-      return { timing: { activities: [] } };
+      assert.deepEqual(op, { kind: "run.list" });
+      return { runs: runs.map((r, i) => ({ runId: i, experimentId: r.experimentId, coverage: { published: 1 } })) };
     },
   };
   const reader = {
@@ -96,14 +91,24 @@ test("use latest SDK plans only, including executed, carried and regraded cells"
         { ...cell, evalId: "controls/tasks" },
       ] };
     },
+    readAttemptDetail(_locator: string, options: { expandTruncatedTrace?: boolean }) {
+      assert.equal(options.expandTruncatedTrace, true);
+      return {
+        trace: conversation,
+        assertions: [],
+        timing: { totalActivityCount: 0, activities: [] },
+      };
+    },
   };
   const records = await collectTraces(reader);
   assert.deepEqual(operations, ["run.list"]);
   assert.equal(records.length, 3);
   assert.deepEqual(records.map(r => r.summary.task), ["tasks", "handoff", "outline"]);
   assert.equal(records[0].detail, null);
+  assert.equal(records[0].summary.agentMs, 800);
+  assert.equal(records[0].summary.prepareMs, 300);
   assert.ok(!JSON.stringify(records[0].summary).includes("@A12"));
-  const detail = await loadDetail(query, "tasks", cell.locator);
+  const detail = await loadDetail(reader, "tasks", cell.locator);
   assert.equal(detail.calls[0].state, "failed");
   const built = await collectTraces(reader, graphFlags, true);
   assert.equal(built.length, 3);
@@ -117,32 +122,28 @@ test("use latest SDK plans only, including executed, carried and regraded cells"
 
 test("restore shell and assistant text without exposing other SDK fields or losing turn order", async () => {
   const items = [
-    { itemId: "prompt", kind: "message", role: "user", text: prompts.handoff + privateText, sequence: 1 },
+    { itemId: "prompt", kind: "message", role: "user", text: prompts.handoff + privateText, sequence: 1, turnId: null, truncated: false },
     { itemId: "cmd", kind: "tool-call", tool: "command_execution", toolOccurrenceId: "a",
-      sequence: 2, input: '{"command":"short', inputTruncated: true },
-    { itemId: "out", kind: "tool-result", toolOccurrenceId: "a", sequence: 3,
-      outcome: "failed", output: "short", outputTruncated: true },
-    { itemId: "reply", kind: "message", role: "assistant", sequence: 4, text: "short", textTruncated: true },
-    { itemId: "hidden", kind: "thinking-summary", sequence: 5, summary: privateText },
+      sequence: 2, turnId: null, inputPreview: JSON.stringify({ command: "/bin/bash -lc 'logseq --help'", other: privateText }), truncated: false },
+    { itemId: "out", kind: "tool-result", toolOccurrenceId: "a", sequence: 3, turnId: null,
+      outcome: "failed", outputPreview: JSON.stringify({ output: "line 1\nsecret=" + privateText, exit_code: 1 }), truncated: false },
+    { itemId: "reply", kind: "message", role: "assistant", sequence: 4, turnId: null, text: "完整消息\n下一行", truncated: true },
+    { itemId: "hidden", kind: "thinking-summary", sequence: 5, turnId: null, summary: privateText, truncated: false },
   ];
-  const full = new Map<string, object>([
-    ["cmd", { input: JSON.stringify({ command: "/bin/bash -lc 'logseq --help'", other: privateText }) }],
-    ["out", { output: JSON.stringify({ output: "line 1\nsecret=" + privateText, exit_code: 1 }) }],
-    ["reply", { text: "完整消息\n下一行", textTruncation: {} }],
-  ]);
-  const query = {
-    inspect(op: { kind: string, selector: { itemId: string } }) {
-      if (op.kind === "attempt.trace") return { trace: { conversation: { items } } };
-      if (op.kind === "attempt.assertions") return { assertions: [] };
-      if (op.kind === "attempt.timing") return { timing: { activities: [] } };
-      assert.equal(op.kind, "attempt.trace.detail");
-      const itemId = op.selector.itemId;
-      assert.ok(full.has(itemId));
-      // SDK message details do not repeat the preview sequence.
-      return { detail: { item: { itemId, kind: items.find(i => i.itemId === itemId)!.kind, ...full.get(itemId) } } };
+  let requested: { locator: string; options: { expandTruncatedTrace?: boolean } } | undefined;
+  const reader = {
+    readAttemptDetail(locator: string, options: { expandTruncatedTrace?: boolean }) {
+      requested = { locator, options };
+      return {
+        trace: { turns: [], items, omittedItemCount: 0 },
+        assertions: [],
+        timing: { totalActivityCount: 0, activities: [] },
+      };
     },
   };
-  const detail = await loadDetail(query, "handoff", "@A1");
+  const detail = await loadDetail(reader, "handoff", "@A1");
+  assert.equal(requested?.locator, "@A1");
+  assert.equal(requested?.options.expandTruncatedTrace, true);
   assert.equal(detail.calls[0].command, "/bin/bash -lc 'logseq --help'");
   assert.equal(detail.calls[0].exitCode, 1);
   assert.equal(detail.calls[0].output, "line 1\nsecret=[REDACTED]");

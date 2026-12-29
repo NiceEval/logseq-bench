@@ -30,8 +30,8 @@ importers:
         specifier: 7.5.2
         version: 7.5.2(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1)
       niceeval:
-        specifier: 0.24.3
-        version: 0.24.3(bare-buffer@3.7.4)(dockerode@5.0.1)(redis@6.4.0)(ssh2@1.17.0)
+        specifier: 0.25.1
+        version: 0.25.1(bare-buffer@3.7.4)(dockerode@5.0.1)(redis@6.4.0)(ssh2@1.17.0)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -2004,8 +2004,8 @@ packages:
     resolution: {integrity: sha512-DLMUFnyCrRAncRJhDC2yNbSTcpEukp+nczID/na3XdIHQFokPveK69xel642cQHgUGszctsOSeCePqPpY25W6Q==}
     engines: {node: '>= 10'}
 
-  niceeval@0.24.3:
-    resolution: {integrity: sha512-DEUI4ylsH4rRGllemScodIR1CBEqF+4OOdVtJcIbET43jKko49PF2qpinGkqbTQOCcMC9Nn1zl5iWrfGTQzpbw==}
+  niceeval@0.25.1:
+    resolution: {integrity: sha512-CYjZn6rRttSHGWLH+aa4AjuLA9tphAYHuQBPHXyCkaO/a6TT7uxf+pK8eOb4iTlrMLLypreeZpKPmd924aM8vw==}
     engines: {node: '>=24.15.0'}
     hasBin: true
     peerDependencies:
@@ -4706,7 +4706,7 @@ snapshots:
 
   neotraverse@1.0.2: {}
 
-  niceeval@0.24.3(bare-buffer@3.7.4)(dockerode@5.0.1)(redis@6.4.0)(ssh2@1.17.0):
+  niceeval@0.25.1(bare-buffer@3.7.4)(dockerode@5.0.1)(redis@6.4.0)(ssh2@1.17.0):
     dependencies:
       '@effect/platform-node': 4.1.4(effect@4.1.4)(redis@6.4.0)
       '@effect/platform-node-shared': 4.1.4(effect@4.1.4)

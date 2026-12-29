@@ -1,3 +1,5 @@
+import { summarizeAttemptTimingBreakdown } from "niceeval/inspection";
+
 // Only these public labels can leave the Inspection host. Activity IDs,
 // commands and telemetry counters stay on the host.
 const labels = new Map([
@@ -9,28 +11,19 @@ const labels = new Map([
   ["sandbox.stop", "销毁沙箱"], ["sandbox.cleanup", "清理沙箱"],
 ]);
 
-export async function readTiming(query, locator) {
-  const activities = [];
-  const seen = new Set();
-  let continuation;
-  do {
-    const { timing } = await query.inspect({
-      kind: "attempt.timing", locator, ...(continuation ? { continuation } : {}),
-    });
-    activities.push(...timing.activities);
-    continuation = timing.continuation;
-    if ((timing.hasMore && !continuation) || seen.has(continuation)) {
-      throw new Error("Incomplete NiceEval timing pagination");
-    }
-    seen.add(continuation);
-  } while (continuation);
-  return activities;
+export function timingSplitFromBreakdown(breakdown) {
+  if (!breakdown || !(breakdown.agentMs > 0) || !Number.isFinite(breakdown.prepareMs)) return null;
+  return { agentMs: breakdown.agentMs, prepareMs: breakdown.prepareMs };
+}
+
+export function summarizeTiming(activities) {
+  return timingSplitFromBreakdown(summarizeAttemptTimingBreakdown(activities));
 }
 
 export function projectTiming(activities, phases) {
   const rows = activities.filter(a => phases.has(a.phase) && Number.isFinite(a.startOffsetMs) &&
     a.startOffsetMs >= 0 && Number.isFinite(a.durationMs) && a.durationMs >= 0)
-    .sort((a,b) => a.startOffsetMs - b.startOffsetMs || a.sequence - b.sequence);
+    .sort((a,b) => a.startOffsetMs - b.startOffsetMs || (a.sequence ?? 0) - (b.sequence ?? 0));
   const indices = new Map(rows.map((a,i) => [a.activityId, i]));
   let step = 0;
   return rows.map((a,i) => {

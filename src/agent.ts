@@ -1,6 +1,16 @@
-import { changeFrequency, instaboxSandbox, shell, uploadDirectory, uploadFile, writeText } from "niceeval/sandbox";
+import {
+  changeFrequency,
+  codexCli,
+  commonCliTools,
+  instaboxSandbox,
+  nodeRuntime,
+  shell,
+  uploadDirectory,
+  uploadFile,
+  workspaceInstructions,
+} from "niceeval/sandbox";
 import { graphFlags } from "./graph.ts";
-import { installLogseq, installNative, installNativeCli, installTools } from "./installation.ts";
+import { installLogseq, installNative, installNativeCli } from "./installation.ts";
 import { compactDatabase, nativeBundle, nativeCliFiles, releaseFiles, type Release } from "./runtime.ts";
 
 const base = instaboxSandbox({
@@ -8,12 +18,9 @@ const base = instaboxSandbox({
   spec: "instabox-small",
   lifetimeMs: 15 * 60_000,
 })
-  .before(shell({
-    id: "install-node-and-codex",
-    user: "root",
-    changeFrequency: changeFrequency.rare,
-    command: installTools,
-  }));
+  .before(commonCliTools({ extraAptPackages: ["libsecret-1-0"] }))
+  .before(nodeRuntime({ version: "26.15.1" }))
+  .before(codexCli());
 
 const cliWorkspaceNotes = [
   "# Workspace",
@@ -38,7 +45,7 @@ export function desktopSandbox(release: Release) {
       command: "set -eu\nlogseq skill install\ncmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md",
     }))
     .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
-    .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
+    .before(workspaceInstructions({ id: "workspace-agents-md", content: cliWorkspaceNotes, mode: "replace" }));
   return { sandbox, runtime, skillDir };
 }
 
@@ -57,6 +64,6 @@ export function nativeSandbox() {
       command: "set -eu\nlogseq skill install\ncmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md",
     }))
     .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/data/home/personal.sqlite" }))
-    .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
+    .before(workspaceInstructions({ id: "workspace-agents-md", content: cliWorkspaceNotes, mode: "replace" }));
   return { sandbox, runtime };
 }

@@ -2,24 +2,30 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { loadDetail } from "../site/traces.js";
-import { readTiming } from "../site/timing.js";
+import { summarizeTiming } from "../site/timing.js";
 import { buildTiming, leaderboardDuration, lengthMs, type Timing } from "../site/src/components/timing-model.ts";
 
-test("timing follows continuation and keeps a nested request without leaking its source IDs", async () => {
-  const pages: (string | undefined)[] = [];
-  const query = { inspect({ kind, continuation }: { kind: string; continuation?: string }) {
-    if (kind === "attempt.trace") return { trace: { conversation: { items: [] } } };
-    if (kind === "attempt.assertions") return { assertions: [] };
-    assert.equal(kind, "attempt.timing");
-    pages.push(continuation);
-    const row = { activityId: "private-id", label: "private-label", startOffsetMs: 0, durationMs: 800, outcome: "completed" };
-    return { timing: continuation ? { hasMore: false, activities: [
-      { ...row, activityId: "second", parentActivityId: row.activityId, phase: "agent.send", durationMs: 650 },
-      { ...row, activityId: "third", phase: "attempt.after", label: "sandbox.stop", startOffsetMs: 800, durationMs: 250 },
-    ] } : { activities: [{ ...row, phase: "eval.run" }], hasMore: true, continuation: "next" } };
-  } };
-  const { spans } = await loadDetail(query, "handoff", "@test");
-  assert.deepEqual(pages, [undefined, "next"]);
+test("timing reads complete detail and keeps a nested request without leaking its source IDs", async () => {
+  const row = { activityId: "private-id", label: "private-label", startOffsetMs: 0, durationMs: 800, outcome: "completed", parentActivityId: null };
+  const activities = [
+    { ...row, sequence: 1, phase: "eval.run" },
+    { ...row, activityId: "second", sequence: 2, parentActivityId: row.activityId, phase: "agent.send", durationMs: 650 },
+    { ...row, activityId: "third", sequence: 3, phase: "attempt.after", label: "sandbox.stop", startOffsetMs: 800, durationMs: 250 },
+  ];
+  let requested: { locator: string; options: { maxTimingActivities?: number } } | undefined;
+  const reader = {
+    readAttemptDetail(locator: string, options: { maxTimingActivities?: number }) {
+      requested = { locator, options };
+      return {
+        trace: { turns: [], items: [], omittedItemCount: 0 },
+        assertions: [],
+        timing: { totalActivityCount: activities.length, activities },
+      };
+    },
+  };
+  const { spans } = await loadDetail(reader, "handoff", "@test");
+  assert.equal(requested?.locator, "@test");
+  assert.equal(requested?.options.maxTimingActivities, Number.MAX_SAFE_INTEGER);
   assert.equal(spans[1].parent, 0);
   assert.equal(spans[1].name, "Codex 处理请求");
   assert.equal(spans[2].name, "销毁沙箱");
@@ -28,13 +34,18 @@ test("timing follows continuation and keeps a nested request without leaking its
   assert.deepEqual(groups.map(lengthMs), [800, 250]);
   assert.equal(agentMs, 650);
   assert.equal(elapsedMs, 1050);
+  assert.deepEqual(summarizeTiming(activities), { agentMs: 650, prepareMs: 0 });
 });
 
-test("incomplete or looping timing pages are not silently published", async () => {
-  for (const continuation of [undefined, "loop"]) {
-    const query = { inspect: () => ({ timing: { activities: [], hasMore: true, continuation } }) };
-    await assert.rejects(readTiming(query, "@test"), /pagination/);
-  }
+test("incomplete timing detail is not silently published", async () => {
+  const reader = {
+    readAttemptDetail: () => ({
+      trace: { turns: [], items: [], omittedItemCount: 0 },
+      assertions: [],
+      timing: { totalActivityCount: 3, activities: [] },
+    }),
+  };
+  await assert.rejects(loadDetail(reader, "handoff", "@test"), /pagination/);
 });
 
 test("parallel Codex turns count once, with no duplicate parent time", () => {

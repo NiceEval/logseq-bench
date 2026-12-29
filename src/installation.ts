@@ -1,34 +1,6 @@
 import { keytarFiles, lui, releaseFiles, type Release } from "./runtime.ts";
 
-export const codexVersion = "0.178.0";
-const nodeVersion = "26.15.1";
-
-// npm dist.integrity for the pinned Linux x64 tarballs, in sha512sum format.
-const nodeDigest = "f367f060ddc2aad5737a425537d5f8da7bd4735e6ac11ee47e04f4fa78e6c47fde7546f0caa89c384fbca59d0233116a6f5959462ea4523a6837b250e5f9262d";
-const codexDigest = "07ffab9d71aa0bae5324edbd3c4dfc4765bfabe7dd51ede5ffe10cb52b4c2f9976fb444758efbef14da7398333dba09821e5cee1bfe6e9e425b866e2f54a5bfa";
-
-export const installTools = `set -eu
-test "$(uname -m)" = x86_64
-apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsecret-1-0 ripgrep jq python3 && rm -rf /var/lib/apt/lists/* && ln -sf /usr/bin/python3 /usr/local/bin/python
-d=$(mktemp -d)
-cd "$d"
-curl -fsSL --retry 3 https://registry.npmjs.org/node-linux-x64/-/node-linux-x64-${nodeVersion}.tgz -o node.tgz
-echo "${nodeDigest}  node.tgz" | sha512sum -c -
-tar xOzf node.tgz package/bin/node > node
-install -m 755 node /usr/local/bin/node
-curl -fsSL --retry 3 https://registry.npmjs.org/@openai/codex/-/codex-${codexVersion}-linux-x64.tgz -o codex.tgz
-echo "${codexDigest}  codex.tgz" | sha512sum -c -
-tar xOzf codex.tgz package/vendor/x86_64-unknown-linux-musl/bin/codex > codex
-install -m 755 codex /usr/local/bin/codex
-ln -sfn /usr/local/bin/codex /usr/local/bin/apply_patch
-rm node.tgz codex.tgz node codex
-cd /
-rmdir "$d"
-test "$(node -v)" = v${nodeVersion}
-test "$(codex --version)" = "codex-cli ${codexVersion}"
-rg --version
-jq --version
-python --version`;
+export { DEFAULT_CODEX_CLI_VERSION as codexVersion } from "niceeval/sandbox";
 
 export function installLogseq(release: Release) {
   const { runtime } = releaseFiles(release);

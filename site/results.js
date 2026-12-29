@@ -1,4 +1,5 @@
 // Never embed Inspection documents directly. Diagnostics can contain private text.
+import { parseShellToolCall } from "niceeval/inspection";
 import { withInspectionReader } from "niceeval/inspection/host";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -139,13 +140,15 @@ const actions = [
 ];
 export function commandPreview(item) {
   if (typeof item.command?.argv?.preview === "string") return item.command.argv.preview;
-  if (typeof item.input === "string") {
-    try {
-      const parsed = JSON.parse(item.input);
-      if (typeof parsed?.command === "string") return parsed.command;
-    } catch {
-      // Ignore malformed opaque tool input.
-    }
+  const raw = typeof item.inputPreview === "string" ? item.inputPreview : item.input;
+  if (typeof raw !== "string") return "";
+  const parsed = parseShellToolCall({ tool: item.tool, inputPreview: raw });
+  if (parsed) return parsed.command;
+  try {
+    const value = JSON.parse(raw);
+    if (typeof value?.command === "string") return value.command;
+  } catch {
+    // Ignore malformed opaque tool input.
   }
   return "";
 }
