@@ -34,16 +34,30 @@ jobs:
         with:
           node-version: 26.15.1
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm exec tsc
-      - run: pnpm run check:site
-      - run: pnpm run lint
-      # Pilot imports require local sandbox uploads, including an expiring LUI artifact.
-      - name: Check both reference experiments without running attempts
-        run: pnpm run ne exp --experiment dev/reference --experiment dev/reference-203 --dry=check
-      - run: pnpm test
-      - name: Install Logseq runtime dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsecret-1-0
+      - name: Install Logseq dependencies and run checks in parallel
+        shell: bash
+        run: |
+          # Only the site build needs keytar. Keep installation off the JS critical path.
+          (sudo apt-get update && sudo apt-get install -y --no-install-recommends libsecret-1-0) &
+          runtime=$!
+          if ! pnpm install --frozen-lockfile --ignore-scripts; then
+            wait "$runtime" || true
+            exit 1
+          fi
+          (pnpm exec tsc && pnpm run check:site) &
+          types=$!
+          # Pilot imports need local uploads. Validate both reference plans without running attempts.
+          (pnpm run lint &&
+            pnpm run ne exp --experiment dev/reference --experiment dev/reference-203 --dry=check &&
+            pnpm test) &
+          tests=$!
+
+          # A bare wait would silently discard failures in background jobs.
+          failed=0
+          wait "$runtime" || { echo "::error::Logseq dependency installation failed"; failed=1; }
+          wait "$types" || { echo "::error::Type or Astro checks failed"; failed=1; }
+          wait "$tests" || { echo "::error::Lint, reference plans or tests failed"; failed=1; }
+          exit "$failed"
       - name: Build and test the published site
         env:
           LOGSEQ_BENCH_RELEASE: "1"

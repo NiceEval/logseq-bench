@@ -54,6 +54,14 @@ function start() {
     else url.searchParams.delete("attempt");
     history.replaceState(null, "", url);
   }
+  async function loadDetail(key, signal) {
+    if (cache.has(key)) return cache.get(key);
+    const res = await fetch("./" + encodeURIComponent(key) + ".json", { signal });
+    if (!res.ok) throw new Error();
+    const detail = await res.json();
+    if (!signal.aborted) cache.set(key, detail);
+    return detail;
+  }
   async function show(r) {
     request?.abort();
     unmount?.();
@@ -67,14 +75,11 @@ function start() {
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     try {
-      if (!cache.has(r.key)) {
-        const res = await fetch("./" + encodeURIComponent(r.key) + ".json", { signal });
-        if (!res.ok) throw new Error();
-        cache.set(r.key, await res.json());
-      }
-      const { mountDetail } = await import("./src/components/TraceDetail.tsx");
+      const [detail, { mountDetail }] = await Promise.all([
+        loadDetail(r.key, signal),
+        import("./src/components/TraceDetail.tsx"),
+      ]);
       if (signal.aborted) return;
-      const detail = cache.get(r.key);
       body.innerHTML = '<div class="metrics">' + verdict(r.verdict) +
         '<span>' + tokens(r) + ' Token</span><span>' + cost(r) +
         '</span><span>' + detail.calls.length + ' 次调用</span></div><div class="detail-content"></div>';
