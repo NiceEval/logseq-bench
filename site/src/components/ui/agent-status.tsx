@@ -2,11 +2,12 @@
 import { useState } from "react";
 import { buildTiming, formatMs, lengthMs, type Timing, type TraceSpan } from "../timing-model";
 import { RunTrace } from "./run-trace";
+import { t } from "../trace-messages";
 
 function Step({ span, steps }: { span: TraceSpan; steps: TraceSpan[] }) {
   const children = steps.filter(s => s.parentId === span.id);
   const content = <>
-    <span>{span.name}{span.status === "error" && <b className="failed"> · 异常</b>}</span>
+    <span>{span.name}{span.status === "error" && <b className="failed"> · {t.error}</b>}</span>
     <time>+{formatMs(span.startMs)}</time><strong>{formatMs(lengthMs(span))}</strong>
   </>;
   return <li data-kind={span.kind}>
@@ -21,17 +22,17 @@ export function AgentStatus({ spans, duration }: { spans: Timing[]; duration: nu
   const [flame, setFlame] = useState(false);
   const { elapsedMs, groups, steps, agentMs, prepareMs } = buildTiming(spans);
   if (!elapsedMs && !steps.some(s => s.status === "error")) {
-    return duration == null ? null : <div className="timing-note">榜单记录 {formatMs(duration)}，暂无阶段明细。</div>;
+    return duration == null ? null : <div className="timing-note">{t.noTiming(formatMs(duration))}</div>;
   }
   const scale = Math.max(elapsedMs, 1);
-  return <section aria-label="运行阶段与耗时" className="run-timing">
+  return <section aria-label={t.timing} className="run-timing">
     <div className="timing-heading">
-      <div>完整轨迹 <strong>{formatMs(elapsedMs)}</strong>
-        {prepareMs != null && <span>环境准备 <strong className="prepare">{formatMs(prepareMs)}</strong></span>}
-        {agentMs != null && <span>Agent 执行 <strong>{formatMs(agentMs)}</strong></span>}</div>
-      <div className="timing-view" role="group" aria-label="耗时视图">
-        <button aria-pressed={!flame} onClick={() => setFlame(false)}>阶段</button>
-        <button aria-pressed={flame} onClick={() => setFlame(true)}>火焰图</button>
+      <div>{t.fullTrace} <strong>{formatMs(elapsedMs)}</strong>
+        {prepareMs != null && <span>{t.setup} <strong className="prepare">{formatMs(prepareMs)}</strong></span>}
+        {agentMs != null && <span>{t.agentExec} <strong>{formatMs(agentMs)}</strong></span>}</div>
+      <div className="timing-view" role="group" aria-label={t.timingView}>
+        <button aria-pressed={!flame} onClick={() => setFlame(false)}>{t.stages}</button>
+        <button aria-pressed={flame} onClick={() => setFlame(true)}>{t.flame}</button>
       </div>
     </div>
     {flame ? <RunTrace spans={[...groups, ...steps]} elapsedMs={elapsedMs} /> : <>
@@ -44,19 +45,19 @@ export function AgentStatus({ spans, duration }: { spans: Timing[]; duration: nu
         const children = steps.filter(s => s.parentId === g.id);
         return <details className="stage" data-kind={g.kind} key={g.id}>
           <summary>
-            <i aria-hidden="true" /><span>{g.name}{g.status === "error" && <b className="failed"> · 异常</b>}</span>
+            <i aria-hidden="true" /><span>{g.name}{g.status === "error" && <b className="failed"> · {t.error}</b>}</span>
             <strong>{formatMs(lengthMs(g))}</strong>
             <span className="share">{Math.round(lengthMs(g) / scale * 100)}%</span>
           </summary>
           <div className="steps">
-            <div><span>步骤</span><span>开始</span><span>耗时</span></div>
+            <div><span>{t.step}</span><span>{t.start}</span><span>{t.duration}</span></div>
             <ol>{children.map(s => <Step key={s.id} span={s} steps={steps} />)}</ol>
-            {!children.length && "没有更细的步骤"}
+            {!children.length && t.noSteps}
           </div>
         </details>;
       })}
     </>}
     {duration != null && elapsedMs !== duration &&
-      <div className="timing-note">榜单记录 {formatMs(duration)}，完整轨迹含收尾。</div>}
+      <div className="timing-note">{t.timingNote(formatMs(duration))}</div>}
   </section>;
 }

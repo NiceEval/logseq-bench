@@ -6,6 +6,16 @@ Use `pnpm build` and `pnpm preview` to inspect the static site. Serve all of
 Run `pnpm run test:site` to check the static comparison, every page title or
 journal date, tag names, browser dependencies and excluded runtime files.
 
+## Interface languages
+
+The dashboard, traces and evaluation graph share one header. Existing paths
+use Chinese. Their English equivalents live under `/en/` within the site base.
+The language link keeps the current page, query and fragment. Each page sets
+the HTML language at build time. Client components use that language for UI
+labels, formatting and accessibility text. Both languages use the same
+published data, trace JSON and Logseq export. Keep prompts, check labels,
+messages, commands, output and notebook content in the original language.
+
 ## Results
 
 The version tab compares the two releases and the pinned LUI revision
@@ -16,7 +26,8 @@ the trace page. Group by run ID before scoring, never merge attempts across
 runs. Only complete, independently executed runs rank. A partial run still
 links to its published attempts. Do not request history, include controls,
 or publish unreviewed logs, diagnostics or inspection locators.
-The notebook loads only when its section enters the viewport.
+All pages share the same navigation. When the selected comparison has no
+chart, the efficiency link opens the default version comparison.
 
 ### Score and efficiency chart
 
@@ -97,9 +108,10 @@ exports all pages for this copy. The process stops its own loopback worker
 and removes the copy on exit. No personal graphs or publishing account are used.
 
 The generated HTML and official static assets live in ignored
-`site/public/graph/`. The landing page links to the published notebook.
-Task links reuse the same iframe. Search, page navigation and linked
-references belong to Logseq. Follow
+`site/public/graph/`. Only the dedicated `/notebook/` page embeds
+`graph/index.html#/graph` below the site header. The dashboard and traces link to
+this page without loading the graph or the Logseq runtime. Search, page
+navigation and linked references belong to Logseq. Follow
 [Logseq's export layout](https://github.com/logseq/logseq/blob/2.0.4/deps/publishing/src/logseq/publishing/export.cljs)
 when refreshing the release. No source checkout or frontend compilation is required.
 
@@ -133,4 +145,3 @@ https://logseq.com/index.571e61c0.css. Logseq Bench is an independent project.
 
 Use the Logseq dark palette, compact page titles and page-reference links.
 Keep both comparisons above the table, using the same URL state and dashboard.
-Only the notebook section loads the published Logseq app.

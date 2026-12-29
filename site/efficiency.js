@@ -1,14 +1,14 @@
-export const metrics = {
-  cost: { key: "totalCostUsd", label: "总花销", direction: "花销更低" },
-  tokens: { key: "totalTokens", label: "总 Token", direction: "Token 更少" },
-  speed: { key: "totalDurationMs", label: "总耗时", direction: "耗时更短" },
-  agent: { key: "totalAgentMs", label: "Agent 耗时", direction: "Agent 耗时更短" },
+export const metricKeys = {
+  cost: "totalCostUsd",
+  tokens: "totalTokens",
+  speed: "totalDurationMs",
+  agent: "totalAgentMs",
 };
 
 export function availableAxes({ rows }) {
-  return Object.keys(metrics).filter(axis => rows.filter(row => {
+  return Object.keys(metricKeys).filter(axis => rows.filter(row => {
     const scores = row.history[row.selected]?.scores;
-    return Number.isFinite(scores?.total) && Number.isFinite(scores[metrics[axis].key]);
+    return Number.isFinite(scores?.total) && Number.isFinite(scores[metricKeys[axis]]);
   }).length >= 2);
 }
 

@@ -1,5 +1,7 @@
-import { availableAxes, metrics } from "./efficiency.js";
-import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } from "./score-view.js";
+import { availableAxes, metricKeys } from "./efficiency.js";
+import { formatScore, modeEarned, modeTotal, percent, scoreBar } from "./score-view.js";
+import { clientLocale, siteMessages } from "./src/i18n.ts";
+import { dashboard as t } from "./src/dashboard-messages.ts";
 
 // Runs have already been filtered by fixture and experiment on the host.
 {
@@ -15,8 +17,9 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
   let scoreMode = params.get("score") === "raw" ? "raw" : "final";
   const modeButtons = $$("#score-mode button");
 
-  const traceLink = $("nav a[href$='/traces/']");
+  const traceLink = $("#trace-link");
   const tracePath = traceLink.href;
+  const chartLink = $("nav a[href='#trends']");
   const tabs = $$(".comparison-tabs button");
   let byModel = false;
   const entries = () => byModel ? data.models : data.groups;
@@ -39,15 +42,15 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
     const raw = scores.scored ? scores.rawTotal : scores.total;
     const bar = scoreMode === "final" ? scoreBar(scores.total / 100, raw / 100) : scoreBar(value / 100);
     const earned = modeEarned(scores, scoreMode);
-    const points = earned == null ? "" : '<span class="points">' + formatScore(earned) + " / " + formatScore(scores.possible) + " 分</span>";
-    const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' + scores.zeroedByGate + " 题红线归零 · " +
-      (scoreMode === "final" ? "原始 " + percent(scores.rawTotal) : "最终 " + percent(scores.total)) + "</span>" : "";
+    const points = earned == null ? "" : '<span class="points">' + formatScore(earned) + " / " + formatScore(scores.possible) + " " + t.pointsUnit + "</span>";
+    const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' +
+      t.gateZeroed(scores.zeroedByGate, scoreMode === "final" ? t.rawPrefix + percent(scores.rawTotal) : t.finalPrefix + percent(scores.total)) + "</span>" : "";
     return '<div class="score-cell"><span class="pct">' + percent(value) + "</span>" + bar + "</div>" + points + gate;
   };
   // 耗时单元格：总耗时，阶段明细齐全时补充 Agent 执行与环境准备
   const durationCell = scores => {
     const split = Number.isFinite(scores?.totalAgentMs) && Number.isFinite(scores?.totalPrepareMs)
-      ? '<span class="split">Agent ' + formatSpeed(scores.totalAgentMs) + " · 准备 " + formatSpeed(scores.totalPrepareMs) + "</span>" : "";
+      ? '<span class="split">' + t.agentSplit(formatSpeed(scores.totalAgentMs), formatSpeed(scores.totalPrepareMs)) + "</span>" : "";
     return formatSpeed(scores?.totalDurationMs ?? null) + split;
   };
   const formatSpeed = ms => {
@@ -99,7 +102,7 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
     const scored = group().rows.some(row => selected(row)?.scores?.scored);
     $("#score-mode").hidden = !scored;
     for (const btn of modeButtons) btn.setAttribute("aria-pressed", String(btn.dataset.mode === scoreMode));
-    $("#score-axis").textContent = (scored ? scoreModes[scoreMode] : "得分率") + " ↑";
+    $("#score-axis").textContent = (scored ? (scoreMode === "raw" ? t.rawShort : t.finalShort) : t.scoreRate) + " ↑";
     const traces = new URL(tracePath);
     if (byModel) traces.searchParams.set("compare", "models");
     if (model.selectedIndex > 0) traces.searchParams.set("scope", model.value);
@@ -113,18 +116,19 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
     const rows = currentGroup.rows.map((row, i) => ({ row, i, total: total(row) }));
     rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.i - b.i);
     let rank;
-    const header = ["#", byModel ? "模型" : "Logseq", "得分", "总花销", "总 Token", "总耗时", "执行轨迹"];
+    const header = ["#", byModel ? t.model : "Logseq", t.passRate,
+      t.metrics.cost.label, t.metrics.tokens.label, t.metrics.speed.label, siteMessages[clientLocale].traces];
     $("#ranking").innerHTML = '<table><thead><tr>' + header.map(h => '<th scope="col">' + h + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(({ row, i, total }, index) => {
         if (!index || rows[index - 1].total !== total) rank = index + 1;
         const scores = selected(row)?.scores;
-        const note = total === null ? (row.history.length ? "未完整" : "-") : scoreCell(scores);
+        const note = total === null ? (row.history.length ? t.partial : "-") : scoreCell(scores);
         const color = colorFor(row, i);
         const run = selected(row) ?? row.history[0];
         const url = new URL(traceLink.href);
         if (run) url.searchParams.set("run", run.id);
-        const link = run ? '<a href="' + esc(url.pathname + url.search) + '" aria-label="查看 ' +
-          esc(row.label) + ' 的执行轨迹"><span class="ref">Trace</span></a>' : "-";
+        const link = run ? '<a href="' + esc(url.pathname + url.search) + '" aria-label="' +
+          esc(t.viewTrace(row.label)) + '"><span class="ref">Trace</span></a>' : "-";
         return '<tr data-row="' + i + '"><td>' + (total === null ? "-" : rank) + '</td><th scope="row">' +
           '<span class="dot" style="background:' + color + '"></span>' + esc(row.label) + '</th>' +
           '<td class="' + (total === null ? "pending" : "earned") + '">' + note + '</td>' +
@@ -141,7 +145,8 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
   async function plot() {
     const request = ++revision;
     const axes = availableAxes(group());
-    $("#trends").hidden = $("nav a[href='#trends']").hidden = !axes.length;
+    $("#trends").hidden = !axes.length;
+    chartLink.href = axes.length ? "#trends" : location.pathname + "#trends";
     if (!axes.length) {
       chart?.destroy();
       $("#plot-labels").replaceChildren();
@@ -155,13 +160,14 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     }
-    const { key, label, direction } = metrics[activeAxis];
+    const key = metricKeys[activeAxis];
+    const { label, direction } = t.metrics[activeAxis];
     $("#usage").textContent = direction + " →";
     // Keep the leaderboard usable while loading the chart, and skip it for single runs.
     const { renderChart } = await import("./efficiency-chart.js");
     if (request !== revision) return;
     const minutes = (activeAxis === "speed" || activeAxis === "agent") && group().rows.some(row => points(row, key) >= 60000);
-    const tick = minutes ? value => value + " 分" : formats[activeAxis];
+    const tick = minutes ? value => value + " " + t.minutes : formats[activeAxis];
     const data = group().rows.flatMap((row, i) => {
       const scores = selected(row)?.scores;
       const tr = $('#ranking tr[data-row="' + i + '"]');
@@ -172,8 +178,8 @@ import { formatScore, modeEarned, modeTotal, percent, scoreBar, scoreModes } fro
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
         x: minutes ? scores[key] / 60000 : scores[key], y, rate: scoreSummary(scores),
-        details: Object.entries(metrics).map(([axis, metric]) =>
-          ({ label: metric.label, value: formats[axis](scores[metric.key]) })),
+        details: Object.entries(metricKeys).map(([axis, scoreKey]) =>
+          ({ label: t.metrics[axis].label, value: formats[axis](scores[scoreKey]) })),
       }];
     });
     chart = renderChart(chart, data, label, tick);

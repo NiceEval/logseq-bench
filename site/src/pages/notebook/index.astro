@@ -1,0 +1,43 @@
+---
+import "../../../vendor/logseq.css";
+import "../../../layout.css";
+import Header from "../../components/Header.astro";
+import { getLocale, siteMessages } from "../../i18n";
+const locale = getLocale(Astro.url.pathname);
+const t = siteMessages[locale];
+---
+<!doctype html>
+<html lang={locale}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{t.graph} — Logseq Bench</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <Header page="notebook" />
+  <main aria-label={t.graph}>
+    <iframe src={import.meta.env.BASE_URL + "graph/index.html#/graph"} title={t.graph}></iframe>
+  </main>
+<script>
+  // Publish can stall on the initial skeleton after the frame has loaded.
+  // Give it one fresh start, without interrupting a graph or page in use.
+  const frame = document.querySelector("iframe")!;
+  function checkStartup() {
+    setTimeout(() => {
+      const doc = frame.contentDocument;
+      if (doc?.URL === frame.src && !doc.querySelector('canvas, a[href="#/all-pages"]')) {
+        frame.contentWindow?.location.reload();
+      }
+    }, 10000);
+  }
+  if (frame.contentDocument?.readyState === "complete" && frame.contentDocument.URL === frame.src) checkStartup();
+  else frame.addEventListener("load", checkStartup, { once: true });
+</script>
+</body>
+</html>
+<style>
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh }
+  main { flex: 1; min-height: 0; width: 100%; margin: 0 }
+  iframe { display: block; width: 100%; height: 100%; border: 0 }
+</style>

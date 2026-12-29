@@ -9,7 +9,7 @@ const graph = new URL("graph/", dist);
 const release = process.env.LOGSEQ_BENCH_RELEASE === "1";
 const base = release ? "/logseq-bench/" : "/";
 
-test("the landing page embeds configured targets and links to Publish and traces", () => {
+test("the landing page embeds configured targets and links to notebook and traces", () => {
   const page = readFileSync(new URL("index.html", dist), "utf8");
   const data = page.match(/<script[^>]*id="scores-data"[^>]*>(.*?)<\/script>/s);
   assert.ok(data);
@@ -19,8 +19,34 @@ test("the landing page embeds configured targets and links to Publish and traces
     assert.deepEqual(group.rows.map((row: { label: string }) => row.label),
       targets.map(target => target.label));
   }
-  assert.ok(page.match(/<iframe[^>]+>/)?.[0].includes(`src="${base}graph/index.html"`));
+  assert.ok(page.includes(`href="${base}notebook/"`));
   assert.ok(page.includes(`href="${base}traces/"`));
+});
+
+test("only the notebook page embeds the published graph", () => {
+  for (const path of ["index.html", "traces/index.html"]) {
+    const html = readFileSync(new URL(path, dist), "utf8");
+    assert.doesNotMatch(html, /<iframe\b|graph\/index\.html/);
+  }
+  const notebook = readFileSync(new URL("notebook/index.html", dist), "utf8");
+  assert.equal(notebook.match(/<iframe\b/g)?.length, 1);
+  assert.ok(notebook.includes(`src="${base}graph/index.html#/graph"`));
+});
+
+test("language routes share identical benchmark data", () => {
+  for (const path of ["", "traces/", "notebook/"]) {
+    const zh = readFileSync(new URL(path + "index.html", dist), "utf8");
+    const en = readFileSync(new URL("en/" + path + "index.html", dist), "utf8");
+    assert.match(zh, /<html\b[^>]*\slang="zh-CN"[^>]*>/);
+    assert.match(en, /<html\b[^>]*\slang="en"[^>]*>/);
+    assert.ok(zh.includes(`href="${base}en/${path}"`));
+    assert.ok(en.includes(`href="${base}${path}"`));
+    if (path !== "notebook/") {
+      const data = /<script[^>]*type="application\/json"[^>]*>(.*?)<\/script>/s;
+      assert.ok(zh.match(data)?.[1]);
+      assert.equal(en.match(data)?.[1], zh.match(data)?.[1]);
+    }
+  }
 });
 
 test("Publish includes the shared notebook and its browser dependencies", () => {
@@ -58,7 +84,7 @@ test("the published bundles batch the snapshot and defer indexing during restore
 test("release pages and trace details resolve under the same site prefix", { skip: !release }, () => {
   const page = readFileSync(new URL("traces/index.html", dist), "utf8");
   assert.ok(page.includes(`href="${base}#scores"`));
-  for (const html of [page, readFileSync(new URL("index.html", dist), "utf8")]) {
+  for (const html of [page, readFileSync(new URL("index.html", dist), "utf8"), readFileSync(new URL("notebook/index.html", dist), "utf8")]) {
     for (const [, path] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
       assert.ok(path.startsWith(base), "Escaped site prefix: " + path);
       if (path.includes("/_astro/")) assert.ok(existsSync(new URL(path.slice(base.length), dist)));

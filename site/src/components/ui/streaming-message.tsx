@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { t } from "../trace-messages";
 
 const formatting = [
   "p", "br", "strong", "em", "del", "ul", "ol", "li", "blockquote", "pre", "code",
@@ -12,29 +13,29 @@ export function CopyAction({ content, label }: { content: string; label: string 
   const [feedback, setFeedback] = useState("");
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return <button type="button" className="copy-trace" aria-label={"复制" + label} onClick={async event => {
+  return <button type="button" className="copy-trace" aria-label={label} onClick={async event => {
     const source = event.currentTarget.parentElement?.nextElementSibling;
     try {
       await navigator.clipboard.writeText(content);
-      setFeedback("已复制");
+      setFeedback(t.copied);
     } catch {
       if (source) window.getSelection()?.selectAllChildren(source);
-      setFeedback("已选中");
+      setFeedback(t.selected);
     }
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setFeedback(""), 1500);
-  }}>{feedback || "复制"}</button>;
+  }}>{feedback || t.copy}</button>;
 }
 
 export function StreamingMessage({ content, truncated }: {
   content: string; truncated?: boolean;
 }) {
-  return <article aria-label="Codex 回复">
+  return <article aria-label={t.reply}>
     <header className="tool">
-      <b>Codex{truncated && " · 消息已截断"}</b>
-      {content && <CopyAction content={content} label="消息" />}
+      <b>Codex{truncated && " · " + t.truncatedMessage}</b>
+      {content && <CopyAction content={content} label={t.copyMessage} />}
     </header>
-    <div className="reply" dir="auto">
+    <div className="reply" dir="auto" translate="no">
       <Markdown remarkPlugins={[remarkGfm]} allowedElements={formatting} unwrapDisallowed>{content}</Markdown>
     </div>
   </article>;
@@ -44,7 +45,7 @@ export function StreamingMessage({ content, truncated }: {
 export function UserPrompt({ label, prompt }: { label: string; prompt?: string }) {
   return <>
     <header className="tool"><b>{label}</b>
-      {prompt && <CopyAction content={prompt} label="消息" />}</header>
-    <p>{prompt ?? "题面未核实"}</p>
+      {prompt && <CopyAction content={prompt} label={t.copyMessage} />}</header>
+    {prompt ? <p lang="zh-CN" translate="no">{prompt}</p> : <p>{t.unverified}</p>}
   </>;
 }

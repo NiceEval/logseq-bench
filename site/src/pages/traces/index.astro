@@ -4,11 +4,16 @@ import "../../../layout.css";
 import "../../../dashboard.css";
 import "../../../traces.css";
 import Header from "../../components/Header.astro";
+import { getHome, getLocale } from "../../i18n.ts";
+import { traceListMessages } from "../../trace-list-messages.ts";
 import { availableAxes } from "../../../efficiency.js";
 import { comparisons, targets } from "../../../scores.js";
 import { publicSummary, readTraces } from "../../../traces.js";
 import { prompts } from "../../../../src/cases.ts";
 import { lui } from "../../../../src/runtime.ts";
+const locale = getLocale(Astro.url.pathname);
+const t = traceListMessages[locale];
+const leaderboard = getHome(locale) + "#scores";
 const records = (await readTraces()).map(publicSummary);
 const { groups, models } = comparisons(records);
 const chartScopes = [...groups, ...models].filter(group => availableAxes(group).length)
@@ -20,44 +25,44 @@ const index = JSON.stringify({
 }).replaceAll("<", "\\u003c");
 ---
 <!doctype html>
-<html lang="zh-CN">
+<html lang={locale}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>执行轨迹 — Logseq Bench</title>
+  <title>{t.title} — Logseq Bench</title>
   <link rel="icon" href="data:,">
 </head>
 <body>
-  <Header traces />
+  <Header page="traces" />
   <main id="traces">
-    <a id="back" href={import.meta.env.BASE_URL + "#scores"}>← 返回排行榜</a>
+    <a id="back" href={leaderboard}>← {t.back}</a>
     <div class="trace-heading">
-      <h1>执行轨迹 <span>Agent Trace</span></h1>
-      {records.length > 0 && <label>实验<select id="experiment"></select></label>}
+      <h1>{t.title}{locale === "zh-CN" && <span>Agent Trace</span>}</h1>
+      {records.length > 0 && <label>{t.experiment}<select id="experiment"></select></label>}
     </div>
     {records.length ? (
       <>
-        <section class="surface" aria-label="实验结果">
+        <section class="surface" aria-label={t.results}>
           <div id="summary"></div>
-          <div id="filters" class="trace-filters" role="group" aria-label="筛选结果"></div>
+          <div id="filters" class="trace-filters" role="group" aria-label={t.filterLabel}></div>
           <div id="evals"></div>
         </section>
         <dialog id="trace-dialog" aria-labelledby="trace-title">
           <div class="dialog-header">
             <div><h2 id="trace-title"></h2><div id="trace-meta"></div></div>
-            <button id="dismiss" aria-label="关闭轨迹" type="button">×</button>
+            <button id="dismiss" aria-label={t.close} type="button">×</button>
           </div>
           <div id="trace-body" aria-live="polite"></div>
         </dialog>
       </>
     ) : (
       <section class="surface empty">
-        <h2>暂无可展示的执行轨迹</h2>
-        <p>完成一次 Codex 评测后，重新构建站点即可查看逐题记录。</p>
-        <a href={import.meta.env.BASE_URL + "#scores"}>返回排行榜 →</a>
+        <h2>{t.empty}</h2>
+        <p>{t.emptyHint}</p>
+        <a href={leaderboard}>{t.back} →</a>
       </section>
     )}
-    <noscript>请启用 JavaScript 查看执行轨迹。</noscript>
+    <noscript>{t.noScript}</noscript>
   </main>
   <script type="application/json" id="trace-index" is:inline set:html={index}></script>
   <script>
