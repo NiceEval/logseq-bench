@@ -37,8 +37,8 @@ header{max-width:1330px}
 #plot circle{fill:var(--active);stroke:#01222a;stroke-width:2}
 #plot .mark{fill:var(--active);font-weight:600}
 #plot span{position:absolute;margin:0 0 4px 30px;background:#002b36;padding:6px 12px;color:var(--link);font-size:14px}
-#cases,#graph,#method,footer{max-width:none;margin-top:58px}
-#cases h2,#graph h2,#method h2{font-size:27px}
+#cases,#graph,footer{max-width:none;margin-top:58px}
+#cases h2,#graph h2{font-size:27px}
 #cases>p,#graph>p{margin-bottom:18px;font-size:15px}
 #tasks summary em{margin-left:auto;font-size:14px;font-style:normal;color:var(--muted);white-space:nowrap}
 #tasks summary:before{margin-left:0}
@@ -89,12 +89,12 @@ nav{order:3;display:flex;justify-content:space-between;width:100%;gap:5px;font-s
 #ranking thead th:nth-child(n+4) span{display:block}
 #ranking thead th{height:47px}
 #ranking small{letter-spacing:-.5px}
-#cases,#graph,#method,footer{margin-top:38px}
+#cases,#graph,footer{margin-top:38px}
 .inspect-head{align-items:flex-start;flex-wrap:wrap}
 .inspect-head>div{gap:6px;flex-wrap:wrap;max-width:100%}
 #tasks summary{gap:9px}
 #tasks summary em{font-size:12px}
-#cases h2,#graph h2,#method h2{font-size:23px}
+#cases h2,#graph h2{font-size:23px}
 #cases>p,#graph>p{font-size:14px}
 }
 @media(max-width:470px){

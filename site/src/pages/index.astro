@@ -6,7 +6,7 @@ import logo from "../../vendor/logseq.png";
 import { atlas } from "../../../evals/fixtures/vault.ts";
 import Results from "../components/Results.astro";
 import Graph from "../components/Graph.astro";
-import Method from "../components/Method.astro";
+import RunDialog from "../components/RunDialog.astro";
 ---
 <!doctype html>
 <html lang="zh-CN">
@@ -20,7 +20,7 @@ import Method from "../components/Method.astro";
 <body>
 <header id="top">
   <a href="#top" class="brand"><img class="app-logo-link" src={logo.src} width="32" height="32" alt="">Logseq Bench</a>
-  <nav aria-label="站点导航"><a href="#scores">排行榜</a><a href="#trends">版本趋势</a><a href="#cases">任务</a><a href="#graph">图谱</a><a href="#method">方法</a></nav>
+  <nav aria-label="站点导航"><a href="#scores">排行榜</a><a href="#trends">版本趋势</a><a href="#cases">任务</a><a href="#graph">图谱</a></nav>
   <button class="run bg-logseq-600 rounded-lg" data-run><span aria-hidden="true">›_</span> 运行评测</button>
 </header>
 <main>
@@ -31,8 +31,8 @@ import Method from "../components/Method.astro";
   </section>
   <Results />
   <Graph />
-  <Method />
 </main>
+<RunDialog />
 <footer>
   <span>Logseq Bench · 独立评测项目</span>
   <a href="https://github.com/logseq/logseq/tree/2.0.4">Logseq 源码与许可 ↗</a>

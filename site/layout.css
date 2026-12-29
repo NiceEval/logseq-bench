@@ -6,7 +6,7 @@ button,input{background:none;border:none;color:inherit;font:inherit}
 a:hover,button:hover{opacity:.8}
 :focus-visible{outline:2px solid var(--active);outline-offset:3px}
 svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-header,nav,.brand,footer,.run,.row,summary{display:flex;align-items:center}
+header,nav,.brand,footer,.run,summary{display:flex;align-items:center}
 header{max-width:1536px;margin:auto;padding:15px 3%;gap:48px}
 .brand{gap:17px;font-size:19px;font-weight:650;letter-spacing:-.4px}
 nav{gap:32px;font-size:15px;color:var(--muted)}
@@ -25,18 +25,16 @@ footer{flex-wrap:wrap}
 .section{margin:92px auto 0}
 h2{font-size:32px;letter-spacing:-.025em}
 .section p,dialog p{color:var(--muted);margin:11px 0 25px;line-height:1.85}
-#tasks details,.row{border-top:1px solid var(--line)}
-#tasks details:last-child,.row:last-child{border-bottom:1px solid var(--line)}
-#tasks summary,.row{padding:20px 2px;gap:26px}
+#tasks details{border-top:1px solid var(--line)}
+#tasks details:last-child{border-bottom:1px solid var(--line)}
+#tasks summary{padding:20px 2px;gap:26px}
 #tasks summary:before{order:3;margin-left:auto}
 #tasks summary strong{min-width:110px;font-weight:550}
-#tasks summary span,.num,.row code{color:var(--link)}
+#tasks summary span,.num{color:var(--link)}
 #tasks summary span{font-size:14px}
 #tasks article{margin:0 0 22px 44px;max-width:720px}
 #tasks article a{color:var(--active);font-size:14px}
-.row>*:first-child{flex:1}
-.row{font-size:15px}
-.row span,.note{font-size:14px;color:var(--muted)}
+.note{font-size:14px;color:var(--muted)}
 footer{gap:28px;margin:88px auto 0;padding:26px 0 44px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
 footer span{margin-right:auto}
 dialog{width:min(550px,94%);padding:28px}
@@ -50,7 +48,7 @@ header{padding:14px 4%;gap:20px}
 nav{display:none}
 .brand{font-size:17px}
 .section{margin-top:58px}
-#tasks summary,.row{gap:12px;font-size:14px}
+#tasks summary{gap:12px;font-size:14px}
 #tasks summary strong{min-width:0}
 #tasks summary span{font-size:12px;flex:1}
 #tasks article{margin-left:0}

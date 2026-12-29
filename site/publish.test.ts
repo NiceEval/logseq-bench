@@ -18,8 +18,9 @@ test("the landing page contains one comparison and links to Publish", () => {
       ["2.0.3", "2.0.4", "LUI · " + lui.revision]);
   }
   assert.match(page, /<iframe[^>]*src="\/graph\/index.html#\/page\/Atlas"/);
-  assert.equal(page.match(/>内置 CLI</g)?.length, 3);
-  assert.ok(page.includes("logseq.cli.*"));
+  assert.doesNotMatch(page, /如何比较版本|查看运行命令|id="method"|href="#method"/);
+  assert.equal(page.match(/<button[^>]*data-run/g)?.length, 1);
+  assert.match(page, /<dialog[^>]*id="run".*?pnpm run bench.*?<\/dialog>/s);
   assert.doesNotMatch(page, /首次打开时|原生桌面 API|Skill A\/B|personal-v2|id="network"|window\.logseq_db/);
 });
 

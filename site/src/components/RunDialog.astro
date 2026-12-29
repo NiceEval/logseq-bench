@@ -1,0 +1,28 @@
+---
+const commands = [
+  ["检查两个发布版", "pnpm run smoke:versions"],
+  ["验证 LUI 云机安装", "pnpm run smoke:lui"],
+  ["预览三个实验", "pnpm run plan"],
+  ["运行全部评测", "pnpm run bench"],
+];
+---
+<dialog id="run" class="bg-logseq-700">
+  <form method="dialog"><button aria-label="关闭">×</button></form>
+  <h2>运行评测</h2><p>在 logseq-bench 根目录使用 Node 24.15+ 和 pnpm。</p>
+  <div id="commands">{commands.map(([label, cmd]) => <>{label}<div><code>{cmd}</code><button>复制</button></div></>)}</div>
+  <p class="note">云机验证需要 INSTABOX_API_KEY。LUI 首次下载需要已登录的 gh。模型对比还需配置 CODEX_API_KEY 和 CODEX_BASE_URL，会产生调用费用。</p>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("#run")!;
+  document.querySelector("[data-run]")!.addEventListener("click", () => dialog.showModal());
+  document.querySelectorAll("#commands button").forEach(button => button.addEventListener("click", async () => {
+    const code = button.previousElementSibling!;
+    try {
+      await navigator.clipboard.writeText(code.textContent ?? "");
+      button.textContent = "已复制";
+    } catch {
+      window.getSelection()?.selectAllChildren(code);
+      button.textContent = "已选中";
+    }
+  }));
+</script>
