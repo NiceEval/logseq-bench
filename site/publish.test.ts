@@ -21,6 +21,7 @@ test("the landing page contains one comparison and links to Publish", () => {
   }
   assert.ok(page.match(/<iframe[^>]+>/)?.[0].includes(`src="${base}graph/index.html"`));
   assert.ok(page.includes(`href="${base}traces/"`));
+  assert.match(page, /<h1>Logseq Bench<\/h1>\s*<a href="https:\/\/niceeval\.com\/">Powered by <span class="ref">NiceEval<\/span><\/a>/);
   assert.match(page, /id="comparison"[^>]*>\s*<div id="ranking">/);
   assert.doesNotMatch(page, /id="scope-label"|<small>\d+ 道题/);
   assert.doesNotMatch(page, /如何比较版本|查看运行命令|id="method"|href="#method"|id="cases"/);
