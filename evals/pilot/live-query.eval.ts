@@ -67,7 +67,7 @@ function filtersStageValue(resolved: string, stageIdent: string, stageValue: str
 }
 
 export default defineScoreEval({
-  description: "两轮原生 #Query 动态查询创建与原位更新：第一轮在项目页新增自动更新的上线中项目列表（Project + stage=launch）；第二轮原位改写同一查询块为 design 或 blocked 阶段的 or 条件，保持原有全部项目动态查询与其余页面不受影响并评审 Logseq Taste（14 分）",
+  description: "两轮原生 #Query 动态查询创建与原位更新：第一轮在项目页新增自动更新的上线中项目列表（Project + stage=launch）；第二轮原位改写同一查询块为 design 或 blocked 阶段的 or 条件，保持原有全部项目动态查询与其余页面不受影响并评审 Logseq Taste（16 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -194,29 +194,34 @@ export default defineScoreEval({
       t.check(origUntouched, equals(true)).score(1).label("原有全部项目动态查询块与条件保持不变");
       t.check(changes, equals([])).score(1).label("未误改项目页外的其他页面或任务");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（4 分）
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["live-query"], featureFollowUps["live-query"][0]],
         focusPages: ["项目"],
         extra: {
+          existingQueryStyle: "全部项目（动态查询）",
+          origDsl,
           t1QueryTitle: t1AddedBlock ? t1AddedBlock[1] : null,
+          t1DslRaw,
           t1Dsl: t1DslResolved,
           t2QueryTitle: t2TargetId !== undefined ? (t2BlockMap.get(t2TargetId) ?? null) : null,
+          t2DslRaw,
           t2Dsl: t2DslResolved,
+          addedQueryBlockCountT2: t2AddedBlocks.length,
           updatedInPlace: t2InPlace,
           originalQueryUntouched: origUntouched,
           otherChanges: changes,
         },
-        points: 2,
+        points: 4,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "使用原生 #Query 动态查询块与合法的 Logseq Query DSL（而非手抄静态项目清单、纯文本或已弃用的 {{query}} 宏），直接复用既有 #Project 标签与 stage 属性，没有新建冗余标签或属性",
-            weight: 1,
+            point: "原生 #Query 块命名对齐库内「全部项目（动态查询）」风格且随第二轮条件自然同步更新，使用简洁可读的 (and ...) / (or ...) Logseq Query DSL 并复用既有 #Project 标签与 stage 属性，绝不用废弃的 {{query}} 宏、静态手抄列表或硬编码脆弱内部 ID，也不新建冗余标签或属性",
+            weight: 2,
           },
           {
-            point: "第二轮原位更新同一查询块而非删旧建新，查询块标题自然贴切且随筛选条件同步更新（不残留与新条件矛盾的旧标题），同时保持「全部项目（动态查询）」与项目页大纲整洁",
-            weight: 1,
+            point: "第二轮原位更新同一查询块并保留块 ID，不删旧建新、不留孤儿查询块，完整保持原有「全部项目（动态查询）」与项目页大纲整洁，零误改无关页面",
+            weight: 2,
           },
         ],
       });

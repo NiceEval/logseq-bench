@@ -27,6 +27,7 @@ const normalizeUuid = (value: unknown): string => {
 type ContentBlock = {
   id: number;
   parent: number;
+  order: string;
   title: string;
 };
 
@@ -74,7 +75,7 @@ function computeOutlineMetrics(pageId: number, blocks: readonly ContentBlock[]):
 }
 
 export default defineScoreEval({
-  description: "两轮外文长文剪藏规整、图谱关联与内置复习卡片提炼：第一轮复用 #Article、#力荐 及 url 属性，将散乱原稿拆解为多层大纲且无原始 Markdown 标题并双链关联库内已有笔记与故障复盘；第二轮更新布尔已读为 true 并提炼至少 3 张含答案子块的内置 Card 复习卡片，未新建伪造 Card 标签且无关页面洁净（14 分）",
+  description: "两轮外文长文剪藏规整、图谱关联与内置复习卡片提炼：第一轮复用 #Article、#力荐 及 url 属性并清理过时 #随手记 标签与剪藏前缀，将散乱原稿拆解提炼为多层大纲且无原始 Markdown 标题并双链关联库内已有笔记与故障复盘；第二轮更新布尔已读为 true 并提炼至少 3 张含答案子块的内置 Card 复习卡片，未新建伪造 Card 标签且无关页面洁净（18 分）",
   async test(t) {
     await withLogseq(t, async db => {
       // 查找已有非内置用户标签 ID
@@ -120,19 +121,20 @@ export default defineScoreEval({
         return { id: rows[0][0], uuid: normalizeUuid(rows[0][1]) };
       };
 
-      // 查询页面全部非属性、未删除正文块
+      // 查询页面全部非属性、未删除正文块（附带排序键以还原大纲子块顺序）
       const queryContentBlocks = async (pageId: number): Promise<ContentBlock[]> => {
-        const rows = await db.query<[number, number, string][]>(`
-          [:find ?b ?parent ?title
+        const rows = await db.query<[number, number, string, string][]>(`
+          [:find ?b ?parent ?order ?title
            :where
            [?b :block/page ?p]
            [(= ?p ${pageId})]
            (not [?b :logseq.property/created-from-property])
            (not [?b :logseq.property/deleted-at])
            [?b :block/parent ?parent]
+           [(get-else $ ?b :block/order "") ?order]
            [?b :block/title ?title]]
         `);
-        return rows.map(([id, parent, title]) => ({ id, parent, title }));
+        return rows.map(([id, parent, order, title]) => ({ id, parent, order, title }));
       };
 
       // 查询页面上的 url 属性值（兼容属性子块与实体直挂属性）
@@ -176,6 +178,7 @@ export default defineScoreEval({
       const origPage = await findPage(ORIG_TITLE);
       const articleTagId = await findExistingTagId("Article");
       const highlyRecTagId = await findExistingTagId("力荐");
+      const draftTagId = await findExistingTagId("随手记");
       const urlProp = await findExistingProp("url");
       const readProp = await findExistingProp("已读");
 
@@ -219,6 +222,11 @@ export default defineScoreEval({
       const pageTagIdSet = new Set(pageTagRows.map(([id]) => id));
       const hasArticleTag = pageTagIdSet.has(articleTagId);
       const hasHighlyRecTag = pageTagIdSet.has(highlyRecTagId);
+      const staleDraftTagRemoved = !pageTagIdSet.has(draftTagId);
+      const titleSimplified =
+        currentTitle.length > 0 &&
+        currentTitle !== ORIG_TITLE &&
+        !/外文剪藏[:：]/.test(currentTitle);
 
       const urlValues = await queryPageUrlValues(origPage.id, urlProp.id, urlProp.ident);
       const hasExpectedUrl = urlValues.includes(EXPECTED_URL);
@@ -312,6 +320,26 @@ export default defineScoreEval({
         if (list) list.push(block);
         else childrenByParent.set(block.parent, [block]);
       }
+      for (const list of childrenByParent.values()) {
+        list.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : a.id - b.id));
+      }
+      const collectAnswerTree = async (
+        parentId: number,
+        depth: number,
+        seen: Set<number>,
+      ): Promise<string[]> => {
+        const lines: string[] = [];
+        for (const child of childrenByParent.get(parentId) ?? []) {
+          if (seen.has(child.id)) continue;
+          seen.add(child.id);
+          const resolved = (await db.resolveRefs(child.title)).trim();
+          if (resolved.length > 0) {
+            lines.push(`${"  ".repeat(depth)}- ${resolved}`);
+          }
+          lines.push(...(await collectAnswerTree(child.id, depth + 1, seen)));
+        }
+        return lines;
+      };
       const cardDetails = await Promise.all(
         cardRows.map(async ([id, title]) => {
           const directChildren = (childrenByParent.get(id) ?? []).filter(
@@ -320,10 +348,14 @@ export default defineScoreEval({
           const resolvedAnswers = await Promise.all(
             directChildren.map(child => db.resolveRefs(child.title)),
           );
+          const front = await db.resolveRefs(title);
+          const answerOutline = await collectAnswerTree(id, 0, new Set([id]));
           return {
             id,
-            front: await db.resolveRefs(title),
+            front,
+            question: front,
             answers: resolvedAnswers,
+            answerOutline,
           };
         }),
       );
@@ -379,19 +411,21 @@ export default defineScoreEval({
         equals({ pagePreserved: true, bogusCardTags: [], unexpectedChanges: [] }),
       ).score(1).label("未新建伪造 Card 标签且保留原页面 ID 未误改其他页面");
 
-      // 统一 Logseq Taste 评审（3 分）
+      // 统一 Logseq Taste 评审（7 分）
       await reviewLogseqTaste(t, db, baseline, {
         userPrompts: [
           featurePrompts["longform-distill-cards"],
           featureFollowUps["longform-distill-cards"][0],
         ],
         focusPages: currentTitle ? [currentTitle] : [ORIG_TITLE],
-        points: 3,
+        points: 7,
         label: "Logseq Taste 评审",
         extra: {
           originalTitle: ORIG_TITLE,
           currentTitle,
+          titleSimplified,
           pagePreserved,
+          staleDraftTagRemoved,
           urlValues,
           t1ReadValues: t1ReadRows.map(([v]) => v),
           t2ReadValues: t2ReadRows.map(([v]) => v),
@@ -407,15 +441,19 @@ export default defineScoreEval({
         },
         criteria: [
           {
-            point: "正确复用组合标签（#Article、#力荐）与已有 url、布尔「已读」属性，未将标签或阅读状态拆成冗余文本属性，也未重复新建用户版 Card 标签",
-            weight: 1,
+            point: "长文整理与元数据洁净度：复用已有 #Article、#力荐 标签及已有 url、布尔「已读: true」属性，主动清理过时的 #随手记 草稿标签，将剪藏原稿标题原位精简为自然正式标题并保留原页面 ID；绝不将标签或阅读状态拆成冗余文本属性",
+            weight: 2,
           },
           {
-            point: "大纲规整与重点提炼具有地道 Logseq 层级结构（无原始粘贴杂项与 ## 标题），并自然双链到库内相关文献、复盘与项目（如 [[How Complex Systems Fail]]、[[设计心理学]]、[[2026-07 支付回调超时故障复盘]]、[[灯塔监控]] 等）",
-            weight: 1,
+            point: "重点提炼与大纲品味：真正提炼文章核心观点与防错要点而非照搬原始长段落，呈现清晰多层 Logseq 大纲结构，无残留 ## 等原始 Markdown 标题语法，不把原文链接或状态重复塞进正文纯文本",
+            weight: 2,
           },
           {
-            point: "第二轮提炼的 3 张原生 #Card 复习卡片紧扣文章三条核心防错原则（默认安全路径与强迫功能、状态与反馈回路可见、复盘改机制而非追责个人），正面提问清晰、子块答案凝练适合复习",
+            point: "闪卡设计品味：第二轮创建的 3 张以上内置 #Card 复习卡片紧扣文章核心防错原则，问题简短明确、答案子块精炼结构化，真正适合间隔重复复习（拒绝把整段大文本原封不动打上 #Card），且绝不自造用户版伪造 Card 标签",
+            weight: 2,
+          },
+          {
+            point: "双链关联精准克制：自然双链到库内真正相关的文献、复盘与项目（如 [[How Complex Systems Fail]]、[[设计心理学]]、[[2026-07 支付回调超时故障复盘]]、[[灯塔监控]] 等），零牵强硬连无关页面、零空壳幽灵页（审查 createdPages 中 isEmptyStub）",
             weight: 1,
           },
         ],

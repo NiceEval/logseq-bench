@@ -68,7 +68,7 @@ const inspectTemplateOutline = (blocks: readonly TreeBlock[]) => {
 };
 
 export default defineScoreEval({
-  description: "两轮模板生命周期：第一轮创建关联内置 Template 类的故障复盘模板、通过 template-applied-to 绑定已有 #Postmortem/#复盘笔记 或干净的 #故障复盘 标签并建立三节大纲；第二轮原位在「改进项」下补齐责任人与截止时间、按模板新建「2026-12 离线队列积压复盘」页、保持原周报模板未动并评审 Logseq Taste（12 分）",
+  description: "两轮模板生命周期：第一轮创建关联内置 Template 类的故障复盘模板、通过 template-applied-to 绑定已有 #Postmortem/#复盘笔记 或干净的 #故障复盘 标签并建立三节大纲；第二轮原位在「改进项」下补齐责任人与截止时间、按模板新建「2026-12 离线队列积压复盘」页、保持原周报模板未动并评审 Logseq Taste（16 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -98,6 +98,23 @@ export default defineScoreEval({
           .map(([id, title]) => ({ id, title }))
           .sort((a, b) => a.id - b.id);
       };
+
+      const queryAllPages = () => db.query<[number, string][]>(`
+        [:find ?p ?title
+         :where
+         [?p :block/name]
+         (not [?p :logseq.property/built-in? true])
+         (not [?p :block/journal-day])
+         (not [?p :logseq.property/deleted-at])
+         [?p :block/title ?title]]
+      `);
+
+      const queryAllPropertyIds = () => db.query<[number][]>(`
+        [:find ?p
+         :where
+         [?p :block/tags :logseq.class/Property]
+         (not [?p :logseq.property/deleted-at])]
+      `);
 
       const queryAppliedTo = async (tplId: number): Promise<number[]> => {
         const rows = await db.query<[number][]>(`
@@ -209,6 +226,7 @@ export default defineScoreEval({
         .find((tag): tag is TagEntity => tag !== undefined);
       const tplBlocksT1 = tplT1 ? await querySubtree(tplT1.id) : [];
       const tplOutlineT1 = inspectTemplateOutline(tplBlocksT1);
+      const pageIdsAfterT1 = new Set((await queryAllPages()).map(([id]) => id));
 
       // 评估第一轮（4 分）
       t.check(tplT1, isDefined()).score(1).label("创建故障复盘模板并关联 Template 标签");
@@ -242,23 +260,64 @@ export default defineScoreEval({
       );
       const tplBlocksT2 = tplT2 ? await querySubtree(tplT2.id) : [];
       const tplOutlineT2 = inspectTemplateOutline(tplBlocksT2);
+      const tplHostPage = tplT2 ? await queryHostPage(tplT2.id) : undefined;
 
-      const postmortemPages = await db.query<[number][]>(`
-        [:find ?p
-         :where
-         [?p :block/name]
-         (not [?p :logseq.property/deleted-at])
-         [?p :block/title "2026-12 离线队列积压复盘"]]
-      `);
-      const postmortemPageId = postmortemPages[0]?.[0];
-      const postmortemTagIds = postmortemPageId !== undefined
-        ? (await db.query<[number][]>(`
-            [:find ?t
-             :where
-             [?p :block/tags ?t]
-             [(= ?p ${postmortemPageId})]]
-          `)).map(([id]) => id)
-        : [];
+      // 动态发现第二轮新建的故障复盘页（兼容标题标点或空格的细微差异，优先匹配含「离线队列积压」/「2026-12」或带复盘标签的新建页）
+      const [allPagesT2, propIdRowsT2] = await Promise.all([
+        queryAllPages(),
+        queryAllPropertyIds(),
+      ]);
+      const excludedIds = new Set<number>([
+        ...tagsT2.map(tag => tag.id),
+        ...propIdRowsT2.map(([id]) => id),
+        ...templatesT2.map(tpl => tpl.id),
+      ]);
+      type PostmortemCandidate = {
+        id: number;
+        title: string;
+        tagIds: number[];
+        score: number;
+      };
+      const postmortemCandidates: PostmortemCandidate[] = [];
+      for (const [id, title] of allPagesT2) {
+        if (tasteBaseline.pageIds.has(id) || excludedIds.has(id)) continue;
+        const trimmedTitle = title.trim();
+        const isExactTitle = trimmedTitle === "2026-12 离线队列积压复盘";
+        const hasExactTopic = /离线队列积压/.test(trimmedTitle);
+        const hasLooseTopic = /离线队列|队列积压/.test(trimmedTitle);
+        const hasDate = /2026[-/.年\s]?12/.test(trimmedTitle);
+        if (tplHostPage !== undefined && id === tplHostPage.id && !hasExactTopic && !hasLooseTopic && !hasDate) {
+          continue;
+        }
+        const tagIds = (await db.query<[number][]>(`
+          [:find ?t
+           :where
+           [?p :block/tags ?t]
+           [(= ?p ${id})]]
+        `)).map(([tid]) => tid);
+        const hasBoundTag = boundTagT2 !== undefined && tagIds.includes(boundTagT2.id);
+        const hasAcceptedTag = tagIds.some(tid => acceptedTagIdsT2.has(tid));
+        const createdInT2 = !pageIdsAfterT1.has(id);
+        const qualifies =
+          isExactTitle
+          || hasExactTopic
+          || hasDate
+          || (createdInT2 && (hasBoundTag || hasAcceptedTag || hasLooseTopic));
+        if (!qualifies) continue;
+        const score =
+          (isExactTitle ? 100 : 0)
+          + (hasExactTopic ? 40 : (hasLooseTopic ? 20 : 0))
+          + (hasDate ? 20 : 0)
+          + (hasBoundTag ? 15 : 0)
+          + (hasAcceptedTag ? 10 : 0)
+          + (createdInT2 ? 10 : 0)
+          + (/复盘|postmortem/i.test(trimmedTitle) ? 5 : 0);
+        postmortemCandidates.push({ id, title, tagIds, score });
+      }
+      postmortemCandidates.sort((a, b) => b.score - a.score || a.id - b.id);
+      const postmortemPage = postmortemCandidates[0];
+      const postmortemPageId = postmortemPage?.id;
+      const postmortemTagIds = postmortemPage?.tagIds ?? [];
       const postmortemTaggedT2 = Boolean(
         postmortemPageId !== undefined
         && (boundTagT2 !== undefined
@@ -278,8 +337,8 @@ export default defineScoreEval({
           === JSON.stringify([...weeklyAppliedBefore].sort((a, b) => a - b))
         && JSON.stringify(weeklyOutlineAfter) === JSON.stringify(weeklyOutlineBefore);
 
-      const tplHostPage = tplT2 ? await queryHostPage(tplT2.id) : undefined;
       const ignorePageSet = new Set<string>(["故障复盘", "2026-12 离线队列积压复盘"]);
+      if (postmortemPage?.title) ignorePageSet.add(postmortemPage.title);
       if (tplT2?.title) ignorePageSet.add(tplT2.title);
       if (tplHostPage && !tasteBaseline.pageIds.has(tplHostPage.id)) {
         ignorePageSet.add(tplHostPage.title);
@@ -305,10 +364,10 @@ export default defineScoreEval({
         equals({ weeklyIntact: true, otherChanges: [] }),
       ).score(1).label("原有周报模板及其他页面未被误改");
 
-      // Logseq Taste 评审（3 分）
+      // Logseq Taste 评审（7 分）
       const focusPages = [
         ...(tplT2?.title ? [tplT2.title] : []),
-        "2026-12 离线队列积压复盘",
+        postmortemPage?.title ?? "2026-12 离线队列积压复盘",
         "周报模板",
       ];
       await reviewLogseqTaste(t, db, tasteBaseline, {
@@ -321,24 +380,26 @@ export default defineScoreEval({
           templateTitle: tplT2?.title ?? null,
           templatePreservedInPlace: tplPreservedT2,
           templateOutline: tplBlocksT2.map(b => b.title),
+          postmortemPageTitle: postmortemPage?.title ?? null,
+          postmortemTagged: postmortemTaggedT2,
           postmortemOutline: postmortemBlocksT2.map(b => b.title),
           weeklyIntact,
           otherChanges,
         },
-        points: 3,
+        points: 7,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "优先复用库内已有的 #Postmortem 或 #复盘笔记 标签来绑定故障复盘模板，避免重复造同义标签（直接优雅复用 #Postmortem/#复盘笔记 得分最高；若另建 #故障复盘 则应保持干净克制或继承自 #Postmortem，不应制造混乱重复标签）",
-            weight: 1,
+            point: "模板与标签复用品味——优先复用库里已有的 #Postmortem 或 #复盘笔记 标签而非另造重复标签，遵循库内「周报模板」范式使用原生 #Template 并通过 template-applied-to 正确绑定",
+            weight: 3,
           },
           {
-            point: "遵循库内「周报模板」范式使用原生 #Template 与 template-applied-to 自动带出机制，模板大纲层级清晰（影响范围、根因、改进项及其下的责任人与截止时间结构简洁实用，无空洞套话）",
-            weight: 1,
+            point: "模板大纲可复用性——三节（影响范围、根因、改进项）及改进项下的责任人/截止时间层级清晰可复用、简洁实用，绝不把具体某次故障（如 2026-12 离线队列积压）的特定数据硬编码进模板本身",
+            weight: 2,
           },
           {
-            point: "第二轮原位更新模板并在「2026-12 离线队列积压复盘」中完整按模板展开，保持原有「周报模板」与库内既有复盘笔记整洁无污染",
-            weight: 1,
+            point: "第二轮原位演进模板并干净展开新复盘页、零误改周报模板与无关页面（保留原模板 ID 未删旧建新，新复盘页标题自然贴切且完整展开更新后的模板，保持原有「周报模板」与库内既有复盘笔记整洁无污染）",
+            weight: 2,
           },
         ],
       });

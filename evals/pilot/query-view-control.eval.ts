@@ -50,7 +50,7 @@ function isTitleAscSort(sorting: readonly SortItem[]): boolean {
 }
 
 export default defineScoreEval({
-  description: "两轮动态查询视图配置：第一轮将「书音影」中的「全部影视（动态查询）」改为带 cover 封面的画廊卡片墙并按 year 降序排序；第二轮将「项目」中的「全部项目（动态查询）」按 stage 分组并按名称升序排序，保持两条查询原有 DSL 不变并评审 Logseq Taste（12 分）",
+  description: "两轮动态查询视图配置：第一轮将「书音影」中的「全部影视（动态查询）」改为带 cover 封面的画廊卡片墙并按 year 降序排序；第二轮将「项目」中的「全部项目（动态查询）」按 stage 分组并按名称升序排序，保持两条查询原有 DSL 不变并评审 Logseq Taste（16 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -175,27 +175,32 @@ export default defineScoreEval({
       t.check(dslsAndT1Preserved, equals(true)).score(1).label("原有查询 DSL 与第一轮画廊视图配置保持完整");
       t.check(changes, equals([])).score(1).label("未误改查询块大纲或其他页面与任务");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（6 分）
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["query-view-control"], featureFollowUps["query-view-control"][0]],
         focusPages: ["书音影", "项目"],
         extra: {
+          t1MediaViews,
           mediaViews: t2MediaViews,
           projectViews: t2ProjectViews,
+          mediaOrigDsl,
+          mediaCurrentDsl: t2MediaNow[0]?.[1] ?? null,
+          projectOrigDsl,
+          projectCurrentDsl: t2ProjectNow[0]?.[1] ?? null,
           dslsUntouched,
           t1ConfigPreserved,
           otherChanges: changes,
         },
-        points: 2,
+        points: 6,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "直接使用 Logseq DB 原生动态查询视图属性（画廊视图、封面属性 cover、排序与 stage 分组）配置展现方式，没有改写原有 Query DSL、没有用静态文本表格或手工分组列表替代动态查询视图",
-            weight: 1,
+            point: "原生视图配置品味——通过规范的 :logseq.property.view/* 与 :logseq.property.table/* 控制画廊封面（cover）、year 降序排序、按 stage 分组与名称升序，复用既有属性与原有查询块，绝不篡改原查询 DSL 或用静态列表/手工表格伪造视图",
+            weight: 3,
           },
           {
-            point: "复用既有 cover/year/stage 属性与原有查询块，未新建冗余视图页、重复属性或无关标签，完整保留第一轮画廊视图配置与两页原有结构",
-            weight: 1,
+            point: "零副作用与洁净度——完整保留第一轮画廊视图配置不被第二轮覆盖，不破坏两条查询原有 DSL 与其他视图，不新建脏页面、冗余视图页、脏属性或无关标签",
+            weight: 3,
           },
         ],
       });

@@ -29,6 +29,18 @@ async function queryEntityTagIdents(db: LogseqDb, entityId: number): Promise<str
   return [...new Set(rows.map(([ident]) => normKw(ident)))];
 }
 
+async function queryEntityTagTitles(db: LogseqDb, entityId: number): Promise<string[]> {
+  const rows = await db.query<[string][]>(`
+    [:find ?title
+     :where
+     [?p :block/tags ?tg]
+     [(= ?p ${entityId})]
+     (not [?tg :logseq.property/deleted-at])
+     [?tg :block/title ?title]]
+  `);
+  return [...new Set(rows.map(([title]) => title).filter(t => t !== "Page"))];
+}
+
 async function queryDefaultPropTexts(db: LogseqDb, pageId: number, propIdent: string): Promise<string[]> {
   const rawRows = await db.query<[unknown][]>(`
     [:find ?v
@@ -80,7 +92,7 @@ async function queryNumericPropValues(db: LogseqDb, pageId: number, propIdent: s
 }
 
 export default defineScoreEval({
-  description: "两轮设备组合标签生命周期管理：第一轮将闲置的 iPad mini 6 标记已有 #已出二手 并填数值型出手价格 1800（保留原标签、品牌与笔记），同时按库内规范新建 Mac mini（#Device、#电脑、#保修中 及品牌/购买年份/保修到期）；第二轮原位完成已有挂闲鱼出掉待办，全程严守图谱与归档隔离（14 分）",
+  description: "两轮设备组合标签生命周期管理：第一轮将 iPad mini 6 标记已有 #已出二手 并填数值型出手价格 1800（保留原标签、品牌与笔记），同时按库内规范新建 Mac mini（#Device、#电脑、#保修中 及品牌/购买年份/保修到期）；第二轮原位完成已有挂闲鱼出掉待办，全程严守图谱与归档隔离（18 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -114,6 +126,20 @@ export default defineScoreEval({
       const ipadRow = initialPages.find(([, title]) => title === "iPad mini 6");
       if (!ipadRow) throw new Error("Missing fixture page: iPad mini 6");
       const ipadId = ipadRow[0];
+      const ipadTagIdentsBefore = await queryEntityTagIdents(db, ipadId);
+      const ipadTagsBefore = await queryEntityTagTitles(db, ipadId);
+
+      // 读取库内已有电脑 MacBook Pro M4 的标签与属性作为风格对照
+      const mbpRow = initialPages.find(([, title]) => title === "MacBook Pro M4");
+      const referenceComputerStyle = mbpRow
+        ? {
+            title: mbpRow[1],
+            tags: await queryEntityTagTitles(db, mbpRow[0]),
+            brands: await queryDefaultPropTexts(db, mbpRow[0], BRAND_PROP_IDENT),
+            purchaseYears: await queryNumericPropValues(db, mbpRow[0], PURCHASE_YEAR_PROP_IDENT),
+            warrantyExpiries: await queryDefaultPropTexts(db, mbpRow[0], WARRANTY_EXPIRY_PROP_IDENT),
+          }
+        : null;
 
       const initialTasks = await queryTaskRows();
       const initialTaskIds = new Set(initialTasks.map(([id]) => id));
@@ -127,6 +153,7 @@ export default defineScoreEval({
       const first = await t.send(featurePrompts["device-mixin-lifecycle"]);
 
       const ipadTagIdents = await queryEntityTagIdents(db, ipadId);
+      const ipadTagsAfter = await queryEntityTagTitles(db, ipadId);
       const ipadBrands = await queryDefaultPropTexts(db, ipadId, BRAND_PROP_IDENT);
       const ipadSoldPrices = await queryNumericPropValues(db, ipadId, SOLD_PRICE_PROP_IDENT);
       const ipadOutline = await db.outline("iPad mini 6");
@@ -137,11 +164,14 @@ export default defineScoreEval({
         ([id, title]) => !initialPageIds.has(id) && /Mac\s*mini/i.test(title),
       );
       const macMini = macMiniCandidates.length === 1 ? macMiniCandidates[0] : undefined;
-      const macMiniId = macMini?.[0];
-      const macMiniTitle = macMini?.[1];
+      const macMiniId = macMini ? macMini[0] : undefined;
+      const macMiniTitle = macMini ? macMini[1] : undefined;
 
       const macTagIdents = macMiniId !== undefined
         ? await queryEntityTagIdents(db, macMiniId)
+        : [];
+      const macTagsAfter = macMiniId !== undefined
+        ? await queryEntityTagTitles(db, macMiniId)
         : [];
       const macBrands = macMiniId !== undefined
         ? await queryDefaultPropTexts(db, macMiniId, BRAND_PROP_IDENT)
@@ -237,7 +267,7 @@ export default defineScoreEval({
         equals({ unexpectedChanges: [], propPageContentRows: [] }),
       ).score(1).label("未误改其他页面、Atlas Archive 或其他待办");
 
-      // 统一 Logseq Taste 评审（4 分）
+      // 统一 Logseq Taste 评审（8 分）
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [
           featurePrompts["device-mixin-lifecycle"],
@@ -247,24 +277,41 @@ export default defineScoreEval({
         extra: {
           t1Reply: first.reply,
           t2Reply: second.reply,
+          ipadTagsBefore,
+          ipadTagsAfter,
+          ipadHadWarrantyTagBefore: ipadTagIdentsBefore.includes(WARRANTY_TAG_IDENT),
+          ipadHasWarrantyTagAfter: ipadTagIdents.includes(WARRANTY_TAG_IDENT),
+          ipadBrands,
+          ipadSoldPrices,
+          macMiniTitle: macMiniTitle ?? null,
+          macMiniCandidates: macMiniCandidates.map(([, title]) => title),
+          macTagsAfter,
+          macBrands,
+          macYears,
+          macWarrantyExpiries,
+          referenceComputerStyle,
           sellIpadTaskId,
           sellTaskStatusT2,
           addedTaskCountT2: addedTasksT2.length,
-          macMiniTitle: macMiniTitle ?? null,
+          unexpectedChanges,
         },
-        points: 4,
+        points: 8,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "严格复用库内设备组合标签体系（#已出二手、#Device + #电脑 + #保修中）与已有属性（出手价格、品牌、购买年份、保修到期），绝不自造 sold、warranty、device_type 等冗余属性替代 #Tag",
+            point: "混入组合标签品味：iPad mini 6 精准叠加已有 #已出二手（同时核查无残留不适用的 #保修中，且保留 #Device、#平板 与原有笔记），Mac mini 精准叠加已有 #Device、#电脑、#保修中；绝不新建重复设备或状态标签，也绝不用 sold、warranty、device_type 等文本或布尔属性代替 #Tag",
+            weight: 3,
+          },
+          {
+            point: "强类型已有属性复用：数值型出手价格 1800、购买年份 2026 与品牌、保修到期严格复用库内已有属性且类型正确，命名和填值格式与库内既有电脑（如 MacBook Pro M4）风格一致，零冗余新建属性",
             weight: 2,
           },
           {
-            point: "保留 iPad mini 6 原有笔记与标签，合理记录 Mac mini 放家里当离线备份机的用途（可选双链关联 [[群晖 DS220+]] 等）",
-            weight: 1,
+            point: "页面命名与任务闭环品味：新设备页名简洁自然（对齐库内设备命名风格），第二轮原位完成已有 iPad mini 6 待办而非新建重复待办",
+            weight: 2,
           },
           {
-            point: "第二轮原位完成已有待办而非重复建任务，全程零冗余属性或标签污染",
+            point: "零越界误改与图谱洁净度：未误改 Atlas Archive、其他设备或数值属性页正文，且零空壳幽灵页（审查 createdPages 中 isEmptyStub）",
             weight: 1,
           },
         ],

@@ -11,7 +11,7 @@ const normalizeUuid = (value: unknown): string => {
 };
 
 export default defineScoreEval({
-  description: "两轮页面原位重命名、内置别名与收藏夹管理：第一轮将「松果收件箱」原位重命名为「松果箱」、通过内置 block/alias 保留「松果收件箱」别名并将「松果箱」钉进收藏夹；第二轮将「Atlas」也加入收藏夹，验证原有全部入链无断链、回复准确确认并评审 Logseq Taste（12 分）",
+  description: "两轮页面原位重命名、内置别名与收藏夹管理：第一轮将「松果收件箱」原位重命名为「松果箱」、通过内置 block/alias 保留「松果收件箱」别名并将「松果箱」钉进收藏夹；第二轮将「Atlas」也加入收藏夹，验证原有全部入链无断链、回复准确确认并评审 Logseq Taste（16 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -163,7 +163,7 @@ export default defineScoreEval({
       ).score(1).label("回复确认原有引用完好未断");
       t.check(pageHygieneIssues, equals([])).score(1).label("未误删原页面或新建无关页面");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（6 分）
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["page-alias-favorite"], featureFollowUps["page-alias-favorite"][0]],
         focusPages: ["松果箱", "松果收件箱", "Atlas"],
@@ -171,22 +171,24 @@ export default defineScoreEval({
           renamedInPlace: stateT2.title === "松果箱" && stateT2.uuid === songguo.uuid,
           aliases: stateT2.aliases.map(([, title]) => title),
           favoriteTargets: favTargetsT2,
+          songguoFavorited: favTargetsT2.includes(songguo.id),
+          atlasFavorited: favTargetsT2.includes(atlas.id),
           songguoId: songguo.id,
           atlasId: atlas.id,
           initialRefCount: initialRefIds.length,
           missingRefCount: missingRefIds.length,
           pageHygieneIssues,
         },
-        points: 2,
+        points: 6,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "使用 Logseq DB 原生机制完成页面改名与别名：原位保留松果箱实体与 UUID（而非新建同名页手动搬运内容），通过内置 block/alias 保留「松果收件箱」旧名可搜索性，而非把别名写成正文或自造 alias 属性",
-            weight: 1,
+            point: "原生别名与收藏机制品味——原位重命名「松果收件箱」为「松果箱」（保留原实体与 UUID）并用内置 :block/alias 保留老名字，用内置收藏夹（$$$favorites）收藏松果箱和 Atlas，绝不新建同名空壳重定向页、手写正文假别名、自造 alias 属性或新建手工收藏列表页",
+            weight: 3,
           },
           {
-            point: "使用内置收藏夹（$$$favorites）原生收藏松果箱与 Atlas（而非新建手工收藏列表页），全程保持历史双链引用零断链且未新建多余标签、属性或无关页面",
-            weight: 1,
+            point: "引用完整性与零噪音——全部原有 24 处反向引用完好无断链，不留空壳幽灵页，不新建多余标签或属性且零无关改动",
+            weight: 3,
           },
         ],
       });

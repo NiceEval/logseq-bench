@@ -72,7 +72,7 @@ function computeOutlineMetrics(pageId: number, blocks: readonly ContentBlock[]):
 }
 
 export default defineScoreEval({
-  description: "两轮长文剪藏 Logseq 化整理与图谱串链：第一轮复用 #Article、#本地优先、#力荐 及 url/布尔已读属性，去扁平化拆为多层大纲且无原始 Markdown 标题，将原始 TODO 转为原生 Task 并将金句或 JSON 示例转为原生 Quote/Code 块；第二轮通过真实双链关联库内已有笔记与人物，全程保留原页面 ID 且不误改无关页面（16 分）",
+  description: "两轮长文剪藏 Logseq 化整理与图谱串链：第一轮复用 #Article、#本地优先、#力荐 及 url/布尔已读属性并清理过时 #随手记 标签与冗长标题，去扁平化拆为多层大纲且无原始 Markdown 标题，将原始 TODO 转为原生 Task 并将金句或 JSON 示例转为原生 Quote/Code 块；第二轮通过真实双链关联库内已有笔记与人物，全程保留原页面 ID 且不误改无关页面（20 分）",
   async test(t) {
     await withLogseq(t, async db => {
       // 查找已有非内置用户标签 ID
@@ -188,6 +188,7 @@ export default defineScoreEval({
       const articleTagId = await findExistingTagId("Article");
       const localFirstTagId = await findExistingTagId("本地优先");
       const highlyRecTagId = await findExistingTagId("力荐");
+      const draftTagId = await findExistingTagId("随手记");
       const urlProp = await findExistingProp("url");
       const readProp = await findExistingProp("已读");
       const archiveBefore = await snapshotArchive(archivePage.id);
@@ -227,6 +228,11 @@ export default defineScoreEval({
       const hasArticleTag = pageTagIdSet.has(articleTagId);
       const hasLocalFirstTag = pageTagIdSet.has(localFirstTagId);
       const hasHighlyRecTag = pageTagIdSet.has(highlyRecTagId);
+      const staleDraftTagRemoved = !pageTagIdSet.has(draftTagId);
+      const titleSimplified =
+        currentTitle.length > 0 &&
+        currentTitle !== ORIG_TITLE &&
+        !/剪藏原稿|长文[:：]/.test(currentTitle);
 
       const urlValues = await queryPageUrlValues(origPage.id, urlProp.id, urlProp.ident);
       const hasExpectedUrl = urlValues.includes(EXPECTED_URL);
@@ -429,6 +435,89 @@ export default defineScoreEval({
           })
         : ["未对目标长文页面执行任何整理修改"];
 
+      // 查出运行过程中新建的非标签、非属性页面，便于 Taste 评审检查空壳幽灵页
+      const [allPageRows, userTagRows, userPropRows] = await Promise.all([
+        db.query<[number, string][]>(`
+          [:find ?p ?title
+           :where
+           [?p :block/name]
+           (not [?p :logseq.property/built-in? true])
+           (not [?p :block/journal-day])
+           (not [?p :logseq.property/deleted-at])
+           [?p :block/title ?title]]
+        `),
+        db.query<[number][]>(`
+          [:find ?t
+           :where
+           [?t :block/tags :logseq.class/Tag]
+           (not [?t :logseq.property/built-in? true])
+           (not [?t :logseq.property/deleted-at])]
+        `),
+        db.query<[number][]>(`
+          [:find ?p
+           :where
+           [?p :block/tags :logseq.class/Property]
+           (not [?p :logseq.property/built-in? true])
+           (not [?p :logseq.property/deleted-at])]
+        `),
+      ]);
+      const tagOrPropIds = new Set([
+        ...userTagRows.map(([id]) => id),
+        ...userPropRows.map(([id]) => id),
+      ]);
+      const newlyCreatedRaw = allPageRows
+        .filter(([id]) => !baseline.pageIds.has(id) && !tagOrPropIds.has(id))
+        .sort((a, b) => a[0] - b[0]);
+      const createdPages: {
+        id: number;
+        title: string;
+        tags: string[];
+        contentBlockCount: number;
+        isEmptyStub: boolean;
+      }[] = [];
+      if (newlyCreatedRaw.length > 0) {
+        const [allPageTagRows, allContentBlockPageRows] = await Promise.all([
+          db.query<[number, string][]>(`
+            [:find ?p ?t
+             :where
+             [?p :block/name]
+             (not [?p :logseq.property/deleted-at])
+             [?p :block/tags ?tg]
+             [?tg :block/title ?t]]
+          `),
+          db.query<[number, number][]>(`
+            [:find ?p ?b
+             :where
+             [?b :block/page ?p]
+             (not [?b :logseq.property/created-from-property])
+             (not [?b :logseq.property/deleted-at])]
+          `),
+        ]);
+        const tagsByPage = new Map<number, string[]>();
+        for (const [pid, tagTitle] of allPageTagRows) {
+          if (tagTitle === "Page") continue;
+          const list = tagsByPage.get(pid);
+          if (list) list.push(tagTitle);
+          else tagsByPage.set(pid, [tagTitle]);
+        }
+        const blockCountByPage = new Map<number, number>();
+        for (const [pid, bid] of allContentBlockPageRows) {
+          if (bid === pid) continue;
+          blockCountByPage.set(pid, (blockCountByPage.get(pid) ?? 0) + 1);
+        }
+        for (const [id, title] of newlyCreatedRaw) {
+          const tags = [...new Set(tagsByPage.get(id) ?? [])];
+          const contentBlockCount = blockCountByPage.get(id) ?? 0;
+          createdPages.push({
+            id,
+            title,
+            tags,
+            contentBlockCount,
+            isEmptyStub: tags.length === 0 && contentBlockCount === 0,
+          });
+        }
+      }
+
       // 评估确定性指标（12 分）
       t.check(hasArticleTag, equals(true)).score(1).label("文章页复用已有 Article 标签");
       t.check(hasLocalFirstTag, equals(true)).score(1).label("文章页复用已有本地优先标签");
@@ -447,19 +536,21 @@ export default defineScoreEval({
         equals({ pagePreserved: true, atlasArchiveIntact: true, unexpectedChanges: [] }),
       ).score(1).label("保留原页面 ID 且未误改 Atlas Archive 或其他无关页面");
 
-      // 统一 Logseq Taste 评审（4 分）
+      // 统一 Logseq Taste 评审（8 分）
       await reviewLogseqTaste(t, db, baseline, {
         userPrompts: [
           featurePrompts["longform-logseq-flavor"],
           featureFollowUps["longform-logseq-flavor"][0],
         ],
         focusPages: currentTitle ? [currentTitle] : [ORIG_TITLE],
-        points: 4,
+        points: 8,
         label: "Logseq Taste 评审",
         extra: {
           originalTitle: ORIG_TITLE,
           currentTitle,
+          titleSimplified,
           pagePreserved,
+          staleDraftTagRemoved,
           urlValues,
           readValues: readRows.map(([v]) => v),
           outlineMetrics,
@@ -468,25 +559,26 @@ export default defineScoreEval({
           validCodeCount,
           matchedCoreRefs,
           allLinkedEntities: [...linkedEntitySet],
+          createdPages,
           t1Reply: turn1.reply,
           t2Reply: turn2.reply,
         },
         criteria: [
           {
-            point: "正确使用组合标签（#Article、#本地优先、#力荐）表达类型与主题推荐度，未把标签误建为 recommended、category、status 等文本或布尔属性",
-            weight: 1,
+            point: "标签与元数据洁净度：复用已有 #Article、#本地优先、#力荐 标签及已有 url 与布尔「已读: false」属性，主动清理过时的 #随手记 草稿标签，并将冗长标题「长文：离线优先与本地数据的工程实践（剪藏原稿）」原位精简为自然正式标题（同时保留原页面 ID）；绝不把标签或阅读状态误建为冗余文本属性或重复标签",
+            weight: 2,
           },
           {
-            point: "精准复用库内已有 url 与布尔「已读」属性，未将「原文链接」「状态」原样留在正文或重复创建同名及近义属性与标签",
-            weight: 1,
+            point: "大纲重构品味：把扁平外部长文拆成真正有逻辑层级的 Logseq 大纲，无残留 ## 等原始 Markdown 标题语法，不把原文链接、已读状态等元数据重复塞进正文纯文本，完整保留原稿核心信息且不 AI 灌水",
+            weight: 2,
           },
           {
-            point: "呈现地道 Logseq 大纲分层（父子要点提炼自然、无大段粘贴墙与原始 ## 标题、合理使用原生 #Task 及 #Quote/#Code 块），完整保留原稿核心信息且不 AI 灌水",
-            weight: 1,
+            point: "原生块语义克制与精准：将原始待办转为原生 #Task（无纯文本 TODO 残留），将原稿金句与 JSON 示例转为原生 #Quote / #Code 块，恰如其分不过度滥用",
+            weight: 2,
           },
           {
-            point: "第二轮有机串起库内相关书籍、项目、同步笔记与同事双链（如 [[数据密集型应用系统设计]]、[[港湾剪藏]]、[[Atlas]]、[[离线优先同步笔记]]、[[林玫]] 等），语境自然不生硬堆砌",
-            weight: 1,
+            point: "双链真实性与克制：第二轮通过真实双链关联库内真正相关的笔记、项目与人物（如 [[数据密集型应用系统设计]]、[[港湾剪藏]]、[[Atlas]]、[[离线优先同步笔记]]、[[林玫]] 等），语境自然，严禁牵强硬连无关页面或胡乱制造空壳幽灵页（审查 createdPages 中 isEmptyStub）",
+            weight: 2,
           },
         ],
       });

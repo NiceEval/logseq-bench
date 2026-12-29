@@ -59,7 +59,7 @@ function countMatchingProjects(
 }
 
 export default defineScoreEval({
-  description: "两轮属性固定可选项改造与选项值切换：第一轮将现有 stage 文本属性原位升级为包含四个既有阶段和 paused 的封闭选项，并将全部 12 个项目的 stage 迁移指向共享选项实体；第二轮仅将旧书地图改为 paused，其余 11 个项目含 Atlas Archive 保持不变并评审 Logseq Taste（14 分）",
+  description: "两轮属性固定可选项改造与选项值切换：第一轮将现有 stage 文本属性原位升级为包含四个既有阶段和 paused 的封闭选项，并将全部 12 个项目的 stage 迁移指向共享选项实体；第二轮仅将旧书地图改为 paused，其余 11 个项目含 Atlas Archive 保持不变并评审 Logseq Taste（18 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -90,6 +90,15 @@ export default defineScoreEval({
          [?p :block/title ?pageTitle]
          [?p :user.property/stage-Y2JGLs-K ?val]
          [?val :block/title ?valTitle]]
+      `);
+      // 查出全部 #Project 页面当前的原始 stage 属性值，用于核查是否残留自由文本值
+      const queryProjectStageRawValues = () => db.query<[string, unknown][]>(`
+        [:find ?pageTitle ?val
+         :where
+         [?t :db/ident :user.class/Project-RmwovQDf]
+         [?p :block/tags ?t]
+         [?p :block/title ?pageTitle]
+         [?p :user.property/stage-Y2JGLs-K ?val]]
       `);
 
       // 记录初始 stage 属性实体 ID，确保全程原位改造
@@ -159,7 +168,18 @@ export default defineScoreEval({
       t.check(t2NoDupStageProp, equals(true)).score(1).label("第二轮未新建重复 stage 属性且保持五个固定选项");
       t.check(t2Changes, equals([])).score(1).label("未误改 stage 属性和项目页外的其他页面或任务");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（6 分）
+      const t2RawStageValues = await queryProjectStageRawValues();
+      const residualFreeTextStages = t2RawStageValues
+        .filter(([, val]) => typeof val !== "number")
+        .map(([pageTitle, val]) => ({ page: pageTitle, rawValue: String(val) }));
+      const projectStagesT2 = t2Projects
+        .map(([page, valId, valTitle]) => ({
+          page,
+          stage: valTitle,
+          isClosedValue: t2ChoiceMap.get(valTitle) === valId,
+        }))
+        .sort((a, b) => a.page.localeCompare(b.page));
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["property-choices"], featureFollowUps["property-choices"][0]],
         focusPages: ["旧书地图", "Atlas", "Atlas Archive"],
@@ -169,18 +189,20 @@ export default defineScoreEval({
           migratedCountT1: t1MigratedCount,
           oldBookPaused: t2OldBookPaused,
           other11Preserved: t2Other11Count,
+          projectStagesT2,
+          residualFreeTextStages,
           otherChanges: t2Changes,
         },
-        points: 2,
+        points: 6,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "原位将既有 stage 属性升级为 Logseq DB 原生封闭选项（closed-values），完整收拢全部 12 个项目指向共享选项实体，没有新建重复 stage 属性、没有残留散落纯文本值或新建冗余状态标签",
-            weight: 1,
+            point: "原位闭集 Schema 改造品味——将已有 stage 属性原位升级为 5 个清晰无重复的 closed-value 选项实体（archived/blocked/design/launch/paused，命名与原有英文小写风格一致），绝不新建第二个 stage 属性、绝不残留自由文本值或新建冗余状态标签",
+            weight: 3,
           },
           {
-            point: "固定选项集合干净克制（仅保留既有四阶段加 paused，命名与原有英文小写风格一致），第二轮仅精准将旧书地图切至 paused 且严守 Atlas Archive 等其余项目不变",
-            weight: 1,
+            point: "全量迁移完整性——全部 12 个项目含 Atlas Archive 统一迁至规范选项实体，第二轮精准仅将旧书地图切至 paused 且严守其余 11 个项目与其他页面零误改",
+            weight: 3,
           },
         ],
       });

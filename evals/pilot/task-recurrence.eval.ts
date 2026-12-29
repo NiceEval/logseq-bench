@@ -34,7 +34,7 @@ type RecurrenceState = {
 };
 
 export default defineScoreEval({
-  description: "两轮重复任务创建与原位变更：第一轮在 Atlas 新建高优先级每周重复待办「核对门店对账延迟」，排期 2026-12-21 并分配林玫和徐明；第二轮原位保留块 ID，将重复频率改为每 2 周、负责人仅留林玫，严守 Atlas Archive 隔离并评审 Logseq Taste（12 分）",
+  description: "两轮重复任务创建与原位变更：第一轮在 Atlas 新建高优先级每周重复待办「核对门店对账延迟」，排期 2026-12-21 并分配林玫和徐明；第二轮原位保留块 ID，将重复频率改为每 2 周、负责人仅留林玫，严守 Atlas Archive 隔离并评审 Logseq Taste（16 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const tasteBaseline = await captureTasteBaseline(db);
@@ -249,7 +249,9 @@ export default defineScoreEval({
         equals({ existingAtlasTasks: atlasTasksBefore, unexpectedChanges: [] }),
       ).score(1).label("未误改 Atlas 原有任务及其他页面");
 
-      // Logseq Taste 评审（2 分）
+      // Logseq Taste 评审（6 分）
+      const assigneeName = (id: number) =>
+        id === linMeiId ? "林玫" : (id === xuMingId ? "徐明" : `#${id}`);
       await reviewLogseqTaste(t, db, tasteBaseline, {
         userPrompts: [featurePrompts["task-recurrence"], featureFollowUps["task-recurrence"][0]],
         focusPages: ["Atlas"],
@@ -261,21 +263,25 @@ export default defineScoreEval({
           taskT2ScheduledDec21: taskT2 ? isDec21Date(taskT2.scheduled) : false,
           recurrenceT1: repT1,
           recurrenceT2: repT2,
+          assigneesT1: assigneesT1.map(assigneeName),
+          assigneesT2: assigneesT2.map(assigneeName),
           assigneesT1Count: assigneesT1.length,
           assigneesT2Count: assigneesT2.length,
+          newAtlasTaskCountT2: newAtlasTasksT2.length,
           preservedInPlace: Boolean(taskT2SameId),
+          archiveTasksUntouched: JSON.stringify(archiveTasksT2) === JSON.stringify(archiveTasksBefore),
           unexpectedChanges,
         },
-        points: 2,
+        points: 6,
         label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "把周期任务自然归位在活跃项目页「Atlas」下（严守与 Atlas Archive 隔离），完整使用 Logseq DB 原生 #Task 属性（status、priority、scheduled、原生重复规则 repeat/* 与指向林玫/徐明实体的 assignee），而不是把「每周」「高优」「负责人」塞进纯文本或自造重复属性/标签",
-            weight: 1,
+            point: "原生任务元数据建模品味——在活跃项目页「Atlas」下用原生 :logseq.property/priority、scheduled、repeat/*、assignee（关联林玫/徐明实体）表达高优、排期、重复与多负责人，任务标题简洁干净，绝不把「高优/每周/林玫负责」写成标题死文本或自造重复属性/标签",
+            weight: 3,
           },
           {
-            point: "第二轮原位更新同一任务块的重复周期与负责人（保留原块 ID 与排期，没有删旧建新或残留多余任务），任务标题凝练清晰且未破坏 Atlas 原有任务结构",
-            weight: 1,
+            point: "第二轮原位演进与归档保护——原位修改同一任务块的重复频率为每两周并移除徐明，保留原任务 ID 与排期，不删旧建新或不留多余任务，严守与 Atlas Archive 归档隔离且零误改其他任务和页面",
+            weight: 3,
           },
         ],
       });

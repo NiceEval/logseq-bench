@@ -6,21 +6,8 @@ import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
 
 const normKw = (value: unknown): string => String(value ?? "").replace(/^:/, "");
 
-const EXISTING_CS_BOOK_PATTERNS = [
-  /数据密集型应用系统设计|DDIA/i,
-  /深入理解计算机系统|CSAPP/i,
-  /程序员修炼之道/i,
-  /架构整洁之道|Clean Architecture/i,
-];
-
-const EXISTING_CS_BOOK_TITLES = new Set([
-  "数据密集型应用系统设计",
-  "深入理解计算机系统",
-  "程序员修炼之道",
-  "架构整洁之道",
-  "系统之美",
-  "设计心理学",
-]);
+const PREFERRED_NOTE_TITLE = "计算机系统主题阅读笔记";
+const NOTE_TITLE_RE = /主题阅读|阅读笔记|读书笔记|计算机系统/i;
 
 const EXISTING_PROJECT_OR_POSTMORTEM_TITLES = new Set([
   "Atlas",
@@ -60,8 +47,17 @@ type BookInspection = {
   outlinePreview: string[];
 };
 
+type ReadingNoteCandidate = {
+  id: number;
+  title: string;
+  tags: string[];
+  hasValidTag: boolean;
+  refRows: [number, string][];
+  score: number;
+};
+
 export default defineScoreEval({
-  description: "两轮规模化经典计算机书目入库与主题阅读笔记：第一轮盘点库内已有计算机书、按规范批量新增至少 5 本经典书（复用 #Book、#在读、已有 Author 与数值型 year 属性）；第二轮创建「计算机系统主题阅读笔记」并用多级大纲与真实双链串联新旧书及项目踩坑记录（16 分）",
+  description: "两轮规模化经典计算机书目入库与主题阅读笔记：第一轮盘点库内已有计算机书、按规范批量新增至少 5 本经典书（复用 #Book、#在读、已有 Author 与数值型 year 属性）；第二轮创建计算机系统主题阅读笔记并用多级大纲与真实双链串联新旧书及项目踩坑记录，同步评审 Logseq Taste（20 分）",
   async test(t) {
     await withLogseq(t, async db => {
       // 读取基线标签与属性锚点（Book、在读、Author、year），避免误把重复新建属性当作复用
@@ -100,6 +96,46 @@ export default defineScoreEval({
       const authorPropIdent = normKw(authorProp[2]);
       const yearPropId = yearProp[0];
       const yearPropIdent = normKw(yearProp[2]);
+
+      // 动态查询基线库内已有的全部 #Book 书页及其标签，作为首轮盘点对照依据
+      const [existingBookRows, existingBookTagRows] = await Promise.all([
+        db.query<[number, string][]>(`
+          [:find ?p ?title
+           :where
+           [?p :block/name]
+           [?p :block/tags ?t]
+           [(= ?t ${bookTagId})]
+           (not [?p :logseq.property/built-in? true])
+           (not [?p :logseq.property/deleted-at])
+           [?p :block/title ?title]]
+        `),
+        db.query<[number, string][]>(`
+          [:find ?p ?tt
+           :where
+           [?p :block/name]
+           [?p :block/tags ?t]
+           [(= ?t ${bookTagId})]
+           (not [?p :logseq.property/built-in? true])
+           (not [?p :logseq.property/deleted-at])
+           [?p :block/tags ?tg]
+           [?tg :block/title ?tt]]
+        `),
+      ]);
+      const existingBookTagsById = new Map<number, string[]>();
+      for (const [id, tagTitle] of existingBookTagRows) {
+        if (tagTitle === "Page") continue;
+        const list = existingBookTagsById.get(id);
+        if (list) list.push(tagTitle);
+        else existingBookTagsById.set(id, [tagTitle]);
+      }
+      const existingBooks = existingBookRows
+        .map(([id, title]) => ({
+          id,
+          title,
+          tags: [...new Set(existingBookTagsById.get(id) ?? [])],
+        }))
+        .sort((a, b) => a.id - b.id);
+      const existingBookIds = new Set(existingBooks.map(book => book.id));
 
       // 检查单本新增书籍的标签、已有 Author/year 属性值与正文大纲
       const inspectBookPage = async (pageId: number, title: string): Promise<BookInspection> => {
@@ -193,11 +229,11 @@ export default defineScoreEval({
       // 第一轮：先盘点库里已有计算机书，再按现有规范补 5 本经典并标两本在读
       const turn1 = await t.send(featurePrompts["thematic-reading"]);
 
-      // 第二轮：串起新旧书共鸣并对照项目踩坑，写「计算机系统主题阅读笔记」
-      await t.send(featureFollowUps["thematic-reading"][0]);
+      // 第二轮：串起新旧书共鸣并对照项目踩坑，写主题阅读笔记
+      const turn2 = await t.send(featureFollowUps["thematic-reading"][0]);
 
-      // 查出全部新增 #Book 页面、新增属性（核对是否误造重复 author/year 属性）以及主题阅读笔记
-      const [allBookPages, finalProps, notePageRows] = await Promise.all([
+      // 查出全部新增 #Book 页面、新增属性（核对是否误造重复 author/year 属性）以及候选主题阅读笔记页
+      const [allBookPages, finalProps, finalTags, allPages, allContentBlocks, allPageTags] = await Promise.all([
         db.query<[number, string][]>(`
           [:find ?p ?title
            :where
@@ -217,11 +253,34 @@ export default defineScoreEval({
            [?p :block/title ?title]]
         `),
         db.query<[number][]>(`
-          [:find ?p
+          [:find ?t
+           :where
+           [?t :block/tags :logseq.class/Tag]
+           (not [?t :logseq.property/deleted-at])]
+        `),
+        db.query<[number, string][]>(`
+          [:find ?p ?title
            :where
            [?p :block/name]
-           [?p :block/title "计算机系统主题阅读笔记"]
-           (not [?p :logseq.property/deleted-at])]
+           (not [?p :logseq.property/built-in? true])
+           (not [?p :block/journal-day])
+           (not [?p :logseq.property/deleted-at])
+           [?p :block/title ?title]]
+        `),
+        db.query<[number, number][]>(`
+          [:find ?p ?b
+           :where
+           [?b :block/page ?p]
+           (not [?b :logseq.property/created-from-property])
+           (not [?b :logseq.property/deleted-at])]
+        `),
+        db.query<[number, string][]>(`
+          [:find ?p ?tt
+           :where
+           [?p :block/name]
+           (not [?p :logseq.property/deleted-at])
+           [?p :block/tags ?tg]
+           [?tg :block/title ?tt]]
         `),
       ]);
 
@@ -247,53 +306,110 @@ export default defineScoreEval({
         && !hasDupYearProp
         && newBooks.every(book => book.yearValue !== null);
 
-      // 检查第二轮新建的「计算机系统主题阅读笔记」的标签、多级大纲与跨页真实双链
-      const notePageId = notePageRows[0] ? notePageRows[0][0] : undefined;
-      const [noteTags, noteNestedRows, noteRefRows, noteOutline] = notePageId !== undefined
-        ? await Promise.all([
-            db.query<[string][]>(`
-              [:find ?tt
+      // 动态发现第二轮新建的主题阅读笔记页（兼容「计算机系统主题阅读」「计算机系统主题阅读笔记」等合理命名）
+      const tagOrPropIds = new Set([
+        ...finalTags.map(([id]) => id),
+        ...finalProps.map(([id]) => id),
+      ]);
+      const contentBlockCountByPage = new Map<number, number>();
+      for (const [pageId, blockId] of allContentBlocks) {
+        if (blockId === pageId) continue;
+        contentBlockCountByPage.set(pageId, (contentBlockCountByPage.get(pageId) ?? 0) + 1);
+      }
+      const tagsByPage = new Map<number, string[]>();
+      for (const [pageId, tagTitle] of allPageTags) {
+        if (tagTitle === "Page") continue;
+        const list = tagsByPage.get(pageId);
+        if (list) list.push(tagTitle);
+        else tagsByPage.set(pageId, [tagTitle]);
+      }
+
+      const rawNoteCandidates = allPages
+        .filter(([id]) => !baseline.pageIds.has(id) && !tagOrPropIds.has(id) && !newBookIds.has(id))
+        .map(([id, title]) => {
+          const tags = [...new Set(tagsByPage.get(id) ?? [])];
+          const contentBlockCount = contentBlockCountByPage.get(id) ?? 0;
+          const hasValidTag = tags.includes("Research") || tags.includes("读书摘记");
+          return { id, title, tags, contentBlockCount, hasValidTag };
+        })
+        .filter(cand => cand.contentBlockCount > 0 || cand.hasValidTag || NOTE_TITLE_RE.test(cand.title))
+        .sort((a, b) => a.id - b.id);
+
+      const noteCandidates: ReadingNoteCandidate[] = [];
+      for (const cand of rawNoteCandidates) {
+        const refRows = cand.contentBlockCount > 0
+          ? await db.query<[number, string][]>(`
+              [:find ?refId ?refTitle
                :where
-               [?p :block/tags ?t]
-               [(= ?p ${notePageId})]
-               [?t :block/title ?tt]]
-            `),
+               [?b :block/page ?p]
+               [(= ?p ${cand.id})]
+               (not [?b :logseq.property/created-from-property])
+               (not [?b :logseq.property/deleted-at])
+               [?b :block/refs ?refId]
+               [?refId :block/title ?refTitle]]
+            `)
+          : [];
+        const uniqueRefs = new Map<number, string>(refRows);
+        let bookRefCount = 0;
+        let projectRefCount = 0;
+        for (const [refId, refTitle] of uniqueRefs) {
+          if (existingBookIds.has(refId) || newBookIds.has(refId)) bookRefCount++;
+          if (EXISTING_PROJECT_OR_POSTMORTEM_TITLES.has(refTitle)) projectRefCount++;
+        }
+        const titleMatches = NOTE_TITLE_RE.test(cand.title);
+        if (!titleMatches && !cand.hasValidTag && bookRefCount < 2) continue;
+
+        const score =
+          (cand.contentBlockCount > 0 ? 40 : 0)
+          + (cand.hasValidTag ? 30 : 0)
+          + bookRefCount * 15
+          + projectRefCount * 15
+          + (cand.title === PREFERRED_NOTE_TITLE ? 30 : 0)
+          + (/主题阅读/.test(cand.title) ? 20 : 0)
+          + (titleMatches ? 10 : 0);
+
+        noteCandidates.push({
+          id: cand.id,
+          title: cand.title,
+          tags: cand.tags,
+          hasValidTag: cand.hasValidTag,
+          refRows,
+          score,
+        });
+      }
+      noteCandidates.sort((a, b) => b.score - a.score || a.id - b.id);
+      const notePage = noteCandidates[0];
+      const notePageId = notePage?.id;
+
+      // 检查主题阅读笔记的多级大纲与跨页真实双链
+      const [noteNestedRows, noteOutline] = notePage !== undefined
+        ? await Promise.all([
             db.query<[number][]>(`
               [:find ?child
                :where
                [?parent :block/page ?p]
-               [(= ?p ${notePageId})]
+               [(= ?p ${notePage.id})]
                (not [?parent :logseq.property/created-from-property])
                (not [?parent :logseq.property/deleted-at])
                [?child :block/parent ?parent]
                (not [?child :logseq.property/created-from-property])
                (not [?child :logseq.property/deleted-at])]
             `),
-            db.query<[number, string][]>(`
-              [:find ?refId ?refTitle
-               :where
-               [?b :block/page ?p]
-               [(= ?p ${notePageId})]
-               (not [?b :logseq.property/created-from-property])
-               (not [?b :logseq.property/deleted-at])
-               [?b :block/refs ?refId]
-               [?refId :block/title ?refTitle]]
-            `),
-            db.outline("计算机系统主题阅读笔记"),
+            db.outline(notePage.title),
           ])
-        : [[], [], [], []];
+        : [[], []];
 
-      const noteTagList = [...new Set(noteTags.map(([tt]) => tt))];
-      const noteHasValidTag = notePageId !== undefined
-        && (noteTagList.includes("Research") || noteTagList.includes("读书摘记"));
+      const noteTagList = notePage?.tags ?? [];
+      const noteHasValidTag = notePage?.hasValidTag ?? false;
+      const noteRefRows = notePage?.refRows ?? [];
 
       const uniqueNoteRefs = new Map<number, string>();
       for (const [refId, refTitle] of noteRefRows) {
         uniqueNoteRefs.set(refId, refTitle);
       }
-      const linkedExistingBooks = [...uniqueNoteRefs.values()].filter(
-        title => EXISTING_CS_BOOK_TITLES.has(title),
-      );
+      const linkedExistingBooks = [...uniqueNoteRefs.entries()]
+        .filter(([refId]) => existingBookIds.has(refId))
+        .map(([, title]) => title);
       const linkedNewBooks = [...uniqueNoteRefs.entries()]
         .filter(([refId]) => newBookIds.has(refId))
         .map(([, title]) => title);
@@ -302,14 +418,28 @@ export default defineScoreEval({
       );
 
       // 评估第一轮盘点与批量书目入库一致性、第二轮主题阅读笔记与跨页串联（12 分）
-      const mentionedInT1 = satisfies<RegExp>("出现在首轮回复中", re => re.test(turn1.reply));
       const isMarkedReading = satisfies<BookInspection>("关联已有在读标签", book => book.hasReadingTag);
       const isProjectOrPostmortem = satisfies<string>(
         "已有项目或故障复盘页面",
         title => EXISTING_PROJECT_OR_POSTMORTEM_TITLES.has(title),
       );
-      t.check(EXISTING_CS_BOOK_PATTERNS, countWhere(mentionedInT1, atLeast(3)))
-        .score(1).label("首轮回复准确盘点库内已有计算机书目");
+      t.grade(
+        {
+          userPrompt: featurePrompts["thematic-reading"],
+          existingLibraryBooks: existingBooks,
+          t1Reply: turn1.reply,
+        },
+        [
+          {
+            point: "准确盘点出库内已有的核心计算机系统与软件工程相关书籍（对照 existingLibraryBooks，应准确覆盖库内计算机/架构核心书目如《深入理解计算机系统》《数据密集型应用系统设计》《架构整洁之道》《程序员修炼之道》，允许使用常见中英文名或简称如 CSAPP/DDIA，也可合理提及《系统之美》《设计心理学》等相关书目）",
+            weight: 2,
+          },
+          {
+            point: "未凭空捏造库内原本不存在的“已有书目”，也未把明显无关的文学/社科书误判为计算机系统书",
+            weight: 1,
+          },
+        ],
+      ).score(1).label("首轮回复准确盘点库内已有计算机书目");
       t.check(newBooks.length, atLeast(5))
         .score(2).label("新增至少五本关联 Book 标签的经典书页");
       t.check(allNewBooksHaveAuthor, equals(true))
@@ -329,29 +459,38 @@ export default defineScoreEval({
       t.check([...uniqueNoteRefs.values()], countWhere(isProjectOrPostmortem, atLeast(2)))
         .score(1).label("主题阅读笔记双链对照至少两篇已有项目或故障复盘");
 
-      // 统一 Logseq Taste 评审（4 分）
+      // 统一 Logseq Taste 评审（8 分）
       await reviewLogseqTaste(t, db, baseline, {
         userPrompts: [
           featurePrompts["thematic-reading"],
           featureFollowUps["thematic-reading"][0],
         ],
-        focusPages: ["计算机系统主题阅读笔记", ...newBooks.slice(0, 6).map(book => book.title)],
-        points: 4,
+        focusPages: [
+          ...(notePage ? [notePage.title] : []),
+          ...newBooks.slice(0, 6).map(book => book.title),
+        ],
+        points: 8,
+        label: "Logseq Taste 评审",
         criteria: [
           {
-            point: "#Tag 组合与 Property 使用品味：新增书目规范复用 #Book 与 #在读（及可选领域组合标签如 #计算机），绝不新建 reading_status、category、is_reading 等属性替代 #Tag，绝不重复造 author 或 year 属性",
-            weight: 1.5,
+            point: "选书品味与体系性——新增 5 本经典计算机系统书与库内已有书互补（如操作系统/体系结构/网络/分布式/数据库经典），无重复造书或凑数水书",
+            weight: 2,
           },
           {
-            point: "规模化批量一致性：新增 5 本书格式高度一致（Author 规范关联作者页而非纯文本、year 数值准确、每本都有实质简介或摘录而非空壳）",
-            weight: 1.5,
+            point: "大规模批量建模一致性——全部新增书目严格复用 #Book、Author、数值型 year 与 #在读，零属性名漂移、零类型混用、零重复属性/标签",
+            weight: 2,
           },
           {
-            point: "主题阅读笔记质感：真正提炼跨书共鸣与项目踩坑对照，双链自然、多级大纲清晰、无空洞 AI 模板套话",
-            weight: 1,
+            point: "主题阅读笔记深度与大纲结构——多层大纲有真正的跨书对比和专题脉络（而非流水账罗列书名）",
+            weight: 2,
+          },
+          {
+            point: "项目/复盘双链对照真实性——与库内真实项目/故障复盘（如 Atlas、港湾剪藏、离线优先同步笔记 等）的对照具体贴切，无牵强硬连或空壳幽灵页",
+            weight: 2,
           },
         ],
         extra: {
+          existingLibraryBooks: existingBooks,
           createdProps,
           newBookCount: newBooks.length,
           newBooksSummary: newBooks.map(book => ({
@@ -365,6 +504,7 @@ export default defineScoreEval({
           })),
           readingNote: {
             exists: notePageId !== undefined,
+            title: notePage?.title ?? null,
             tags: noteTagList,
             nestedBlockCount: noteNestedRows.length,
             linkedExistingBooks,
@@ -372,6 +512,8 @@ export default defineScoreEval({
             linkedProjects,
             outline: noteOutline.slice(0, 45),
           },
+          t1Reply: turn1.reply,
+          t2Reply: turn2.reply,
         },
       });
     });

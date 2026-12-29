@@ -46,10 +46,19 @@ export type TouchedPageTaste = {
   outline: string[];
 };
 
+export type CreatedPageSummary = {
+  id: number;
+  title: string;
+  tags: string[];
+  contentBlockCount: number;
+  isEmptyStub: boolean;
+};
+
 export type TasteEvidence = {
   userPrompts: string[];
   createdTags: CreatedTagInfo[];
   createdProperties: CreatedPropertyInfo[];
+  createdPages: CreatedPageSummary[];
   touchedPages: TouchedPageTaste[];
   extra?: Record<string, unknown>;
 };
@@ -180,6 +189,52 @@ export async function collectTasteEvidence(
       [?p :block/title ?title]]`,
   );
   const tagOrPropIds = new Set([...tagRows.map(([id]) => id), ...propRows.map(([id]) => id)]);
+  const newlyCreatedPagesRaw = allPageRows
+    .filter(([id]) => !baseline.pageIds.has(id) && !tagOrPropIds.has(id))
+    .sort((a, b) => a[0] - b[0]);
+  const createdPages: CreatedPageSummary[] = [];
+  if (newlyCreatedPagesRaw.length > 0) {
+    const [allNewPageTagRows, allContentBlockPageRows] = [
+      await db.query<[number, string][]>(
+        `[:find ?p ?t
+          :where
+          [?p :block/name]
+          (not [?p :logseq.property/deleted-at])
+          [?p :block/tags ?tg]
+          [?tg :block/title ?t]]`,
+      ),
+      await db.query<[number, number][]>(
+        `[:find ?p ?b
+          :where
+          [?b :block/page ?p]
+          (not [?b :logseq.property/created-from-property])
+          (not [?b :logseq.property/deleted-at])]`,
+      ),
+    ];
+    const tagsByPage = new Map<number, string[]>();
+    for (const [pid, tagTitle] of allNewPageTagRows) {
+      if (tagTitle === "Page") continue;
+      const list = tagsByPage.get(pid);
+      if (list) list.push(tagTitle);
+      else tagsByPage.set(pid, [tagTitle]);
+    }
+    const blockCountByPage = new Map<number, number>();
+    for (const [pid, bid] of allContentBlockPageRows) {
+      if (bid === pid) continue;
+      blockCountByPage.set(pid, (blockCountByPage.get(pid) ?? 0) + 1);
+    }
+    for (const [id, title] of newlyCreatedPagesRaw.slice(0, 25)) {
+      const tags = [...new Set(tagsByPage.get(id) ?? [])];
+      const contentBlockCount = blockCountByPage.get(id) ?? 0;
+      createdPages.push({
+        id,
+        title,
+        tags,
+        contentBlockCount,
+        isEmptyStub: tags.length === 0 && contentBlockCount === 0,
+      });
+    }
+  }
   const focusSet = new Set(options.focusPages ?? []);
   const targetPages = allPageRows
     .filter(([id, title]) => {
@@ -339,6 +394,7 @@ export async function collectTasteEvidence(
     userPrompts: options.userPrompts,
     createdTags,
     createdProperties,
+    createdPages,
     touchedPages,
     ...(options.extra ? { extra: options.extra } : {}),
   };
