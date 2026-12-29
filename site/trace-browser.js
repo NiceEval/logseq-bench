@@ -1,4 +1,4 @@
-import { cellScore, filterCounts, formatScore, matchesFilter, percent, scoreBar, totals, traceFilters } from "./score-view.js";
+import { cellScore, filterCounts, formatScore, matchesFilter, scoreBar, totals, traceFilters } from "./score-view.js";
 import { clientLocale, getHome } from "./src/i18n.ts";
 import { traceListMessages } from "./src/trace-list-messages.ts";
 
@@ -134,8 +134,8 @@ function start() {
     const active = r.state === "active" ? t.running + " · " : "";
     const totalsHtml = sum.scored
       ? active + t.evals(tasks.length) + '　<span class="passed">' +
-        t.totalScore(formatScore(sum.earned), formatScore(sum.possible), percent(sum.ratio * 100)) + "</span>" +
-        (sum.zeroed ? '　<span class="muted">' + t.rawTotal(formatScore(sum.raw), percent(sum.rawRatio * 100)) + "</span>" +
+        t.totalScore(formatScore(sum.earned)) + "</span>" +
+        (sum.zeroed ? '　<span class="muted">' + t.rawTotal(formatScore(sum.raw)) + "</span>" +
           '　<span class="failed">' + t.zeroedCount(sum.zeroed) + "</span>" : "") +
         scoreBar(sum.ratio, sum.rawRatio)
       : active + t.evals(tasks.length) + '　<span class="passed">' + sum.passed + " " + t.passed + '</span>　<span class="failed">' +

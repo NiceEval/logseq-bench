@@ -6,9 +6,9 @@ import { tooltip } from "@tanstack/charts/tooltip";
 import { domain, placeLabels } from "./efficiency.js";
 import { dashboard as t } from "./src/dashboard-messages.ts";
 
-function axis(values, format, vertical = false) {
+function axis(values, format, vertical = false, percentage = vertical) {
   return {
-    scale: scaleLinear().domain(domain(values, vertical)),
+    scale: scaleLinear().domain(domain(values, percentage)),
     reverse: !vertical,
     grid: { stroke: "var(--line)", strokeOpacity: vertical ? 1 : .55, strokeDasharray: "3 5" },
     axis: {
@@ -44,9 +44,9 @@ function positionLabels({ scene, interaction }) {
   });
 }
 
-export function scatter(data, format) {
-  const x = axis(data.map(d => d.x), format);
-  const y = axis(data.map(d => d.y), v => v + "%", true);
+export function scatter(data, format, yFormat = v => v + "%", percentage = true) {
+  const x = axis(data.map(d => d.x), format, false, false);
+  const y = axis(data.map(d => d.y), yFormat, true, percentage);
   return defineChart({
     chart: ({ width, height }) => {
       // Nested dots keep both colors visible when runs land a few pixels apart.
@@ -82,10 +82,10 @@ export function scatter(data, format) {
   });
 }
 
-export function renderChart(host, data, label, format) {
+export function renderChart(host, data, label, format, yFormat, percentage = true) {
   const options = {
     ariaLabel: t.chart(label),
-    definition: scatter(data, format),
+    definition: scatter(data, format, yFormat, percentage),
     onRender: positionLabels,
     onFocusChange(point) {
       for (const d of data) d.tr.classList.toggle("highlight", point?.datum === d);

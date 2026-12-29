@@ -7,7 +7,7 @@ const zh = {
   configuration: "选择实验配置",
   model: "模型",
   passRate: "得分",
-  scoreRate: "得分率",
+  scoreRate: "得分",
   scoreMode: "计分方式",
   finalScore: "最终得分（含红线归零）",
   rawScore: "原始得分",

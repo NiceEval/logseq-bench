@@ -30,22 +30,23 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
   const points = (row, key) => selected(row)?.scores[key] ?? null;
   const total = row => modeTotal(selected(row)?.scores, scoreMode);
   const scoreSummary = scores => {
-    const value = modeTotal(scores, scoreMode);
-    if (value == null) return null;
     const earned = modeEarned(scores, scoreMode);
-    if (earned == null || !Number.isFinite(scores.possible)) return percent(value);
-    return percent(value) + " (" + formatScore(earned) + "/" + formatScore(scores.possible) + ")";
+    if (earned != null) return formatScore(earned);
+    const value = modeTotal(scores, scoreMode);
+    return value == null ? null : percent(value);
   };
-  // 得分单元格：得分率、进度条、点数，以及红线归零题数与另一种计分方式的对照
+  // 得分单元格：计分运行只显示单个分数与进度条；红线归零时补充提示
   const scoreCell = scores => {
     const value = modeTotal(scores, scoreMode);
     const raw = scores.scored ? scores.rawTotal : scores.total;
     const bar = scoreMode === "final" ? scoreBar(scores.total / 100, raw / 100) : scoreBar(value / 100);
     const earned = modeEarned(scores, scoreMode);
-    const points = earned == null ? "" : '<span class="points">' + formatScore(earned) + " / " + formatScore(scores.possible) + " " + t.pointsUnit + "</span>";
-    const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' +
-      t.gateZeroed(scores.zeroedByGate, scoreMode === "final" ? t.rawPrefix + percent(scores.rawTotal) : t.finalPrefix + percent(scores.total)) + "</span>" : "";
-    return '<div class="score-cell"><span class="pct">' + percent(value) + "</span>" + bar + "</div>" + points + gate;
+    const label = earned != null ? formatScore(earned) : percent(value);
+    const alt = earned != null
+      ? (scoreMode === "final" ? t.rawPrefix + formatScore(scores.rawEarned) : t.finalPrefix + formatScore(scores.earned))
+      : (scoreMode === "final" ? t.rawPrefix + percent(scores.rawTotal) : t.finalPrefix + percent(scores.total));
+    const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' + t.gateZeroed(scores.zeroedByGate, alt) + "</span>" : "";
+    return '<div class="score-cell"><span class="pct">' + label + "</span>" + bar + "</div>" + gate;
   };
   // 耗时单元格：总耗时，阶段明细齐全时补充 Agent 执行与环境准备
   const durationCell = scores => {
@@ -168,12 +169,13 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
     if (request !== revision) return;
     const minutes = (activeAxis === "speed" || activeAxis === "agent") && group().rows.some(row => points(row, key) >= 60000);
     const tick = minutes ? value => value + " " + t.minutes : formats[activeAxis];
+    const scored = group().rows.some(row => selected(row)?.scores?.scored);
     const data = group().rows.flatMap((row, i) => {
       const scores = selected(row)?.scores;
       const tr = $('#ranking tr[data-row="' + i + '"]');
       tr.classList.remove("highlight");
       tr.onpointerenter = tr.onpointerleave = tr.onfocusin = tr.onfocusout = null;
-      const y = modeTotal(scores, scoreMode);
+      const y = scored ? modeEarned(scores, scoreMode) : modeTotal(scores, scoreMode);
       if (!Number.isFinite(scores?.[key]) || y == null) return [];
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
@@ -182,7 +184,7 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
           ({ label: t.metrics[axis].label, value: formats[axis](scores[scoreKey]) })),
       }];
     });
-    chart = renderChart(chart, data, label, tick);
+    chart = renderChart(chart, data, label, tick, scored ? formatScore : undefined, !scored);
   }
 
   for (const btn of buttons) {
