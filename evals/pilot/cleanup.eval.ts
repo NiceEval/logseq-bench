@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, some } from "niceeval/expect";
+import { equals, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -11,26 +11,26 @@ export default defineEval({
       );
       turn.succeeded();
 
-      const article = await db.page("临时摘录：SQLite 性能调优");
-      const movie = await db.page("千与千寻");
-      await t.check(article, isDefined()).label("找到 SQLite 性能调优文章页").require();
-      await t.check(movie, isDefined()).label("找到千与千寻电影页").require();
-      if (!article || !movie) return;
-
-      t.check(article.tags, some(equals("Article"))).label("文章页关联 Article 标签");
+      const articleTags = await db.query<[string][]>(
+        '[:find ?t :where [?p :block/title "临时摘录：SQLite 性能调优"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
+      );
       const urlRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "临时摘录：SQLite 性能调优"] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] [?a :block/title "url"] [?b :block/title ?v]]',
       );
       const readRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "临时摘录：SQLite 性能调优"] [?a :block/title "已读"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
-      t.check(urlRows.map(([v]) => String(v)), some(equals("https://sqlite.org/optoverview.html"))).label("文章 url 属性正确");
-      t.check(readRows.map(([v]) => v === false || String(v) === "false"), some(equals(false))).label("文章已读属性为 false");
-
-      t.check(movie.tags, some(equals("Movie"))).label("电影页关联 Movie 标签");
+      const movieTags = await db.query<[string][]>(
+        '[:find ?t :where [?p :block/title "千与千寻"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
+      );
       const yearRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "千与千寻"] [?a :block/title "year"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
+
+      t.check(articleTags.map(([tag]) => tag), some(equals("Article"))).label("文章页关联 Article 标签");
+      t.check(urlRows.map(([v]) => String(v)), some(equals("https://sqlite.org/optoverview.html"))).label("文章 url 属性正确");
+      t.check(readRows.map(([v]) => v === false || String(v) === "false"), some(equals(false))).label("文章已读属性为 false");
+      t.check(movieTags.map(([tag]) => tag), some(equals("Movie"))).label("电影页关联 Movie 标签");
       t.check(yearRows.map(([v]) => Number(v)), some(equals(2001))).label("电影年份属性为 2001");
       t.check(await db.changes({ ignorePages: ["临时摘录：SQLite 性能调优", "千与千寻"] }), equals([])).label("未误改其他页面或任务");
     });

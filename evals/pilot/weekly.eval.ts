@@ -1,6 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, matches, some } from "niceeval/expect";
-import { pageText } from "../../src/cases.ts";
+import { equals, matches, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -12,16 +11,19 @@ export default defineEval({
       );
       turn.succeeded();
 
-      const page = await db.page("2026-W51 周报");
-      await t.check(page, isDefined()).label("新建 2026-W51 周报页面").require();
-      if (!page) return;
-
-      t.check(page.tags, some(equals("Weekly"))).label("关联 Weekly 标签");
+      const tags = await db.query<[string][]>(
+        '[:find ?t :where [?p :block/title "2026-W51 周报"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
+      );
       const weekRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "2026-W51 周报"] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] [?a :block/title "周次"] [?b :block/title ?v]]',
       );
+      const blocks = await db.query<[string][]>(
+        '[:find ?text :where [?p :block/title "2026-W51 周报"] [?b :block/page ?p] [?b :block/title ?text]]',
+      );
+      const body = blocks.map(([text]) => text).join("\n");
+
+      t.check(tags.map(([tag]) => tag), some(equals("Weekly"))).label("关联 Weekly 标签");
       t.check(weekRows.map(([v]) => String(v)), some(equals("2026-W51"))).label("周次属性为 2026-W51");
-      const body = pageText(page);
       t.check(body, matches(/时间范围|本周目标|复盘|下周/)).label("包含周报模板结构");
       t.check(body, matches(/休假/)).label("记录休假放松目标");
       t.check(body, matches(/Atlas/)).label("记录跟进 Atlas 首周数据目标");

@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, some } from "niceeval/expect";
+import { equals, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -9,21 +9,21 @@ export default defineEval({
       const turn = await t.send("刚加上陆青的 Telegram（@luqing_design）和微信（luqing_hz），帮我补进她的档案里。");
       turn.succeeded();
 
-      const page = await db.page("陆青");
-      await t.check(page, isDefined()).label("找到陆青页面").require();
-      if (!page) return;
-
-      t.check(page.tags, some(equals("People"))).label("保留 People 标签");
-      t.check(page.tags, some(equals("同事"))).label("保留同事标签");
-      t.check(page.tags, some(equals("Telegram"))).label("关联 Telegram 组合标签");
-      t.check(page.tags, some(equals("微信"))).label("关联微信组合标签");
-
+      const tags = await db.query<[string][]>(
+        '[:find ?t :where [?p :block/title "陆青"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
+      );
       const tgRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "陆青"] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] [?a :block/title "telegram"] [?b :block/title ?v]]',
       );
       const wxRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "陆青"] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] [?a :block/title "微信号"] [?b :block/title ?v]]',
       );
+
+      const tagList = tags.map(([tag]) => tag);
+      t.check(tagList, some(equals("People"))).label("保留 People 标签");
+      t.check(tagList, some(equals("同事"))).label("保留同事标签");
+      t.check(tagList, some(equals("Telegram"))).label("关联 Telegram 组合标签");
+      t.check(tagList, some(equals("微信"))).label("关联微信组合标签");
       t.check(tgRows.map(([v]) => String(v)), some(equals("@luqing_design"))).label("telegram 属性值正确");
       t.check(wxRows.map(([v]) => String(v)), some(equals("luqing_hz"))).label("微信号属性值正确");
       t.check(await db.changes({ ignorePages: ["陆青"] }), equals([])).label("未误改其他页面或任务");

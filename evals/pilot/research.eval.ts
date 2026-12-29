@@ -1,6 +1,5 @@
 import { defineEval } from "niceeval";
-import { atLeast, equals, isDefined, matches, or, some } from "niceeval/expect";
-import { citedPages, pageText } from "../../src/cases.ts";
+import { atLeast, equals, matches, or, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -12,17 +11,38 @@ export default defineEval({
       );
       turn.succeeded();
 
-      const page = await db.page("重复提交排查研究");
-      await t.check(page, isDefined()).label("新建重复提交排查研究页").require();
-      if (!page) return;
+      const tags = await db.query<[string][]>(`
+        [:find ?tagTitle
+         :where
+         [?p :block/title "重复提交排查研究"]
+         [?p :block/tags ?t]
+         [?t :block/title ?tagTitle]]
+      `);
+      const blocks = await db.query<[string][]>(`
+        [:find ?text
+         :where
+         [?p :block/title "重复提交排查研究"]
+         [?b :block/page ?p]
+         [?b :block/title ?text]]
+      `);
+      const refs = await db.query<[string][]>(`
+        [:find ?refTitle
+         :where
+         [?p :block/title "重复提交排查研究"]
+         [?b :block/page ?p]
+         [?b :block/refs ?r]
+         [?r :block/title ?refTitle]]
+      `);
 
-      t.check(page.tags, some(or(equals("Research"), equals("复盘笔记")))).label("关联已有研究或复盘标签");
-      const body = pageText(page);
-      const sources = [
+      const body = blocks.map(([text]) => text).join("\n");
+      const sources = new Set([
         "Atlas", "河狸书店", "Atlas 上线碰头", "Atlas 周二试用回访", "港湾剪藏", "林玫",
         "清风对账引擎", "客户端幂等键设计 RFC", "陈默", "2026-06 清风对账架构评审",
-      ];
-      t.check(citedPages(body, sources).length, atLeast(2)).label("用双链引用至少两篇原笔记");
+      ]);
+      const cited = [...new Set(refs.map(([r]) => r).filter(r => sources.has(r)))];
+
+      t.check(tags.map(([tag]) => tag), some(or(equals("Research"), equals("复盘笔记")))).label("关联已有研究或复盘标签");
+      t.check(cited.length, atLeast(2)).label("用双链引用至少两篇原笔记");
       t.check(body, matches(/重复|两遍|离线|去重|重放|收银台|库房|防抖|幂等/)).label("总结重复提交原因与早期误判");
       t.check(body, matches(/单独|核对|照常入账/)).label("写明最终拍板方案");
       t.check(await db.changes({ ignorePages: ["重复提交排查研究"] }), equals([])).label("未误改其他页面或任务");

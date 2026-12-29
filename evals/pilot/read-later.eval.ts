@@ -1,6 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, matches, some } from "niceeval/expect";
-import { pageText } from "../../src/cases.ts";
+import { equals, matches, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -19,16 +18,19 @@ export default defineEval({
       const finish = await t.send("行，那 SQLite Is Not a Toy Database 我前两天其实扫完了，帮我标成已读，顺手把刚才聊到的重点记一句到那页里。");
       finish.succeeded();
 
-      const page = await db.page("SQLite Is Not a Toy Database");
-      await t.check(page, isDefined()).label("找到 SQLite Is Not a Toy Database 页面").require();
-      if (!page) return;
-
-      t.check(page.tags, some(equals("Article"))).label("保留 Article 标签");
+      const tags = await db.query<[string][]>(
+        '[:find ?t :where [?p :block/title "SQLite Is Not a Toy Database"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
+      );
       const readRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "SQLite Is Not a Toy Database"] [?a :block/title "已读"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
+      const blocks = await db.query<[string][]>(
+        '[:find ?text :where [?p :block/title "SQLite Is Not a Toy Database"] [?b :block/page ?p] [?b :block/title ?text]]',
+      );
+
+      t.check(tags.map(([tag]) => tag), some(equals("Article"))).label("保留 Article 标签");
       t.check(readRows.map(([v]) => v === true || String(v) === "true"), some(equals(true))).label("已读属性更新为 true");
-      t.check(pageText(page), matches(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).label("正文追加讨论重点");
+      t.check(blocks.map(([text]) => text).join("\n"), matches(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).label("正文追加讨论重点");
       t.check(await db.changes({ ignorePages: ["SQLite Is Not a Toy Database"] }), equals([])).label("未误改其他页面或任务");
     });
   },

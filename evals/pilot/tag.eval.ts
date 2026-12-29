@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, some } from "niceeval/expect";
+import { equals, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -11,18 +11,31 @@ export default defineEval({
       );
       turn.succeeded();
 
-      const atlasDecision = await db.block(
-        "Atlas 上线碰头", "退货单重复怎么办", "最终定了，重复的单子单独列出来让店员核对，其余的照常入账。",
-      );
-      const songguoDecision = await db.block(
-        "松果移动端评审", "手势", "小徐和设计都签字了，左滑只归档，删除藏进长按菜单。",
-      );
-      await t.check(atlasDecision, isDefined()).label("Atlas 拍板原话保留").require();
-      await t.check(songguoDecision, isDefined()).label("松果拍板原话保留").require();
-      if (!atlasDecision || !songguoDecision) return;
+      const atlasTags = await db.query<[string][]>(`
+        [:find ?tagTitle
+         :where
+         [?p :block/title "Atlas 上线碰头"]
+         [?s :block/parent ?p]
+         [?s :block/title "退货单重复怎么办"]
+         [?b :block/parent ?s]
+         [?b :block/title "最终定了，重复的单子单独列出来让店员核对，其余的照常入账。"]
+         [?b :block/tags ?t]
+         [?t :block/title ?tagTitle]]
+      `);
+      const songguoTags = await db.query<[string][]>(`
+        [:find ?tagTitle
+         :where
+         [?p :block/title "松果移动端评审"]
+         [?s :block/parent ?p]
+         [?s :block/title "手势"]
+         [?b :block/parent ?s]
+         [?b :block/title "小徐和设计都签字了，左滑只归档，删除藏进长按菜单。"]
+         [?b :block/tags ?t]
+         [?t :block/title ?tagTitle]]
+      `);
 
-      t.check(atlasDecision.tags, some(equals("已拍板"))).label("Atlas 最终决定已关联标签");
-      t.check(songguoDecision.tags, some(equals("已拍板"))).label("松果最终决定已关联标签");
+      t.check(atlasTags.map(([tag]) => tag), some(equals("已拍板"))).label("Atlas 最终决定已关联标签");
+      t.check(songguoTags.map(([tag]) => tag), some(equals("已拍板"))).label("松果最终决定已关联标签");
       t.check(await db.changes({ preset: "tag" }), equals([])).label("未误改其他页面或任务");
     });
   },

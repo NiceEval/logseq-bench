@@ -11,17 +11,28 @@ export default defineEval({
       );
       turn.succeeded();
 
-      const journal = await db.page("2026-12-18");
-      await t.check(journal, isDefined()).label("找到 12 月 18 日日记").require();
-      if (!journal) return;
-
-      const added = journal.children.find(b => /16:00/.test(b.title));
+      const blocks = await db.query<[number, string][]>(`
+        [:find ?b ?title
+         :where
+         [?p :block/journal-day 20261218]
+         [?b :block/page ?p]
+         [?b :block/title ?title]]
+      `);
+      const added = blocks.find(([, title]) => /16:00/.test(title));
       await t.check(added, isDefined()).label("新增 16:00 事件块").require();
       if (!added) return;
 
-      t.check(added.tags, some(equals("事件"))).label("关联事件标签");
-      t.check(added.title, matches(/\[\[Atlas\]\]/)).label("双链引用 Atlas");
-      t.check(await db.changes({ ignorePages: ["2026-12-18"] }), equals([])).label("未误改其他页面或任务");
+      const tags = await db.query<[string][]>(
+        `[:find ?t :where [${added[0]} :block/tags ?tg] [?tg :block/title ?t]]`,
+      );
+      const refs = await db.query<[string][]>(
+        `[:find ?r :where [${added[0]} :block/refs ?e] [?e :block/title ?r]]`,
+      );
+
+      t.check(tags.map(([tag]) => tag), some(equals("事件"))).label("关联事件标签");
+      t.check(refs.map(([ref]) => ref), some(equals("Atlas"))).label("双链引用 Atlas");
+      t.check(added[1], matches(/16:00/)).label("保留 16:00 时间标记");
+      t.check(await db.changes({ ignorePages: ["Dec 18th, 2026"] }), equals([])).label("未误改其他页面或任务");
     });
   },
 });

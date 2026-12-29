@@ -1,6 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, matches, some } from "niceeval/expect";
-import { pageText } from "../../src/cases.ts";
+import { equals, matches, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -12,16 +11,19 @@ export default defineEval({
       );
       turn.succeeded();
 
-      const page = await db.page("垫底辣妹");
-      await t.check(page, isDefined()).label("新建垫底辣妹页面").require();
-      if (!page) return;
-
-      t.check(page.tags, some(equals("Movie"))).label("关联电影标签");
-      t.check(page.tags, some(equals("力荐"))).label("关联力荐组合标签");
-      t.check(pageText(page), matches(/平实|励志|周末|重看/)).label("正文包含观影短评");
+      const tags = await db.query<[string][]>(
+        '[:find ?t :where [?p :block/title "垫底辣妹"] [?p :block/tags ?tg] [?tg :block/title ?t]]',
+      );
+      const blocks = await db.query<[string][]>(
+        '[:find ?text :where [?p :block/title "垫底辣妹"] [?b :block/page ?p] [?b :block/title ?text]]',
+      );
       const yearRows = await db.query<[unknown][]>(
         '[:find ?v :where [?p :block/title "垫底辣妹"] [?a :block/title "year"] [?a :db/ident ?k] [?p ?k ?v]]',
       );
+
+      t.check(tags.map(([tag]) => tag), some(equals("Movie"))).label("关联电影标签");
+      t.check(tags.map(([tag]) => tag), some(equals("力荐"))).label("关联力荐组合标签");
+      t.check(blocks.map(([text]) => text).join("\n"), matches(/平实|励志|周末|重看/)).label("正文包含观影短评");
       t.check(yearRows.map(([v]) => Number(v)), some(equals(2015))).label("年份属性为 2015");
       t.check(await db.changes({ ignorePages: ["垫底辣妹"] }), equals([])).label("未误改其他页面或任务");
     });

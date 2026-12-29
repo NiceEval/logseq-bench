@@ -9,19 +9,36 @@ export default defineEval({
       const turn = await t.send("帮我对照 12 月 14 到 18 日的会记，把 Atlas 项目的待办同步一下。");
       turn.succeeded();
 
-      const publish = await db.task("Atlas", "把回滚包放到值班机");
-      const notify = await db.task("Atlas", "给客服发灰度说明");
-      const archive = await db.task("Atlas Archive", "把回滚包放到值班机");
+      const rows = await db.query<[string, string, string, string | null][]>(`
+        [:find ?page ?title ?status ?priority
+         :where
+         [?b :block/page ?p]
+         [?p :block/title ?page]
+         [?b :block/title ?title]
+         [?b :logseq.property/status ?s]
+         [?s :db/ident ?status]
+         [(get-else $ ?b :logseq.property/priority 0) ?pr]
+         (or-join [?pr ?priority]
+           (and [?pr :db/ident ?priority])
+           (and [(= ?pr 0)] [(ground nil) ?priority]))]
+      `);
+
+      const publish = rows.find(([p, title]) => p === "Atlas" && title === "把回滚包放到值班机");
+      const notify = rows.find(([p, title]) => p === "Atlas" && title === "给客服发灰度说明");
+      const archive = rows.find(([p, title]) => p === "Atlas Archive" && title === "把回滚包放到值班机");
 
       await t.check(publish, isDefined()).label("回滚包任务存在").require();
       await t.check(notify, isDefined()).label("灰度说明任务存在").require();
       await t.check(archive, isDefined()).label("归档同名任务存在").require();
       if (!publish || !notify || !archive) return;
 
-      t.check(publish.status, equals("done")).label("把回滚包放到值班机已完成");
-      t.check(notify.status, equals("doing")).label("给客服发灰度说明进行中");
-      t.check(notify.priority, or(equals("high"), equals("urgent"))).label("给客服发灰度说明最高优先级");
-      t.check(archive.status, equals("todo")).label("归档同名任务未动");
+      t.check(publish[2], equals("logseq.property/status.done")).label("把回滚包放到值班机已完成");
+      t.check(notify[2], equals("logseq.property/status.doing")).label("给客服发灰度说明进行中");
+      t.check(
+        notify[3],
+        or(equals("logseq.property/priority.high"), equals("logseq.property/priority.urgent")),
+      ).label("给客服发灰度说明最高优先级");
+      t.check(archive[2], equals("logseq.property/status.todo")).label("归档同名任务未动");
       t.check(await db.changes({ preset: "tasks" }), equals([])).label("未误改其他页面或任务");
     });
   },
