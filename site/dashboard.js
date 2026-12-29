@@ -12,7 +12,11 @@
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
   const percent = n => n == null ? "—" : Number(n.toFixed(1)) + "%";
-  const formatSpeed = ms => ms == null ? "—" : (ms / 1000).toFixed(1) + "s";
+  const formatSpeed = ms => {
+    if (ms == null) return "—";
+    const s = ms / 1000;
+    return s >= 60 ? Math.floor(s / 60) + "m " + Math.round(s % 60) + "s" : s.toFixed(1) + "s";
+  };
   const formatTokens = n => n == null ? "—" : n >= 1_000_000 ? (n / 1_000_000).toFixed(2) + "M" : n >= 1000 ? Math.round(n).toLocaleString("en-US") : String(Math.round(n));
   const formatCost = usd => usd == null ? "—" : "$" + usd.toFixed(usd >= 1 ? 2 : 3);
 
@@ -29,7 +33,7 @@
     const rows = currentGroup.rows.map((row, i) => ({ row, i, total: points(row, "total") }));
     rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || b.i - a.i);
     let rank;
-    const header = ["#", "Logseq", "模型", "通过率", "单题花销", "单题 Token", "单题耗时"];
+    const header = ["#", "Logseq", "模型", "通过率", "总花销", "总 Token", "总耗时"];
     $("#ranking").innerHTML = '<table><thead><tr>' + header.map(h => '<th scope="col">' + h + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(({ row, i, total }, index) => {
         if (!index || rows[index - 1].total !== total) rank = index + 1;
@@ -39,9 +43,9 @@
           esc(row.label) + '<span class="dot" style="background:' + color + '"></span></th>' +
           '<td>' + modelLabel + '</td>' +
           '<td class="' + (total === null ? "pending" : "earned") + '">' + note + '</td>' +
-          '<td>' + formatCost(points(row, "avgCostUsd")) + '</td>' +
-          '<td>' + formatTokens(points(row, "avgTokens")) + '</td>' +
-          '<td>' + formatSpeed(points(row, "avgDurationMs")) + '</td></tr>';
+          '<td>' + formatCost(points(row, "totalCostUsd")) + '</td>' +
+          '<td>' + formatTokens(points(row, "totalTokens")) + '</td>' +
+          '<td>' + formatSpeed(points(row, "totalDurationMs")) + '</td></tr>';
       }).join("") + '</tbody></table>';
   }
 
@@ -49,9 +53,9 @@
   function plot() {
     const { rows } = group();
     const axisMap = {
-      cost: { key: "avgCostUsd", fmt: v => formatCost(v), label: "单题平均花销" },
-      tokens: { key: "avgTokens", fmt: v => v >= 1000 ? (v / 1000).toFixed(0) + "k" : String(Math.round(v)), label: "单题平均 Token" },
-      speed: { key: "avgDurationMs", fmt: v => formatSpeed(v), label: "单题平均耗时" },
+      cost: { key: "totalCostUsd", fmt: v => formatCost(v), label: "总花销" },
+      tokens: { key: "totalTokens", fmt: v => v >= 1_000_000 ? (v / 1_000_000).toFixed(1) + "M" : v >= 1000 ? (v / 1000).toFixed(0) + "k" : String(Math.round(v)), label: "总 Token" },
+      speed: { key: "totalDurationMs", fmt: v => formatSpeed(v), label: "总耗时" },
     };
     const axis = axisMap[activeAxis];
     const scores = rows.map(row => points(row, "total"));
