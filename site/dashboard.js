@@ -14,8 +14,6 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
   const modelColors = ["#55d6be", "#f29e61", "#8ea4c8", "#df9fce", "#e9cf7c"];
   let activeAxis = "cost";
   const params = new URLSearchParams(location.search);
-  let scoreMode = params.get("score") === "raw" ? "raw" : "final";
-  const modeButtons = $$("#score-mode button");
 
   const traceLink = $("#trace-link");
   const tracePath = traceLink.href;
@@ -28,25 +26,20 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
   const scope = entry => byModel ? entry.reasoning : entry.model + "/" + entry.reasoning;
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
-  const total = row => modeTotal(selected(row)?.scores, scoreMode);
+  const total = row => modeTotal(selected(row)?.scores, "final");
   const scoreSummary = scores => {
-    const earned = modeEarned(scores, scoreMode);
+    const earned = modeEarned(scores, "final");
     if (earned != null) return formatScore(earned);
-    const value = modeTotal(scores, scoreMode);
+    const value = modeTotal(scores, "final");
     return value == null ? null : percent(value);
   };
-  // 得分单元格：计分运行只显示单个分数与进度条；红线归零时补充提示
+  // 得分单元格：只显示单个分数与进度条
   const scoreCell = scores => {
-    const value = modeTotal(scores, scoreMode);
-    const raw = scores.scored ? scores.rawTotal : scores.total;
-    const bar = scoreMode === "final" ? scoreBar(scores.total / 100, raw / 100) : scoreBar(value / 100);
-    const earned = modeEarned(scores, scoreMode);
+    const value = modeTotal(scores, "final");
+    const bar = scoreBar(value / 100);
+    const earned = modeEarned(scores, "final");
     const label = earned != null ? formatScore(earned) : percent(value);
-    const alt = earned != null
-      ? (scoreMode === "final" ? t.rawPrefix + formatScore(scores.rawEarned) : t.finalPrefix + formatScore(scores.earned))
-      : (scoreMode === "final" ? t.rawPrefix + percent(scores.rawTotal) : t.finalPrefix + percent(scores.total));
-    const gate = scores.scored && scores.zeroedByGate ? '<span class="gate-note">' + t.gateZeroed(scores.zeroedByGate, alt) + "</span>" : "";
-    return '<div class="score-cell"><span class="pct">' + label + "</span>" + bar + "</div>" + gate;
+    return '<div class="score-cell"><span class="pct">' + label + "</span>" + bar + "</div>";
   };
   // 耗时单元格：优先展示纯 Agent 执行总耗时，旧版缺阶段明细时回退总耗时
   const durationCell = scores => formatSpeed(scores?.totalAgentMs ?? scores?.totalDurationMs ?? null);
@@ -92,14 +85,9 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
     else url.searchParams.delete("compare");
     if (model.selectedIndex > 0) url.searchParams.set("scope", model.value);
     else url.searchParams.delete("scope");
-    if (scoreMode === "raw") url.searchParams.set("score", "raw");
-    else url.searchParams.delete("score");
+    url.searchParams.delete("score");
     history.replaceState(null, "", url);
-    // 只有计分题才区分原始分与最终分，旧版通过制记录隐藏切换
-    const scored = group().rows.some(row => selected(row)?.scores?.scored);
-    $("#score-mode").hidden = !scored;
-    for (const btn of modeButtons) btn.setAttribute("aria-pressed", String(btn.dataset.mode === scoreMode));
-    $("#score-axis").textContent = (scored ? (scoreMode === "raw" ? t.rawShort : t.finalShort) : t.scoreRate) + " ↑";
+    $("#score-axis").textContent = t.scoreRate + " ↑";
     const traces = new URL(tracePath);
     if (byModel) traces.searchParams.set("compare", "models");
     if (model.selectedIndex > 0) traces.searchParams.set("scope", model.value);
@@ -171,7 +159,7 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
       const tr = $('#ranking tr[data-row="' + i + '"]');
       tr.classList.remove("highlight");
       tr.onpointerenter = tr.onpointerleave = tr.onfocusin = tr.onfocusout = null;
-      const y = scored ? modeEarned(scores, scoreMode) : modeTotal(scores, scoreMode);
+      const y = scored ? modeEarned(scores, "final") : modeTotal(scores, "final");
       if (!Number.isFinite(scores?.[key]) || y == null) return [];
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
@@ -187,13 +175,6 @@ import { dashboard as t } from "./src/dashboard-messages.ts";
     btn.onclick = () => {
       activeAxis = btn.dataset.axis;
       plot();
-    };
-  }
-
-  for (const btn of modeButtons) {
-    btn.onclick = () => {
-      scoreMode = btn.dataset.mode;
-      showModel();
     };
   }
 

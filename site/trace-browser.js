@@ -13,15 +13,13 @@ function cellResult(record) {
   const score = cellScore(record);
   if (!score) return verdict(record.verdict === "scored" ? "unknown" : record.verdict);
   if (!score.scored) return verdict(record.verdict);
-  const gateTag = score.zeroed ? '<span class="gate-badge">' + t.gateZeroed + "</span>" : "";
   return '<span class="verdict ' + score.tone + '">' + icon(score.tone) + formatScore(score.earned) + " / " +
-    formatScore(score.possible) + " " + t.pointsUnit + "</span>" + gateTag;
+    formatScore(score.possible) + " " + t.pointsUnit + "</span>";
 }
 function resultCell(record) {
   const score = cellScore(record);
   if (!score) return cellResult(record);
-  const raw = score.zeroed ? '<span class="raw-note">' + t.rawPoints(formatScore(score.raw)) + "</span>" : "";
-  return '<div class="result-cell">' + cellResult(record) + scoreBar(score.ratio, score.rawRatio, score.tone) + raw + "</div>";
+  return '<div class="result-cell">' + cellResult(record) + scoreBar(score.ratio, null, score.tone) + "</div>";
 }
 function durationCell(record) {
   if (!record) return "-";
@@ -105,7 +103,6 @@ function start() {
       ]);
       if (signal.aborted) return;
       body.innerHTML = '<div class="metrics">' + cellResult(r) +
-        (cellScore(r)?.zeroed ? '<span class="raw-note">' + t.rawPoints(formatScore(cellScore(r).raw)) + "</span>" : "") +
         '<span>' + tokens(r) + " " + t.tokens + '</span><span>' + cost(r) +
         '</span><span>' + t.calls(detail.calls.length) + '</span></div><div class="detail-content"></div>';
       unmount = mountDetail(body.lastElementChild, detail, r);
@@ -131,9 +128,7 @@ function start() {
     const totalsHtml = sum.scored
       ? active + t.evals(tasks.length) + '　<span class="passed">' +
         t.totalScore(formatScore(sum.earned)) + "</span>" +
-        (sum.zeroed ? '　<span class="muted">' + t.rawTotal(formatScore(sum.raw)) + "</span>" +
-          '　<span class="failed">' + t.zeroedCount(sum.zeroed) + "</span>" : "") +
-        scoreBar(sum.ratio, sum.rawRatio)
+        scoreBar(sum.ratio)
       : active + t.evals(tasks.length) + '　<span class="passed">' + sum.passed + " " + t.passed + '</span>　<span class="failed">' +
         sum.failed + " " + t.failed + "</span>";
     $("summary").innerHTML = '<div><h2>' + esc(r.experiment) + '</h2><div class="meta">' +

@@ -14,10 +14,6 @@ const data = JSON.stringify(comparisons((await readTraces()).map(publicSummary))
         <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">{t.models}</button>
       </div>
       <div class="comparison-controls">
-        <div id="score-mode" class="score-mode" role="group" aria-label={t.scoreMode} hidden>
-          <button type="button" data-mode="final" aria-pressed="true">{t.finalScore}</button>
-          <button type="button" data-mode="raw" aria-pressed="false">{t.rawScore}</button>
-        </div>
         <select id="model" aria-label={t.configuration} hidden></select>
       </div>
     </div>

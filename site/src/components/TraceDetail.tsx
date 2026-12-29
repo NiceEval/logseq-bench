@@ -3,7 +3,7 @@ import { AgentStatus } from "./ui/agent-status";
 import { StreamingMessage, UserPrompt } from "./ui/streaming-message";
 import { ToolCallBlock, type ToolCall } from "./ui/tool-call-block";
 import type { Timing } from "./timing-model";
-import { checkBadge, checkScore, checkStates, lostPoints, summarizeChecks,
+import { checkScore, checkStates, lostPoints, summarizeChecks,
   type Check, type Message } from "./trace-detail-model";
 import { t } from "./trace-messages";
 import { formatScore } from "../../score-view.js";
@@ -24,7 +24,7 @@ function Conversation({ message: m, label }: { message: Message; label: string }
   </li>;
 }
 
-// 判分依据上方的汇总：计分题显示分值合计、扣分项与红线，旧版显示通过项数
+// 判分依据上方的汇总：计分题显示分值合计与扣分项，旧版显示通过项数
 function CheckSummary({ checks, summary }: { checks: Check[]; summary: Summary }) {
   const result = summarizeChecks(checks);
   const { counts } = result;
@@ -33,22 +33,19 @@ function CheckSummary({ checks, summary }: { checks: Check[]; summary: Summary }
     {counts.failed > 0 && <span className="failed">{t.failedLegacyCount(counts.failed)}</span>}
     {counts.unknown > 0 && <span className="unknown">{t.unknownCount(counts.unknown)}</span>}
   </div></div>;
-  const ratio = result.possible > 0 ? result.earned / result.possible : 0;
-  const zeroed = Boolean(summary.zeroedByGate);
-  const rawText = summary.rawEarned != null
-    ? `${formatScore(summary.rawEarned)} / ${formatScore(summary.possible ?? result.possible)}` : null;
+  const earned = summary.earned ?? result.earned;
+  const possible = summary.possible ?? result.possible;
+  const ratio = possible > 0 ? earned / possible : 0;
   return <div className="check-summary">
     <div>
-      <span>{t.checkTotal} <strong>{formatScore(result.earned)} / {formatScore(result.possible)} {t.pointsUnit}</strong></span>
+      <span>{t.checkTotal} <strong>{formatScore(earned)} / {formatScore(possible)} {t.pointsUnit}</strong></span>
       <span className="passed">{t.perfectCount(counts.passed)}</span>
       {counts.partial > 0 && <span className="partial">{t.partialCount(counts.partial)}</span>}
       {counts.failed > 0 && <span className="failed">{t.failedCount(counts.failed)}</span>}
-      {result.gates > 0 && <span className="muted">{t.gateCount(result.gates)}</span>}
     </div>
-    <span className={"score-bar " + (zeroed ? "failed" : ratio >= 1 ? "passed" : "partial")} aria-hidden="true">
+    <span className={"score-bar " + (ratio >= 1 ? "passed" : ratio > 0 ? "partial" : "failed")} aria-hidden="true">
       <i style={{ width: Math.min(100, ratio * 100) + "%" }} />
     </span>
-    {zeroed && <div className="failed">{t.zeroedNotice(formatScore(summary.earned ?? 0), rawText)}</div>}
   </div>;
 }
 
@@ -73,7 +70,6 @@ function TraceDetail({ detail, summary }: { detail: Detail; summary: Summary }) 
     <ul className="checks">{checks.length ? checks.map((c,i) => {
       const rawScore = checkScore(c);
       const score = rawScore ? `${formatScore(c.earned ?? 0)} / ${formatScore(c.points!)} ${t.pointsUnit}` : null;
-      const badge = checkBadge(c, scored) ? (c.zeroed ? t.gateZeroedLabel : t.gateLabel) : null;
       return <li key={i} className={lostPoints(c, scored) ? "lost" : undefined}>
         <span className={"state " + c.state} role="img" aria-label={stateLabel(c.state)}>
           {checkStates[c.state][0]}
@@ -81,7 +77,6 @@ function TraceDetail({ detail, summary }: { detail: Detail; summary: Summary }) 
         <div>
           <div className="check-head"><span lang="zh-CN" translate="no">{c.name}</span>
             {score && <span className="check-score">{score}</span>}
-            {badge && <span className={"gate-badge" + (c.zeroed ? "" : " neutral")}>{badge}</span>}
           </div>
           {c.reason && <p className="failed" lang="zh-CN" translate="no">{c.reason}</p>}
         </div>
