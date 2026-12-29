@@ -2,30 +2,29 @@
 
 Logseq Bench tests how Codex uses Logseq to maintain a fictional personal
 knowledge base. NiceEval runs on the host. Each model attempt receives an
-isolated InstaBox and a fresh copy of the same initial graph. The Skill study
-follows the [Obsidian Task Center A/B study](../obsidian-task-center/evals/README.md).
+isolated InstaBox and a fresh copy of the same initial graph.
 
 ## Browse results and the graph
 
-Use Node 24.15+ and pnpm 10.33.0. The viewer works without Logseq or cloud credentials.
+Use Node 24.15+ and pnpm 10.33.0.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run site:build
-# Open site/dist/index.html directly, or start http://127.0.0.1:4173
-pnpm run site
+pnpm dev
+# http://127.0.0.1:4173/
 ```
 
-The leaderboard and chart show local model runs for this fixture. Switch
-between releases, Skill A/B and LUI, select a model and reasoning level,
-or inspect individual task scores. Open a score to see the request, recorded
-activity and failed checks. Follow links into the original read-only notebook.
-Use the [viewer notes](site/README.md) for scoring rules and upstream sources.
+The first launch downloads the verified 2.0.4 release and prepares the shared
+graph, which can take several minutes. No desktop installation, model key or
+cloud account is needed. Astro displays a single comparison across 2.0.3,
+2.0.4 and LUI at the pinned commit. Choose a model and reasoning level and
+open a task to inspect its request, activity and failed checks. Follow links
+into the read-only notebook, exported with Logseq Publish from the same seed.
 
-The server reads NiceEval results again when you reload. Regenerate the
-offline HTML with `pnpm run site:build` after a run. The file contains the
-public graph, requests and summarized results, including model names and
-local run IDs. Raw commands, conversations and diagnostics stay on the host.
+Use `pnpm build` and `pnpm preview` for the static site. Rebuild after a run.
+Only the synthetic graph, prompts and public results (including model names
+and run IDs) are published. Raw commands, conversations and diagnostics stay
+on the host. See the [site notes](site/README.md) for sources and scoring.
 No model results are bundled with the repository.
 
 ## Shared graph contract
@@ -87,8 +86,9 @@ Setup verifies the cached bundles before reuse.
 
 `check` typechecks and links the default 2.0.4 experiments. `smoke` runs a
 positive and a negative scripted control per case. `smoke:versions` does this
-for 2.0.3 and 2.0.4. The plans preview the Skill pair and release pair without
-starting a machine. To add a release, pin its archive and extracted file hashes,
+for 2.0.3 and 2.0.4. `plan:versions` previews the two releases. `plan` includes
+LUI and requires the GitHub artifact described below. Neither starts a machine.
+To add a release, pin its archive and extracted file hashes,
 include it in version preparation, and add a matching experiment and control.
 
 ## InstaBox and LUI
@@ -131,15 +131,14 @@ machine images and setup scripts. Run the relevant setup command above before
 selecting an experiment. The following experiments spend model and VM credits.
 
 ```sh
-pnpm run ne exp ab/ pilot/tasks
-pnpm run ne exp ab/
-pnpm run ne exp versions/
+pnpm run ne exp 2.0.4 pilot/tasks
+pnpm run ne exp 2.0.3
+pnpm run ne exp 2.0.4
 pnpm run ne exp lui
+pnpm run bench
 pnpm run ne show
 ```
 
-The Skill pair varies preinstallation of the bundled CLI Skill on 2.0.4.
-Both arms retain CLI help and `logseq skill show`. The release pair disables
-Skill preinstallation and holds the model, medium reasoning, requests and
-grading constant. Report LUI separately because the interface changes.
-Use NiceEval show or view to review per-case outcomes, errors, timing and usage.
+`bench` runs all three experiments. They share the same model, reasoning
+effort, notebook, requests and grading. No Skill is preinstalled for scored
+runs. LUI uses its native HTTP API, while releases use their own bundled CLI.

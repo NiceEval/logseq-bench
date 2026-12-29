@@ -1,6 +1,14 @@
 // Runs have already been filtered by fixture and experiment on the host.
 {
-  const studies = JSON.parse($("#scores-data").textContent);
+  const $ = selector => document.querySelector(selector);
+  const data = JSON.parse($("#scores-data").textContent);
+  const esc = value => String(value).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+  const link = title => '<a target="notebook" href="/graph/index.html#/page/'+encodeURIComponent(title)+'">'+esc(title)+'</a>';
+  $("#tasks").addEventListener("click", event => {
+    if (event.target.closest('a[target="notebook"]') && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      $("#graph").scrollIntoView();
+    }
+  });
   const ids = Object.keys(data.prompts);
   const model = $("#model"), metric = $("#metric"), config = $("#configuration"), trial = $("#trial");
   const directions={
@@ -16,36 +24,22 @@
     tag:"只为两条最终决定关联已有标签，保留原文及其他讨论记录。",
   };
   const labels = {passed:"通过", failed:"未通过", error:"执行错误", skipped:"跳过"};
-  const group = () => study.groups[model.selectedIndex];
+  const group = () => data.groups[model.selectedIndex];
   const selected = row => row.history[row.selected];
   const points = (row, key) => selected(row)?.scores[key] ?? null;
-  const title = row => row.version === "lui" ? "LUI · "+row.label : row.version+" · Skill "+(row.skill?"开启":"关闭");
+  const title = row => row.label;
   const percent = n => n == null ? "—" : Number(n.toFixed(1))+"%";
   const date = value => new Date(value).toISOString().slice(0,16).replace("T"," ")+" UTC";
-  let study;
-  $("#notebook span").textContent = fmt(pages.length)+" 页";
   for (const id of ids) metric.add(new Option(directions[id][0],id));
+  for (const entry of data.groups) model.add(new Option(entry.model+" · "+entry.reasoning));
 
-  function showStudy(next) {
-    study = next;
-    for (const button of $("#studies").children) button.setAttribute("aria-pressed",button.dataset.study===study.id);
-    model.replaceChildren();
-    for (const entry of study.groups) model.add(new Option(entry.model+" · "+entry.reasoning));
-    $("#trend-title").textContent = {versions:"版本趋势",ab:"Skill 对比",lui:"原生构建"}[study.id];
-    showModel();
-  }
   function showModel() {
     config.replaceChildren();
     const {rows} = group();
     for (const row of rows) config.add(new Option(title(row)));
     const graded = rows.filter(selected);
     const visible = graded.at(-1) || rows.findLast(r=>r.history.length) || rows.at(-1);
-    $("#ranking-count").textContent = graded.length+" / "+rows.length+" 个配置已评分";
-    $("#score-note").textContent = {
-      versions:"同一模型与推理强度，Skill 关闭。点击分项查看对应任务。",
-      ab:"同一发布版，对比预装和未预装 CLI Skill 的表现。",
-      lui:"使用原生桌面的内置 API，成绩与发布版分开统计。",
-    }[study.id];
+    $("#ranking-count").textContent = graded.length+" / "+rows.length+" 个实验已评分";
     renderRanking();
     plot();
     choose(rows.indexOf(visible));
@@ -60,9 +54,9 @@
       '</tr></thead><tbody>'+rows.map(({row,i,total},index)=>{
         if (!index || rows[index-1].total!==total) rank=index+1;
         const note = total===null ? (row.history.length?"未完整":"待评测") : percent(total);
-        const label = row.version==="lui" ? "LUI "+row.label : row.version;
+        const label = row.version==="lui" ? "LUI" : row.version;
         return '<tr data-row="'+i+'"><td>'+(total===null?"—":rank)+'</td><th scope="row">'+
-          '<button data-details="'+i+'">'+esc(label)+'<small>'+(row.version==="lui"?"Native API":"Skill "+(row.skill?"开启":"关闭"))+
+          '<button data-details="'+i+'">'+esc(label)+'<small>'+(row.version==="lui"?esc(row.revision):"CLI")+
           '</small></button></th><td><button data-details="'+i+'" class="'+(total===null?"pending":"earned")+'">'+note+'</button></td>'+
           ids.map(id=>'<td><button data-details="'+i+'" data-task="'+id+'" aria-label="'+esc(title(row)+" "+directions[id][0])+
             '">'+percent(points(row,id))+'</button></td>').join("")+'</tr>';
@@ -74,7 +68,7 @@
     const {rows} = group();
     const values = rows.map(row=>points(row,metric.value));
     const count = values.filter(v=>v!==null).length;
-    const x = i => rows.length===1 ? 220 : 67+300*i/(rows.length-1);
+    const x = i => rows.length===1 ? 220 : 68+276*i/(rows.length-1);
     const y = n => 158-1.32*n;
     let path = "";
     const ticks = [0,25,50,75,100].map(n=>
@@ -90,8 +84,8 @@
     const summary = rows.map((r,i)=>r.label+" "+(values[i]==null?"待评测":percent(values[i]))).join("，");
     $("#plot").innerHTML = '<svg viewBox="0 0 404 196" role="img" aria-label="'+esc(summary)+'">'+ticks+
       '<path d="'+path+'"/>'+marks+'</svg>'+(count?"":'<span>暂无完整成绩</span>');
-    $("#trend-note").textContent = !count ? "完成评测后，按"+study.axis+"展示得分。" :
-      count===1 ? "当前仅有一组完整成绩。" : study.axis+" · "+metric.selectedOptions[0].text+"（%）";
+    $("#trend-note").textContent = !count ? "完成评测后，按 Logseq 版本展示得分。" :
+      count===1 ? "当前仅有一组完整成绩。" : "Logseq 版本 · "+metric.selectedOptions[0].text+"（%）";
   }
 
   function choose(index) {
@@ -139,17 +133,9 @@
     $("#cases").scrollIntoView();
     (task?.querySelector("summary")||config).focus({preventScroll:true});
   };
-  for(const option of studies){
-    const button=document.createElement("button");
-    button.dataset.study=option.id;
-    button.textContent=option.title;
-    button.onclick=()=>showStudy(option);
-    $("#studies").append(button);
-  }
   model.onchange=showModel;
   metric.onchange=plot;
   config.onchange=()=>choose(config.selectedIndex);
   trial.onchange=renderTasks;
-  const hasRuns = test => studies.find(s=>s.groups.some(g=>g.rows.some(test)));
-  showStudy(hasRuns(row=>row.selected>=0) || hasRuns(row=>row.history.length) || studies[0]);
+  showModel();
 }

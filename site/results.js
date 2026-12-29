@@ -5,12 +5,14 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { cases } from "../src/cases.ts";
 import { graphFlags } from "../src/graph.ts";
-import { current, lui, releases } from "../src/runtime.ts";
+import { lui, releases } from "../src/runtime.ts";
 
-const root = resolve(import.meta.dirname, "..");
+// Astro's dev daemon runs in site/ and its static build bundles this module
+// into a temporary directory. Use the project root in both execution modes.
+const root = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
 const experiments = new Map([
   ...Object.keys(releases).map(v => ["versions/" + v, v]),
-  ["ab/baseline", current], ["ab/with-skill", current], ["lui", "lui"],
+  ...Object.keys(releases).map(v => [v, v]), ["lui", "lui"],
 ]);
 
 function inspect(...args) {
@@ -139,9 +141,8 @@ function projectRun(summary, show) {
   const { value, plannedAttempts } = run;
   const { adapter, flags, model, reasoningEffort: reasoning } = value.context.execution;
   const expected = version === "lui" ? lui : { ...releases[version], release: version };
-  const skill = experiment === "ab/with-skill";
   if (value.runId !== id || value.experimentId !== experiment || value.state !== state ||
-      adapter?.name !== "codex" || flags?.target !== version || flags.skill !== skill ||
+      adapter?.name !== "codex" || flags?.target !== version || flags.skill !== false ||
       !Object.entries({ ...graphFlags, ...expected }).every(([key, val]) => flags[key] === val)) return;
   if (typeof model !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,95}$/i.test(model) || /^(sk-|gh[pousr]_|github_pat_)/i.test(model) ||
       !["none", "minimal", "low", "medium", "high", "xhigh"].includes(reasoning)) return;
@@ -151,7 +152,7 @@ function projectRun(summary, show) {
   if (plannedAttempts.some(a => a.state === "executed" &&
       (a.relation === "reference" || (a.publication?.originRunId && a.publication.originRunId !== id)))) return;
   return {
-    id, experiment, state, version, skill, model, reasoning,
+    id, experiment: version, state, version, model, reasoning,
     date: new Date(value.completedAt ?? value.startedAt).toISOString(),
     cases: plannedAttempts.map((a, i) => projectAttempt(ids[i], a, show)),
   };

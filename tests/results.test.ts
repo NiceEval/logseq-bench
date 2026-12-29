@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readResults } from "../site/results.mjs";
+import { readResults } from "../site/results.js";
 import { graphFlags } from "../src/graph.ts";
 import { releases, modelConfig, current, lui } from "../src/runtime.ts";
 
@@ -10,10 +10,10 @@ const attempt = {
   evalId: "pilot/handoff", state: "executed", outcome: "completed", verdict: "passed",
   durationMs: { state: "available", value: 823 }, publication: { attemptLocator: "@A12" },
 };
-function record(experimentId = "versions/" + current, state = "completed") {
-  const target = experimentId === "lui" ? "lui" : current;
+function record(experimentId: string = current, state = "completed") {
+  const target = experimentId === "lui" ? "lui" : experimentId.endsWith("2.0.3") ? "2.0.3" : current;
   const flags = {
-    ...graphFlags, ...(target === "lui" ? lui : { ...releases[current], release: current }),
+    ...graphFlags, ...(target === "lui" ? lui : { ...releases[target], release: target }),
     target, skill: experimentId === "ab/with-skill",
   };
   const execution = { ...modelConfig, model: String(modelConfig.model), adapter: { name: "codex" }, flags };
@@ -63,12 +63,12 @@ test("page through public inspections without opening controls or active runs", 
 });
 
 test("only current artifact, graph, model adapter, interface and Skill combination can be published", () => {
-  for (const experiment of ["lui", "ab/baseline", "ab/with-skill", "versions/" + current]) {
+  for (const experiment of ["lui", "2.0.3", current, "versions/" + current]) {
     const source = record(experiment);
     const [result] = inspect(source);
-    assert.equal(result.experiment, experiment);
-    assert.equal(result.version, experiment === "lui" ? "lui" : current);
-    assert.equal(result.skill, experiment === "ab/with-skill");
+    assert.equal(result.experiment, experiment.replace("versions/", ""));
+    assert.equal(result.version, result.experiment);
+    assert.equal("skill" in result, false);
     assert.equal(result.cases[0].durationMs, 823);
     assert.equal(result.cases[0].verdict, "passed");
     assert.deepEqual(result.cases[0].actions, ["查询图谱", "关联标签"]);
@@ -78,6 +78,10 @@ test("only current artifact, graph, model adapter, interface and Skill combinati
     source.execution.flags.skill = !source.execution.flags.skill;
     assert.deepEqual(inspect(source), []);
   }
+  for (const removed of ["ab/baseline", "ab/with-skill"]) assert.deepEqual(inspect(record(removed)), []);
+  const stale = record("lui");
+  Object.assign(stale.execution.flags, { commit: "old" });
+  assert.deepEqual(inspect(stale), []);
   for (const mismatch of [{ fixtureDigest: "old" }, { revision: "other" }, { target: "lui" },
     { release: "2.0.3" }, { worker: "wrong" }]) {
     const source = record();
@@ -109,7 +113,7 @@ test("only fixed explanations for failed assertions can enter the offline websit
 });
 
 test("interruption, errors and reused attempts are not graded as model failures", () => {
-  const source = record("ab/with-skill", "interrupted");
+  const source = record(current, "interrupted");
   source.run.plannedAttempts.push(
     { ...attempt, evalId: "pilot/tag", verdict: "errored", outcome: "errored" },
     { ...attempt, evalId: "pilot/outline", state: "not-dispatched", verdict: "skipped" },

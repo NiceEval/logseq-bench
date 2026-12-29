@@ -2,3 +2,5 @@ node_modules/
 .niceeval*/
 .env*
 site/dist/
+site/.astro/
+site/public/graph/

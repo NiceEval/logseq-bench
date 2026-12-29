@@ -1,0 +1,43 @@
+---
+import "../../vendor/logseq.css";
+import "../../layout.css";
+import "../../dashboard.css";
+import logo from "../../vendor/logseq.png";
+import { atlas } from "../../../evals/fixtures/vault.ts";
+import Results from "../components/Results.astro";
+import Graph from "../components/Graph.astro";
+import Method from "../components/Method.astro";
+---
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Logseq Bench · 版本成绩与趋势</title>
+<meta name="description" content="在同一份 Logseq 知识图谱中，评估 Codex 跨页检索、更新任务、编辑大纲和关联标签的能力。">
+<link rel="icon" href={logo.src}>
+</head>
+<body>
+<header id="top">
+  <a href="#top" class="brand"><img class="app-logo-link" src={logo.src} width="32" height="32" alt="">Logseq Bench</a>
+  <nav aria-label="站点导航"><a href="#scores">排行榜</a><a href="#trends">版本趋势</a><a href="#cases">任务</a><a href="#graph">图谱</a><a href="#method">方法</a></nav>
+  <button class="run bg-logseq-600 rounded-lg" data-run><span aria-hidden="true">›_</span> 运行评测</button>
+</header>
+<main>
+  <section class="intro">
+    <div><h1>Logseq <span class="text-logseq-100">Bench</span></h1>
+    <p>用两年的日记、项目和会议记录，比较 Codex 在不同 Logseq 版本上的表现。</p></div>
+    <a id="notebook" class="bg-logseq-600 rounded-lg" href="#graph"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="9" r="3"/><circle cx="8" cy="18" r="3"/><path d="M9 7l6 1M7 9l1 6m3 1 5-5"/></svg>探索图谱 <span>{atlas.pages.length.toLocaleString("en-US")} 页</span> ↓</a>
+  </section>
+  <Results />
+  <Graph />
+  <Method />
+</main>
+<footer>
+  <span>Logseq Bench · 独立评测项目</span>
+  <a href="https://github.com/logseq/logseq/tree/2.0.4">Logseq 源码与许可 ↗</a>
+  <a href="https://logseq.com/">Logseq ↗</a>
+  <a href="#top">回到顶部 ↑</a>
+</footer>
+</body>
+</html>

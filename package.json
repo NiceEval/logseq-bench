@@ -7,27 +7,36 @@
     "node": ">=24.15.0"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.12",
     "@electron/asar": "4.3.4",
     "@types/node": "^24",
+    "astro": "7.5.2",
     "niceeval": "0.24.3",
     "ssh2": "1.17.0",
     "typescript": "^6.0.0"
   },
   "scripts": {
-    "site": "node site/serve.mjs",
-    "site:build": "node site/build.mjs",
+    "site": "pnpm run dev",
+    "site:build": "pnpm run build",
     "setup:logseq": "node src/prepare.ts",
     "ne": "NICEEVAL_HOME=\"${NICEEVAL_HOME:-$PWD/.niceeval-local}\" niceeval",
     "test": "node --test tests/*.test.ts",
-    "check": "tsc && pnpm run ne exp --experiment ab/ --experiment reference --experiment box --dry=check",
-    "check:all": "tsc && pnpm run ne exp --dry=check",
+    "check": "tsc && pnpm run ne exp --experiment 2.0.4 --experiment reference --experiment box --dry=check",
+    "check:all": "tsc && pnpm run check:site && pnpm run ne exp --dry=check",
     "smoke": "pnpm run setup:logseq && pnpm run ne exp reference --rerun=all",
     "smoke:box": "pnpm run setup:logseq && pnpm run ne exp box --rerun=all",
     "setup:lui": "node src/prepare.ts --lui",
     "setup:versions": "node src/prepare.ts --versions",
     "smoke:lui": "pnpm run setup:lui && pnpm run ne exp box-lui --rerun=all",
     "smoke:versions": "pnpm run setup:versions && pnpm run ne exp --experiment reference --experiment reference-203 --rerun=all",
-    "plan:versions": "pnpm run setup:versions && pnpm run ne exp versions/ --dry",
-    "plan": "pnpm run setup:logseq && pnpm run ne exp ab/ --dry"
+    "plan:versions": "pnpm run setup:versions && pnpm run ne exp --experiment 2.0.3 --experiment 2.0.4 --dry",
+    "plan": "pnpm run bench --dry",
+    "dev": "pnpm run site:graph && astro dev --root site",
+    "build": "pnpm run site:graph && astro build --root site",
+    "preview": "astro preview --root site",
+    "site:graph": "node src/prepare.ts --publish",
+    "test:site": "pnpm run build && node --test site/publish.test.ts",
+    "check:site": "astro check --root site",
+    "bench": "pnpm run setup:versions && pnpm run setup:lui && pnpm run ne exp --experiment 2.0.3 --experiment 2.0.4 --experiment lui"
   }
 }

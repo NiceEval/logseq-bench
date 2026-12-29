@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { extractFile } from "@electron/asar";
+import { publish } from "./publish.ts";
 import { buildGraph } from "./build-graph.ts";
 import { current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
 
@@ -13,10 +15,25 @@ function save(file: URL, bytes: Buffer, digest: string) {
   writeFileSync(file, bytes);
 }
 
+const graphOutput = new URL("../site/public/graph/", import.meta.url);
+const stamp = new URL("published.sha256", releaseFiles(current).cli);
+const fingerprint = sha256(Buffer.concat([
+  readFileSync(new URL("./publish.ts", import.meta.url)),
+  Buffer.from(releaseFiles(current).database.href + releaseFiles(current).runtime.archive),
+]));
+const needsPublish = process.argv.includes("--publish") && (
+  !existsSync(stamp) || readFileSync(stamp, "utf8") !== fingerprint ||
+  !["index.html", "static/js/main.js", "static/js/db-worker.js", "static/css/style.css"]
+    .every(path => existsSync(new URL(path, graphOutput)))
+);
+const publishArchive = new URL("app.asar", releaseFiles(current).cli);
+const publishDigest = "d7f8d69ca94eb2ed386012f3ec55c71fd0d21eb5cbd053d0bd5271db42c304ae";
+
 function prepareRelease(version: Release) {
   const { cli, worker, runtime, releaseUrl, skillFile, linuxKeytar } = releaseFiles(version);
   const native = Object.entries(keytarFiles);
-  if (valid(cli, runtime.cli) && valid(worker, runtime.worker) && valid(skillFile, runtime.skillDigest)
+  const extractPublish = version === current && needsPublish && !valid(publishArchive, publishDigest);
+  if (!extractPublish && valid(cli, runtime.cli) && valid(worker, runtime.worker) && valid(skillFile, runtime.skillDigest)
     && native.every(([path, sum]) => valid(new URL(path, linuxKeytar), sum))) return;
   const base = "/tmp/agent-runs/logseq-bench";
   mkdirSync(base, { recursive: true });
@@ -29,6 +46,7 @@ function prepareRelease(version: Release) {
     const keytar = "resources/app.asar.unpacked/node_modules/keytar/";
     execFileSync("unzip", ["-q", "app.zip", "resources/app.asar", skill, ...native.map(([path]) => keytar + path)], { cwd });
     const asar = cwd + "/resources/app.asar";
+    if (extractPublish) save(publishArchive, readFileSync(asar), publishDigest);
     save(cli, extractFile(asar, "js/logseq-cli.js"), runtime.cli);
     save(worker, extractFile(asar, "js/db-worker-node.js"), runtime.worker);
     save(skillFile, readFileSync(cwd + "/" + skill), runtime.skillDigest);
@@ -89,4 +107,9 @@ if (process.argv.includes("--lui")) {
   const results = await Promise.allSettled(versions.map(buildGraph));
   const failures = results.filter(result => result.status === "rejected");
   if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Graph preparation failed");
+  if (needsPublish) {
+    mkdirSync("/tmp/agent-runs/logseq-bench", { recursive: true });
+    await publish(fileURLToPath(publishArchive));
+    writeFileSync(stamp, fingerprint);
+  }
 }

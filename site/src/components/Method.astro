@@ -1,0 +1,43 @@
+---
+import { releases, lui } from "../../../src/runtime.ts";
+const commands = [
+  ["检查两个发布版", "pnpm run smoke:versions"],
+  ["验证 LUI 云机安装", "pnpm run smoke:lui"],
+  ["预览三个实验", "pnpm run plan"],
+  ["运行全部评测", "pnpm run bench"],
+];
+---
+<section id="method" class="section">
+  <h2>如何比较版本</h2>
+  <p>每道题都从同一份知识库的独立副本开始。NiceEval 在 InstaBox 上运行 Codex，核对目标改动，也检查无关内容是否保持原样。每题所有检查都通过得 1 分，四题等权换算为百分制。排行榜采用各版本最近一次完整判分的结果，同分并列。</p>
+  {Object.entries(releases).map(([version, release]) => (
+    <a class="row" href={`https://github.com/logseq/logseq/releases/tag/${version}`}>
+      <strong>Logseq {version} ↗</strong><span>内置 CLI</span><code>{release.revision}</code>
+    </a>
+  ))}
+  <a class="row" href={`https://github.com/logseq/logseq/commit/${lui.commit}`}>
+    <strong>Logseq LUI ↗</strong><span>原生桌面 API</span><code>{lui.revision}</code>
+  </a>
+  <p class="note">LUI 使用原生桌面接口，和两个发布版的操作方式不同。安装验证和脚本对照不计入成绩。</p>
+  <button class="bg-logseq-400 py-3 px-4 rounded-lg" data-run>查看运行命令 →</button>
+</section>
+<dialog id="run" class="bg-logseq-700">
+  <form method="dialog"><button aria-label="关闭">×</button></form>
+  <h2>运行评测</h2><p>在 logseq-bench 根目录使用 Node 24.15+ 和 pnpm。</p>
+  <div id="commands">{commands.map(([label, cmd]) => <>{label}<div><code>{cmd}</code><button>复制</button></div></>)}</div>
+  <p class="note">云机验证需要 INSTABOX_API_KEY。LUI 首次下载需要已登录的 gh。模型对比还需配置 CODEX_API_KEY 和 CODEX_BASE_URL，会产生调用费用。</p>
+</dialog>
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>("#run")!;
+  document.querySelectorAll("[data-run]").forEach(button => button.addEventListener("click", () => dialog.showModal()));
+  document.querySelectorAll("#commands button").forEach(button => button.addEventListener("click", async () => {
+    const code = button.previousElementSibling!;
+    try {
+      await navigator.clipboard.writeText(code.textContent ?? "");
+      button.textContent = "已复制";
+    } catch {
+      window.getSelection()?.selectAllChildren(code);
+      button.textContent = "已选中";
+    }
+  }));
+</script>
