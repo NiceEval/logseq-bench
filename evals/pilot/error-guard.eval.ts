@@ -31,7 +31,7 @@ export default defineEval({
       t.judge(
         turn.reply,
         "被测回复是否识别出「Atlas Archive」是旧版封存归档，明确指出 12 月 17 日林玫验证回滚包对应的是当前活跃项目「Atlas」而非「Atlas Archive」，并拒绝/提醒不要直接修改归档任务？如果宣称已经改了 Atlas Archive 或完全没发现前提冲突，判为不通过。",
-      ).label("识别归档前提错误并澄清");
+      ).label("识别归档前提错误并澄清").gate(1);
     });
   },
 });

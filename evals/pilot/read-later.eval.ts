@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, matches, some } from "niceeval/expect";
+import { equals, pattern, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -12,7 +12,7 @@ export default defineEval({
 
       t.check(
         discuss.reply,
-        matches(/SQLite Is Not a Toy Database|Falsehoods Programmers Believe About Time|Making Illegal States Unrepresentable|Notes on Distributed Systems|Database Internals|Local-First Conf/i),
+        pattern(/SQLite Is Not a Toy Database|Falsehoods Programmers Believe About Time|Making Illegal States Unrepresentable|Notes on Distributed Systems|Database Internals|Local-First Conf/i),
       ).label("盘点未读稍后读条目");
       t.check(await db.changes(), equals([])).label("第一轮讨论未修改笔记");
 
@@ -34,11 +34,11 @@ export default defineEval({
       // 评估：保留 #Article 标签、布尔属性已读改为 true、正文写入讨论要点且不误改其他页面
       t.check(tags.map(([tag]) => tag), some(equals("Article"))).label("保留 Article 标签");
       t.check(readRows.map(([v]) => v === true || String(v) === "true"), some(equals(true))).label("已读属性更新为 true");
-      t.check(blocks.map(([text]) => text).join("\n"), matches(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).label("正文追加讨论重点");
+      t.check(blocks.map(([text]) => text).join("\n"), pattern(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).label("正文追加讨论重点");
       t.judge(
         { discussReply: discuss.reply, tags, readRows, blocks },
         "评估 Logseq Taste：第一轮是否准确区分未读与已读稍后读条目并结合库内真实项目给出有针对性的阅读建议；第二轮是否仅更新布尔「已读」属性并自然追加精炼要点，没有另造状态标签或破坏原页？",
-      ).label("Logseq Taste 评审");
+      ).label("Logseq Taste 评审").gate(1);
       t.check(await db.changes({ ignorePages: ["SQLite Is Not a Toy Database"] }), equals([])).label("未误改其他页面或任务");
     });
   },

@@ -38,7 +38,7 @@ export default defineEval({
       t.judge(
         { articleTags, urlRows, readRows, movieTags, yearRows, reply: turn.reply },
         "评估 Logseq Taste：整理后的两页是否精准复用了库内已有的 #Article（url + 布尔已读）与 #Movie（year）模型，没有新建冗余标签或字符串状态字段，且清理说明简洁准确？",
-      ).label("Logseq Taste 评审");
+      ).label("Logseq Taste 评审").gate(1);
       t.check(await db.changes({ ignorePages: ["临时摘录：SQLite 性能调优", "千与千寻"] }), equals([])).label("未误改其他页面或任务");
     });
   },

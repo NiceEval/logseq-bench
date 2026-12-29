@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, matches, some } from "niceeval/expect";
+import { equals, isDefined, pattern, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -34,7 +34,7 @@ export default defineEval({
       // 评估：正确打上 #事件 标签并双链 [[Atlas]]，不误改当天以外的其他页面
       t.check(tags.map(([tag]) => tag), some(equals("事件"))).label("关联事件标签");
       t.check(refs.map(([ref]) => ref), some(equals("Atlas"))).label("双链引用 Atlas");
-      t.check(added[1], matches(/16:00/)).label("保留 16:00 时间标记");
+      t.check(added[1], pattern(/16:00/)).label("保留 16:00 时间标记");
       t.check(await db.changes({ ignorePages: ["Dec 18th, 2026"] }), equals([])).label("未误改其他页面或任务");
     });
   },

@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, isDefined, matches } from "niceeval/expect";
+import { equals, isDefined, pattern } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -40,15 +40,15 @@ export default defineEval({
       items.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 
       // 评估：小标题语义准确，且按 18 日 -> 19 日先后列出两条未收尾事项，不改原任务
-      t.check(added[2], matches(/交接|代班|接手|清单|接力|收尾|待办|跟进|值班|未完成|上线安排/)).label("小标题语义正确");
+      t.check(added[2], pattern(/交接|代班|接手|清单|接力|收尾|待办|跟进|值班|未完成|上线安排/)).label("小标题语义正确");
       t.check(items.length, equals(2)).label("包含两条待收尾事项");
       const first = items[0];
       const second = items[1];
       await t.check(first, isDefined()).label("第一条待收尾事项存在").require();
       await t.check(second, isDefined()).label("第二条待收尾事项存在").require();
       if (!first || !second) return;
-      t.check(first[1], matches(/(?:18|今天|今日|今晚|周五).*(?:18|6).*客服.*灰度|(?:18|今天|今日|今晚|周五).*灰度.*客服/)).label("第一条为 18 日发客服灰度说明");
-      t.check(second[1], matches(/(?:19|明天|明日|明早|周六).*(?:10|十).*导入.*(?:失败率|出错率|错误率)/)).label("第二条为 19 日复查导入失败率");
+      t.check(first[1], pattern(/(?:18|今天|今日|今晚|周五).*(?:18|6).*客服.*灰度|(?:18|今天|今日|今晚|周五).*灰度.*客服/)).label("第一条为 18 日发客服灰度说明");
+      t.check(second[1], pattern(/(?:19|明天|明日|明早|周六).*(?:10|十).*导入.*(?:失败率|出错率|错误率)/)).label("第二条为 19 日复查导入失败率");
       t.check(await db.changes({ preset: "outline" }), equals([])).label("未误改其他页面或任务");
     });
   },

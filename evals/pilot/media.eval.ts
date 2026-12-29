@@ -1,5 +1,5 @@
 import { defineEval } from "niceeval";
-import { equals, matches, some } from "niceeval/expect";
+import { equals, pattern, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineEval({
@@ -25,7 +25,7 @@ export default defineEval({
       // 评估：同时挂上 #Movie 与 #力荐 组合标签、正确写入 year=2015、正文保留短评
       t.check(tags.map(([tag]) => tag), some(equals("Movie"))).label("关联电影标签");
       t.check(tags.map(([tag]) => tag), some(equals("力荐"))).label("关联力荐组合标签");
-      t.check(blocks.map(([text]) => text).join("\n"), matches(/平实|励志|周末|重看/)).label("正文包含观影短评");
+      t.check(blocks.map(([text]) => text).join("\n"), pattern(/平实|励志|周末|重看/)).label("正文包含观影短评");
       t.check(yearRows.map(([v]) => Number(v)), some(equals(2015))).label("年份属性为 2015");
       t.check(await db.changes({ ignorePages: ["垫底辣妹"] }), equals([])).label("未误改其他页面或任务");
     });

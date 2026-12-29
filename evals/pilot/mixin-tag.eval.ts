@@ -31,7 +31,7 @@ export default defineEval({
       t.judge(
         { tagList, tgRows, wxRows, reply: turn.reply },
         "评估 Logseq Taste：是否真正通过 Logseq DB 组合 Tag（#Telegram + #微信）与对应属性记录联系方式，而非退化为正文纯文本或另建重复属性，同时保留原有角色与笔记？",
-      ).label("Logseq Taste 评审");
+      ).label("Logseq Taste 评审").gate(1);
       t.check(await db.changes({ ignorePages: ["陆青"] }), equals([])).label("未误改其他页面或任务");
     });
   },
