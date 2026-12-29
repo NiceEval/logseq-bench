@@ -20,6 +20,7 @@ const cliWorkspaceNotes = [
   "",
   `- 笔记里的今天是 \`${graphFlags.asOf}\`。`,
   "- 操作图谱请使用 `logseq` CLI，每条命令带上 `--graph Bench --root-dir /tmp/logseq-bench`。",
+  "- 当前版本的 Logseq CLI Skill 已安装在 `.agents/skills/logseq-cli/SKILL.md`，开始操作前请先阅读并遵循其中的命令规范。",
   "",
 ].join("\n");
 
@@ -36,11 +37,16 @@ const nativeWorkspaceNotes = [
 export function desktopSandbox(release: Release) {
   const { cli, worker, linuxKeytar, skillFile, skillDir, runtime } = releaseFiles(release);
   const sandbox = base
-    .before(uploadFile({ id: "logseq-cli", source: cli, to: "/tmp/logseq-cli.js" }))
-    .before(uploadFile({ id: "logseq-skill", source: skillFile, to: "/tmp/logseq-skill.md" }))
-    .before(uploadFile({ id: "logseq-worker", source: worker, to: "/tmp/db-worker-node.js" }))
-    .before(uploadDirectory({ id: "logseq-keytar", source: linuxKeytar, to: "/tmp/logseq-keytar" }))
+    .before(uploadFile({ id: "logseq-cli", source: cli, to: "/tmp/logseq-cli.js", changeFrequency: changeFrequency.rare }))
+    .before(uploadFile({ id: "logseq-skill", source: skillFile, to: "/tmp/logseq-skill.md", changeFrequency: changeFrequency.rare }))
+    .before(uploadFile({ id: "logseq-worker", source: worker, to: "/tmp/db-worker-node.js", changeFrequency: changeFrequency.rare }))
+    .before(uploadDirectory({ id: "logseq-keytar", source: linuxKeytar, to: "/tmp/logseq-keytar", changeFrequency: changeFrequency.rare }))
     .before(shell({ id: "install-logseq", user: "root", changeFrequency: changeFrequency.rare, command: installLogseq(release) }))
+    .before(shell({
+      id: "install-logseq-skill",
+      changeFrequency: changeFrequency.rare,
+      command: "set -eu\nlogseq skill install\ncmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md",
+    }))
     .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: cliWorkspaceNotes }));
   return { sandbox, runtime, skillDir };
@@ -48,7 +54,7 @@ export function desktopSandbox(release: Release) {
 
 export function nativeSandbox() {
   const sandbox = base
-    .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz" }))
+    .before(uploadFile({ id: "lui-linux", source: nativeBundle, to: "/tmp/lui.tar.gz", changeFrequency: changeFrequency.rare }))
     .before(shell({ id: "install-native", user: "root", changeFrequency: changeFrequency.rare, command: installNative }))
     .before(uploadFile({ id: "shared-graph", source: compactDatabase, to: "/tmp/personal.sqlite" }))
     .before(writeText({ id: "workspace-agents-md", path: "AGENTS.md", text: nativeWorkspaceNotes }));

@@ -12,6 +12,7 @@ export default defineExperiment({
   adapter: codexAgent({
     version: codexVersion,
     configFile: "evals/codex.toml",
+    // LUI native bundles do not ship an official HTTP API agent skill; never leak the Node CLI skill.
     before: [shell("test ! -e .agents/skills/logseq-cli")],
     skills: [],
   }),

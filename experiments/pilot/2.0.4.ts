@@ -12,12 +12,12 @@ export default defineExperiment({
   adapter: codexAgent({
     version: codexVersion,
     configFile: "evals/codex.toml",
-    before: [shell("test ! -e .agents/skills/logseq-cli")],
+    before: [shell("cmp /opt/logseq/.agents/skills/logseq-cli/SKILL.md .agents/skills/logseq-cli/SKILL.md")],
     skills: [],
   }),
   ...modelConfig,
   attempts: 1,
   evals: ["pilot/"],
-  flags: { ...runtime, ...graphFlags, skill: false, target: current, codexVersion },
+  flags: { ...runtime, ...graphFlags, skill: true, target: current, codexVersion },
   sandbox,
 });
