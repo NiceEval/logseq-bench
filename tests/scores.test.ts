@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { scoreboard, targets } from "../site/scores.js";
 import { modelConfig } from "../src/runtime.ts";
-import { cases } from "../src/cases.ts";
+import { allCases as cases } from "../src/all-cases.ts";
 
 function run(day: number, outcomes: string[], experiment = "2.0.4") {
   return { id: String(day), date: new Date(day * 86400000).toISOString(), version: experiment,

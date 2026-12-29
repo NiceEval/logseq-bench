@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cases, prompts } from "../src/cases.ts";
+import { allCases as cases, allPrompts as prompts } from "../src/all-cases.ts";
 import { luiModels } from "../src/lui-models.ts";
 import { current, modelConfig } from "../src/runtime.ts";
 import { comparisons } from "../site/scores.js";

@@ -30,7 +30,7 @@ test("only the notebook page embeds the published graph", () => {
   }
   const notebook = readFileSync(new URL("notebook/index.html", dist), "utf8");
   assert.equal(notebook.match(/<iframe\b/g)?.length, 1);
-  assert.ok(notebook.includes(`src="${base}graph/index.html#/graph"`));
+  assert.ok(notebook.includes(`src="${base}graph/index.html#/"`));
 });
 
 test("language routes share identical benchmark data", () => {

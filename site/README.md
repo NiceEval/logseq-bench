@@ -109,7 +109,7 @@ and removes the copy on exit. No personal graphs or publishing account are used.
 
 The generated HTML and official static assets live in ignored
 `site/public/graph/`. Only the dedicated `/notebook/` page embeds
-`graph/index.html#/graph` below the site header. The dashboard and traces link to
+`graph/index.html#/` (Journals) below the site header. The dashboard and traces link to
 this page without loading the graph or the Logseq runtime. Search, page
 navigation and linked references belong to Logseq. Follow
 [Logseq's export layout](https://github.com/logseq/logseq/blob/2.0.4/deps/publishing/src/logseq/publishing/export.cljs)

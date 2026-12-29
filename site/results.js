@@ -2,7 +2,7 @@
 import { withInspectionReader } from "niceeval/inspection/host";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { cases } from "../src/cases.ts";
+import { allCases as cases } from "../src/all-cases.ts";
 import { graphFlags, readGraphFlags } from "../src/graph.ts";
 import { isLuiModelExperiment, luiModels } from "../src/lui-models.ts";
 import { lui, modelConfig, releases } from "../src/runtime.ts";

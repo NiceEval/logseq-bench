@@ -6,7 +6,7 @@ import { comparisons, scoreboard } from "../site/scores.js";
 import { projectTrace, publicSummary } from "../site/traces.js";
 import { buildTiming, timingSplit, type Timing } from "../site/src/components/timing-model.ts";
 import { checkBadge, checkScore, lostPoints, summarizeChecks, userLabel, type Check, type Message } from "../site/src/components/trace-detail-model.ts";
-import { cases, followUps, prompts } from "../src/cases.ts";
+import { allCases as cases, allFollowUps as followUps, allPrompts as prompts } from "../src/all-cases.ts";
 import { modelConfig } from "../src/runtime.ts";
 
 const legacy = [

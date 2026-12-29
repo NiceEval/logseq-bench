@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { collectTraces, loadDetail, projectTrace } from "../site/traces.js";
 import { graphFlags } from "../src/graph.ts";
-import { prompts } from "../src/cases.ts";
+import { allPrompts as prompts } from "../src/all-cases.ts";
 import { current, modelConfig, releases } from "../src/runtime.ts";
 
 const privateText = "PRIVATE-command-or-diagnostic";

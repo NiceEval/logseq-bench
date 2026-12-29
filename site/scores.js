@@ -1,6 +1,6 @@
 import { lui, modelConfig, releases } from "../src/runtime.ts";
 import { luiModels } from "../src/lui-models.ts";
-import { cases } from "../src/cases.ts";
+import { allCases as cases } from "../src/all-cases.ts";
 
 const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
 export const targets = [

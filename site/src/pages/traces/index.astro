@@ -9,7 +9,7 @@ import { traceListMessages } from "../../trace-list-messages.ts";
 import { availableAxes } from "../../../efficiency.js";
 import { comparisons, targets } from "../../../scores.js";
 import { publicSummary, readTraces } from "../../../traces.js";
-import { prompts } from "../../../../src/cases.ts";
+import { allPrompts as prompts } from "../../../../src/all-cases.ts";
 import { lui } from "../../../../src/runtime.ts";
 const locale = getLocale(Astro.url.pathname);
 const t = traceListMessages[locale];
