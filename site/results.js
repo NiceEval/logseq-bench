@@ -1,10 +1,9 @@
-// Only the public NiceEval inspection CLI runs at build time. Never embed its
-// JSON directly: assertion payloads and diagnostics can contain private text.
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+// Never embed Inspection documents directly. Diagnostics can contain private text.
+import { withInspectionReader } from "niceeval/inspection/host";
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { cases } from "../src/cases.ts";
-import { graphFlags } from "../src/graph.ts";
+import { graphFlags, readGraphFlags } from "../src/graph.ts";
 import { lui, releases } from "../src/runtime.ts";
 
 // Astro's dev daemon runs in site/ and its static build bundles this module
@@ -18,20 +17,33 @@ const experiments = new Map([
   ["lui", "lui"],
 ]);
 
-function inspect(...args) {
-  const result = spawnSync(resolve(root, "node_modules/.bin/niceeval"), ["show", ...args, "--json"], {
-    cwd: root, encoding: "utf8", timeout: 60_000, maxBuffer: 32_000_000,
-    env: { ...process.env, NICEEVAL_HOME: process.env.NICEEVAL_HOME || resolve(root, ".niceeval-local") },
-  });
-  if (result.status !== 0) throw new Error("NiceEval inspection failed. Check pnpm run ne show runs locally.");
-  let doc;
-  try {
-    doc = JSON.parse(result.stdout);
-  } catch {
-    throw new Error("Invalid NiceEval inspection JSON");
-  }
-  if (doc?.outcome !== "success") throw new Error("NiceEval did not return a successful inspection");
-  return doc;
+export const readerOptions = { cwd: root, redaction: { envFile: ".env", includeProcessEnv: true } };
+export const hasRecord = () => existsSync(resolve(root, ".niceeval/record-4.sqlite"));
+
+let fixture;
+export function currentGraph() {
+  if (!import.meta.env?.DEV) return graphFlags;
+  const stat = statSync(resolve(root, "evals/fixtures/bench.sqlite"));
+  const key = [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join("/");
+  if (fixture?.key !== key) fixture = { key, graph: readGraphFlags() };
+  return fixture.graph;
+}
+
+export async function listSummaries(query, includeHistory = false) {
+  const runs = [];
+  const seen = new Set();
+  let continuation;
+  do {
+    if (seen.has(continuation)) throw new Error("Repeated NiceEval continuation");
+    seen.add(continuation);
+    const page = await query.inspect({
+      kind: "run.list", ...(includeHistory ? { includeHistory } : {}),
+      ...(continuation ? { continuation } : {}),
+    });
+    runs.push(...page.runs);
+    continuation = page.continuation;
+  } while (continuation);
+  return runs;
 }
 
 export const reasons = new Map([
@@ -65,11 +77,11 @@ export const reasons = new Map([
   ["Exact projected graph including archive and unrelated items", "图谱变更与允许的修改范围不一致"],
 ]);
 
-function failureReasons(attempt, show) {
+async function failureReasons(attempt, query) {
   const locator = attempt.publication?.attemptLocator;
   const problems = new Set();
   if (/^@[a-z0-9]+$/i.test(locator)) {
-    const { assertions } = show(locator, "assertions");
+    const { assertions } = await query.inspect({ kind: "attempt.assertions", locator, projection: "compact" });
     for (const assertion of assertions) {
       if (assertion.entry?.decision?.gate !== "failed") continue;
       const label = assertion.display?.label;
@@ -90,10 +102,10 @@ export const phases = new Map([
   ["verdict.fold", "汇总判分"], ["assertion.evaluate", "汇总判分"],
   ["attempt.teardown", "回收环境"], ["attempt.after", "回收环境"],
 ]);
-function timeline(attempt, show) {
+async function timeline(attempt, query) {
   const locator = attempt.publication?.attemptLocator;
   if (!/^@[a-z0-9]+$/i.test(locator)) return [];
-  const { timing } = show(locator, "timing");
+  const { timing } = await query.inspect({ kind: "attempt.timing", locator });
   const activities = timing.activities.filter(item => phases.has(item.phase) &&
     Number.isFinite(item.startOffsetMs) && Number.isFinite(item.durationMs) &&
     item.startOffsetMs >= 0 && item.durationMs >= 0);
@@ -131,10 +143,10 @@ export function commandPreview(item) {
   return "";
 }
 
-function toolCalls(attempt,show) {
+async function toolCalls(attempt, query) {
   const locator = attempt.publication?.attemptLocator;
   if (attempt.state !== "executed" || !/^@[a-z0-9]+$/i.test(locator)) return [];
-  const { conversation } = show(locator, "execution").trace;
+  const { conversation } = (await query.inspect({ kind: "attempt.trace", locator })).trace;
   const calls = [];
   for (const item of conversation.items) {
     if (item.kind !== "tool-call") continue;
@@ -146,9 +158,24 @@ function toolCalls(attempt,show) {
   return calls;
 }
 
+// Match InspectionReader's numeric projection, including recorded partial samples.
+function availableNumber(field) {
+  return (field?.state === "available" || field?.state === "partial") &&
+    Number.isFinite(field.value) ? field.value : null;
+}
+
 function extractUsage(attempt) {
   const usage = attempt.usage?.value ?? attempt.usage;
   if (!usage || typeof usage !== "object") return { tokens: null, costUsd: null };
+  if (usage.totals) {
+    const totals = usage.totals;
+    const input = availableNumber(totals.inputTotalTokens) ?? availableNumber(totals.inputTokens);
+    const output = availableNumber(totals.outputTokens);
+    return {
+      tokens: input == null && output == null ? null : (input ?? 0) + (output ?? 0),
+      costUsd: availableNumber(attempt.costUSD),
+    };
+  }
   const total = Number.isFinite(usage.totalTokens)
     ? usage.totalTokens
     : (Number.isFinite(usage.inputTokens) || Number.isFinite(usage.outputTokens))
@@ -162,17 +189,17 @@ function extractUsage(attempt) {
   return { tokens: total, costUsd: cost };
 }
 
-function projectAttempt(id, attempt, show) {
+async function projectAttempt(id, attempt, query) {
   const { state, durationMs: time } = attempt;
-  const durationMs = time?.state === "available" && Number.isFinite(time.value) && time.value >= 0 ? time.value : null;
+  const durationMs = (availableNumber(time) ?? -1) >= 0 ? time.value : null;
   const { tokens, costUsd } = extractUsage(attempt);
   const steps = [];
   let messages = [];
   let verdict = "error";
   if (state === "executed" && attempt.outcome === "completed" && ["passed", "failed"].includes(attempt.verdict)) {
     verdict = attempt.verdict;
-    steps.push(...timeline(attempt, show));
-    if (verdict === "failed") messages = failureReasons(attempt, show);
+    if (query) steps.push(...await timeline(attempt, query));
+    if (query && verdict === "failed") messages = await failureReasons(attempt, query);
   } else if (attempt.verdict === "skipped" || state === "not-dispatched") {
     verdict = "skipped";
     steps.push("本题未执行");
@@ -181,11 +208,12 @@ function projectAttempt(id, attempt, show) {
     steps.push("沿用历史记录");
     messages.push("本轮没有独立执行，不纳入排名");
   } else {
-    steps.push(...timeline(attempt, show));
+    if (query) steps.push(...await timeline(attempt, query));
     steps.push(state === "interrupted" ? "运行中断" : "没有有效判分");
     messages.push("请在本地检查 NiceEval 运行记录");
   }
-  return { id, verdict, durationMs, tokens, costUsd, steps, actions: toolCalls(attempt,show), reasons: messages };
+  const result = { id, verdict, durationMs, tokens, costUsd };
+  return query ? { ...result, steps, actions: await toolCalls(attempt, query), reasons: messages } : result;
 }
 
 // Trace pages can show published cells while the rest of a run is active.
@@ -202,15 +230,15 @@ export function eligibleVersion({ runId, experimentId, state, adapter, flags, mo
   return version;
 }
 
-function projectRun(summary, show) {
+async function projectRun(summary, query, graph, details) {
   const { runId: id, experimentId: experiment, state } = summary;
   if (!experiments.has(experiment) || !["completed", "failed", "interrupted"].includes(state)) return;
   if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) return;
-  const { run } = show("run:" + id);
+  const { run } = await query.inspect({ kind: "run.get", runId: id });
   const { value, plannedAttempts } = run;
   if (value.runId !== id || value.experimentId !== experiment || value.state !== state) return;
   const { model, reasoningEffort: reasoning } = value.context.execution;
-  const version = eligibleVersion({ ...value.context.execution, runId: id, experimentId: experiment, state });
+  const version = eligibleVersion({ ...value.context.execution, runId: id, experimentId: experiment, state }, graph);
   if (!version) return;
   const prefixes = version === "lui" ? ["pilot/", "native/"] : ["pilot/"];
   const ids = plannedAttempts.map(a => {
@@ -223,31 +251,28 @@ function projectRun(summary, show) {
   return {
     id, experiment: version, state, version, model, reasoning,
     date: new Date(value.completedAt ?? value.startedAt).toISOString(),
-    cases: plannedAttempts.map((a, i) => projectAttempt(ids[i], a, show)),
+    cases: await Promise.all(plannedAttempts.map((a, i) => projectAttempt(ids[i], a, details ? query : null))),
   };
 }
 
-let previous;
-export function readResults(show = inspect) {
-  if (show === inspect && !existsSync(resolve(root, ".niceeval"))) return [];
+export async function readResults(query, { details = true, graph = graphFlags } = {}) {
   const results = [];
-  let revision;
-  const pages = new Set();
-  let token;
-  do {
-    if (pages.has(token)) throw new Error("Repeated NiceEval continuation");
-    pages.add(token);
-    const page = show("runs", "--include-history", ...(token ? ["--continuation", token] : []));
-    if (show === inspect && !token && page.publicationCutoff) {
-      revision = JSON.stringify(page.publicationCutoff);
-      if (revision === previous?.revision) return previous.results;
-    }
-    for (const summary of page.runs) {
-      const result = projectRun(summary, show);
-      if (result) results.push(result);
-    }
-    token = page.continuation;
-  } while (token);
-  if (revision) previous = { revision, results };
+  for (const summary of await listSummaries(query, true)) {
+    const result = await projectRun(summary, query, graph, details);
+    if (result) results.push(result);
+  }
   return results;
+}
+
+let previous;
+export async function readRanking() {
+  if (!hasRecord()) return [];
+  return withInspectionReader(readerOptions, async reader => {
+    const graph = currentGraph();
+    const revision = JSON.stringify([reader.publicationCutoff, graph.fixtureDigest]);
+    if (reader.publicationCutoff && previous?.revision === revision) return previous.results;
+    const results = await readResults(reader.query, { details: false, graph });
+    previous = { revision, results };
+    return results;
+  });
 }

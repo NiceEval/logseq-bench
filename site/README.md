@@ -16,6 +16,8 @@ model, reasoning effort and interface. Treat legacy `versions/<release>` as
 the equivalent release ID. Exclude Skill comparisons, installation checks and
 scripted controls. Never expose raw transcripts, commands or arbitrary diagnostics.
 
+Astro reads ranking summaries through the Inspection SDK without opening
+attempt traces. The browser loads the notebook when its section enters the viewport.
 Rank the most recent complete run for each target. Each task earns one point
 if all assertions pass. Tasks have equal weight and ties share rank. Partial
 runs can be inspected but never combined or plotted as zero. Run IDs allow
@@ -36,7 +38,10 @@ The reader closes after projection. The page embeds a summary index and loads
 one static JSON document per selected attempt. Only whitelisted action and
 check labels, statuses, timings and known benchmark prompts may be shown.
 Show a prompt only when verified against the recorded user message. Missing
-results and truncated traces remain explicit. Rebuild after recording runs.
+results and truncated traces remain explicit. In development, requests for
+the index only read run summaries and cells. A detail request resolves one
+approved locator on the host. Static builds generate all details before
+deployment. Rebuild after recording runs.
 
 ## Published notebook
 

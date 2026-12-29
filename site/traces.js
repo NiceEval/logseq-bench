@@ -1,9 +1,7 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
 import { withInspectionReader } from "niceeval/inspection/host";
-import { graphFlags, readGraphFlags } from "../src/graph.ts";
+import { graphFlags } from "../src/graph.ts";
 import { cases, prompts } from "../src/cases.ts";
-import { commandPreview, eligibleVersion, phases, reasons, root } from "./results.js";
+import { commandPreview, eligibleVersion, phases, reasons, readerOptions, hasRecord, currentGraph, listSummaries } from "./results.js";
 
 const followUp = "行，那 SQLite Is Not a Toy Database 我前两天其实扫完了，帮我标成已读，顺手把刚才聊到的重点记一句到那页里。";
 const operations = [
@@ -95,25 +93,30 @@ export function projectTrace(task, conversation, assertions, activities) {
   };
 }
 
-export async function collectTraces(reader, graph = graphFlags) {
+export async function loadDetail(query, task, locator) {
+  // The high-level detail in 0.24.3 omits toolOccurrenceId on results.
+  const [execution, checks, timing] = await Promise.all([
+    query.inspect({ kind: "attempt.trace", locator }),
+    query.inspect({ kind: "attempt.assertions", locator, projection: "compact" }),
+    query.inspect({ kind: "attempt.timing", locator }),
+  ]);
+  return projectTrace(task, execution.trace.conversation, checks.assertions, timing.timing.activities);
+}
+
+export async function collectTraces(reader, graph = graphFlags, build = false) {
   const records = [];
-  const runs = await reader.listRuns();
-  for (const run of runs) {
+  // run.list selects the latest plan before pagination. Only open pilot runs.
+  for (const header of await listSummaries(reader.query)) {
+    if (!header.experimentId.startsWith("pilot/") || !header.coverage.published) continue;
+    const run = await reader.readRunSnapshot(header.runId);
     const version = eligibleVersion(run, graph);
     if (!version || run.experimentId !== "pilot/" + version) continue;
-    const { cells } = await reader.readRunSnapshot(run.runId);
+    const { cells } = run;
     for (const cell of cells) {
       const { locator, evalId, attemptOrdinal } = cell;
       const task = evalId.split("/")[1];
       if (!cases.includes(task) || evalId !== "pilot/" + task ||
           cell.action !== "executed" || !locator || cell.originRunId !== run.runId) continue;
-      // The high-level detail in 0.24.3 omits toolOccurrenceId on results.
-      const [execution, checks, timing] = await Promise.all([
-        reader.query.inspect({ kind: "attempt.trace", locator }),
-        reader.query.inspect({ kind: "attempt.assertions", locator, projection: "compact" }),
-        reader.query.inspect({ kind: "attempt.timing", locator }),
-      ]);
-      const detail = projectTrace(task, execution.trace.conversation, checks.assertions, timing.timing.activities);
       const summary = {
         key: [run.runId, task, attemptOrdinal].join("-"), run: run.runId, task, version,
         ordinal: attemptOrdinal, date: run.completedAt ?? run.startedAt,
@@ -123,7 +126,8 @@ export async function collectTraces(reader, graph = graphFlags) {
         duration: cell.durationMs, cost: cell.costUSD,
         tokens: cell.inputTokens == null && cell.outputTokens == null ? null : (cell.inputTokens ?? 0) + (cell.outputTokens ?? 0),
       };
-      records.push({ summary, detail });
+      const detail = build ? await loadDetail(reader.query, task, locator) : null;
+      records.push({ summary, locator, detail });
     }
   }
   records.sort((a, b) => Date.parse(b.summary.date) - Date.parse(a.summary.date) || b.summary.ordinal - a.summary.ordinal);
@@ -135,14 +139,25 @@ let cached;
 export async function readTraces() {
   // Keep the index and its JSON files on the same snapshot during a static build.
   if (import.meta.env?.PROD && cached) return cached.records;
-  if (!existsSync(resolve(root, ".niceeval/record-4.sqlite"))) return [];
-  return withInspectionReader({ cwd: root, redaction: { envFile: ".env", includeProcessEnv: true } }, async reader => {
-    // Dev keeps modules alive across fixture syncs. Recheck the on-disk digest.
-    const graph = import.meta.env?.DEV ? readGraphFlags() : graphFlags;
+  if (!hasRecord()) return [];
+  return withInspectionReader(readerOptions, async reader => {
+    const graph = currentGraph();
     const revision = JSON.stringify([reader.publicationCutoff, graph.fixtureDigest]);
     if (reader.publicationCutoff && cached?.revision === revision) return cached.records;
-    const records = await collectTraces(reader, graph);
+    const records = await collectTraces(reader, graph, import.meta.env?.PROD);
     cached = { revision, records };
     return records;
   });
+}
+
+// In dev resolve only keys admitted by the current index. Never accept a
+// NiceEval locator directly from the URL or pass it to the browser.
+export async function readDetail(key) {
+  const record = (await readTraces()).find(r => r.summary.key === key);
+  if (!record) return null;
+  if (!record.detail) {
+    record.detail = await withInspectionReader(readerOptions,
+      reader => loadDetail(reader.query, record.summary.task, record.locator));
+  }
+  return record.detail;
 }

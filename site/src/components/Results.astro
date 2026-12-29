@@ -1,8 +1,7 @@
 ---
-import { prompts } from "../../../src/cases.ts";
-import { readResults } from "../../results.js";
+import { readRanking } from "../../results.js";
 import { scoreboard } from "../../scores.js";
-const data = JSON.stringify({ prompts, groups: scoreboard(readResults()) }).replaceAll("<", "\\u003c");
+const data = JSON.stringify({ groups: scoreboard(await readRanking()) }).replaceAll("<", "\\u003c");
 ---
   <section id="scores" aria-label="模型成绩">
     <div class="filters">

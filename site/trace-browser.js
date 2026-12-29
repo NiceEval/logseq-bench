@@ -73,6 +73,7 @@ function start() {
   let current = records.find(r => r.key === initial) ??
     records.find(r => r.task === "handoff") ?? records[0];
   let request;
+  const details = new Map();
   for (const key of new Set(records.map(modelKey))) model.add(new Option(key));
   model.value = modelKey(current);
   $("legend").innerHTML = ["passed", "failed", "error"].map(s => icon(s) + stateLabels[s]).join("");
@@ -125,11 +126,16 @@ function start() {
     request?.abort();
     request = new AbortController();
     const body = $("trace-body");
+    if (details.has(record.key)) {
+      body.innerHTML = renderDetail(record, details.get(record.key));
+      return;
+    }
     body.textContent = "正在读取轨迹…";
     try {
       const result = await fetch("/traces/" + record.key + ".json", { signal: request.signal });
       if (!result.ok) throw new Error();
       const detail = await result.json();
+      details.set(record.key, detail);
       if (record === current) body.innerHTML = renderDetail(record, detail);
     } catch (error) {
       if (error.name !== "AbortError" && record === current) {

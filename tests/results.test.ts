@@ -24,50 +24,51 @@ function record(experimentId: string = current, state = "completed") {
 }
 
 function inspect({ run, summary }: ReturnType<typeof record>) {
-  return readResults((request: string, ...args: string[]) => {
-    if (request === "runs") return { runs: [summary] };
-    if (request === "run:" + runId) return { run, diagnostics: [privateText] };
-    assert.equal(request, "@A12");
-    if (args[0] === "execution") return { trace: { conversation: { items: [
+  return readResults({ inspect({ kind, locator, runId: id }: { kind: string; locator?: string; runId?: string }) {
+    if (kind === "run.list") return { runs: [summary] };
+    if (kind === "run.get" && id === runId) return { run, diagnostics: [privateText] };
+    assert.equal(locator, "@A12");
+    if (kind === "attempt.trace") return { trace: { conversation: { items: [
       { kind:"message", text:privateText },
       { kind:"tool-call", command:{ argv:{ preview:"logseq query " + privateText } } },
       { kind:"tool-result", output:privateText },
       { kind:"tool-call", command:{ kind:"command", state:"opaque", reason:"unsupported-protocol" },
         input:JSON.stringify({ command:"/bin/bash -lc 'curl logseq.cli.addBlockTag " + privateText + "'" }) },
     ] } } };
-    if (args[0] === "timing") return { timing: { activities: [
+    if (kind === "attempt.timing") return { timing: { activities: [
       { phase:"agent.send", label:privateText, outcome:"completed", startOffsetMs:200, durationMs:3500 },
       { phase:"sandbox.prepare", outcome:"completed", startOffsetMs:50, durationMs:1200 },
       { phase:"eval.run", outcome:"completed", startOffsetMs:100, durationMs:4400 },
       { phase:privateText, outcome:"completed", startOffsetMs:0, durationMs:5 },
     ] } };
-    assert.deepEqual(args, ["assertions"]);
+    assert.equal(kind, "attempt.assertions");
     return { assertions: [
       { display: { label: "Saturday morning contact and temporary room" }, entry: { decision: { gate: "failed" } } },
       { display: { label: "Agent completed the turn" }, entry: { decision: { gate: "satisfied" } } },
       { display: { label: privateText }, entry: { decision: { gate: "failed" } } },
     ] };
-  });
+  } });
 }
 
-test("page through public inspections without opening controls or active runs", () => {
-  const calls: string[][] = [];
-  const rows = readResults((...args: string[]) => {
+test("page through public inspections without opening controls or active runs", async () => {
+  const calls: unknown[] = [];
+  const rows = await readResults({ inspect(args: unknown) {
     calls.push(args);
     if (calls.length === 1) return { continuation: "next", runs: [
       record("box").summary, record("box-lui").summary, record("reference").summary, record("reference-203").summary,
     ] };
     return { runs: [record("lui", "active").summary] };
-  });
+  } });
   assert.deepEqual(rows, []);
-  assert.deepEqual(calls, [["runs", "--include-history"], ["runs", "--include-history", "--continuation", "next"]]);
-  assert.throws(() => readResults(() => ({ runs: [], continuation: "same" })), /continuation/);
+  assert.deepEqual(calls, [{ kind: "run.list", includeHistory: true },
+    { kind: "run.list", includeHistory: true, continuation: "next" }]);
+  await assert.rejects(readResults({ inspect: () => ({ runs: [], continuation: "same" }) }), /continuation/);
 });
 
-test("only current artifact, graph, model adapter, interface and Skill combination can be published", () => {
+test("only current artifact, graph, model adapter, interface and Skill combination can be published", async () => {
   for (const experiment of ["lui", "2.0.3", current, "versions/" + current]) {
     const source = record(experiment);
-    const [result] = inspect(source);
+    const [result] = await inspect(source);
     assert.equal(result.experiment, experiment.replace("versions/", ""));
     assert.equal(result.version, result.experiment);
     assert.equal("skill" in result, false);
@@ -78,50 +79,66 @@ test("only current artifact, graph, model adapter, interface and Skill combinati
       "+0.1 秒　准备沙箱 · 1.2 秒", "+0.1 秒　执行评测 · 4.4 秒", "+0.2 秒　Codex 处理请求 · 3.5 秒",
     ]);
     source.execution.flags.skill = !source.execution.flags.skill;
-    assert.deepEqual(inspect(source), []);
+    assert.deepEqual(await inspect(source), []);
   }
-  for (const removed of ["ab/baseline", "ab/with-skill"]) assert.deepEqual(inspect(record(removed)), []);
+  for (const removed of ["ab/baseline", "ab/with-skill"]) assert.deepEqual(await inspect(record(removed)), []);
   const stale = record("lui");
   Object.assign(stale.execution.flags, { commit: "old" });
-  assert.deepEqual(inspect(stale), []);
+  assert.deepEqual(await inspect(stale), []);
   for (const mismatch of [{ fixtureDigest: "old" }, { revision: "other" }, { target: "lui" },
     { release: "2.0.3" }, { worker: "wrong" }]) {
     const source = record();
     Object.assign(source.execution.flags, mismatch);
-    assert.deepEqual(inspect(source), []);
+    assert.deepEqual(await inspect(source), []);
   }
   const source = record();
   source.run.plannedAttempts[0].evalId = "native/tag";
-  assert.deepEqual(inspect(source), []);
+  assert.deepEqual(await inspect(source), []);
   source.run.plannedAttempts[0].evalId = "pilot/tag";
   source.execution.adapter.name = "scripted";
-  assert.deepEqual(inspect(source), []);
+  assert.deepEqual(await inspect(source), []);
   const reused = record();
   Object.assign(reused.run.plannedAttempts[0], { relation: "reference" });
-  assert.deepEqual(inspect(reused), []);
+  assert.deepEqual(await inspect(reused), []);
 });
 
-test("only fixed explanations for failed assertions can enter the offline website", () => {
+test("only fixed explanations for failed assertions can enter the offline website", async () => {
   const source = record();
   source.run.plannedAttempts[0].verdict = "failed";
-  const rows = inspect(source);
+  const rows = await inspect(source);
   assert.equal(rows[0].cases[0].verdict, "failed");
   assert.deepEqual(rows[0].cases[0].reasons, ["当班人、临时房间或回复格式不符合要求"]);
   assert.ok(!JSON.stringify(rows).includes(privateText));
   for (const model of [privateText, "sk-test-unpublished"]) {
     source.execution.model = model;
-    assert.deepEqual(inspect(source), []);
+    assert.deepEqual(await inspect(source), []);
   }
 });
 
-test("interruption, errors and reused attempts are not graded as model failures", () => {
+test("interruption, errors and reused attempts are not graded as model failures", async () => {
   const source = record(current, "interrupted");
   source.run.plannedAttempts.push(
     { ...attempt, evalId: "pilot/tag", verdict: "errored", outcome: "errored" },
     { ...attempt, evalId: "pilot/outline", state: "not-dispatched", verdict: "skipped" },
     { ...attempt, evalId: "pilot/tasks", state: "carried" },
   );
-  const [result] = inspect(source);
+  const [result] = await inspect(source);
   assert.equal(result.state, "interrupted");
   assert.deepEqual(result.cases.map((v: { verdict: string }) => v.verdict), ["passed", "error", "skipped", "skipped"]);
+});
+
+test("ranking uses only SDK list and run projections with cache-inclusive usage totals", async () => {
+  const { run, summary } = record("pilot/2.0.4");
+  Object.assign(run.plannedAttempts[0], {
+    durationMs: { state: "partial", value: 823 },
+    costUSD: { state: "available", value: 0.045 },
+    usage: { totals: { inputTotalTokens: { state: "available", value: 99 },
+      inputTokens: { state: "available", value: 10 }, outputTokens: { state: "available", value: 3 } } },
+  });
+  const results = await readResults({ inspect({ kind }: { kind: string }) {
+    if (kind === "run.list") return { runs: [summary] };
+    assert.equal(kind, "run.get");
+    return { run };
+  } }, { details: false });
+  assert.deepEqual(results[0].cases, [{ id: "handoff", verdict: "passed", durationMs: 823, tokens: 102, costUsd: 0.045 }]);
 });

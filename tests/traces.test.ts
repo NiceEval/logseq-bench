@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectTraces, projectTrace } from "../site/traces.js";
+import { collectTraces, loadDetail, projectTrace } from "../site/traces.js";
 import { graphFlags } from "../src/graph.ts";
 import { prompts } from "../src/cases.ts";
 import { current, modelConfig, releases } from "../src/runtime.ts";
@@ -56,30 +56,39 @@ test("use latest SDK plans only, including published active cells, without reuse
     evalId: "pilot/tasks", action: "executed", originRunId: runId, locator: "@A12", attemptOrdinal: 0,
     verdict: "passed", outcome: "completed", inputTokens: 8, outputTokens: 5,
   };
-  let reads = 0;
-  const records = await collectTraces({
-    listRuns(...args: unknown[]) {
-      assert.deepEqual(args, []);
-      return [run, { ...run, flags: { ...run.flags, fixtureDigest: "stale" } },
-        { ...run, flags: { ...run.flags, skill: true } }, { ...run, experimentId: current }];
+  const runs = [run, { ...run, flags: { ...run.flags, fixtureDigest: "stale" } },
+    { ...run, flags: { ...run.flags, skill: true } }, { ...run, experimentId: current }];
+  const operations: string[] = [];
+  const query = {
+    inspect(op: { kind: string }) {
+      operations.push(op.kind);
+      if (op.kind === "run.list") {
+        assert.deepEqual(op, { kind: "run.list" });
+        return { runs: runs.map((r, i) => ({ runId: i, experimentId: r.experimentId, coverage: { published: 1 } })) };
+      }
+      if (op.kind === "attempt.trace") return { trace: { conversation } };
+      if (op.kind === "attempt.assertions") return { assertions: [] };
+      assert.equal(op.kind, "attempt.timing");
+      return { timing: { activities: [] } };
     },
-    readRunSnapshot() {
-      reads++;
-      return { cells: [cell, { ...cell, action: "carried" }, { ...cell, originRunId: "old" },
+  };
+  const reader = {
+    query,
+    readRunSnapshot(id: number) {
+      assert.ok(id < 3, "do not open legacy runs");
+      return { ...runs[id], cells: [cell, { ...cell, action: "carried" }, { ...cell, originRunId: "old" },
         { ...cell, action: "pending", locator: null }, { ...cell, evalId: "controls/tasks" }] };
     },
-    query: {
-      inspect({ kind }: { kind: string }) {
-        if (kind === "attempt.trace") return { trace: { conversation } };
-        if (kind === "attempt.assertions") return { assertions: [] };
-        assert.equal(kind, "attempt.timing");
-        return { timing: { activities: [] } };
-      },
-    },
-  });
-  assert.equal(reads, 1);
+  };
+  const records = await collectTraces(reader);
+  assert.deepEqual(operations, ["run.list"]);
+  assert.equal(records[0].detail, null);
+  assert.ok(!JSON.stringify(records[0].summary).includes("@A12"));
+  const detail = await loadDetail(query, "tasks", cell.locator);
+  assert.equal(detail.calls[0].state, "failed");
+  const built = await collectTraces(reader, graphFlags, true);
+  assert.deepEqual(built[0].detail, detail);
   assert.equal(records.length, 1);
   assert.equal(records[0].summary.verdict, "passed");
   assert.equal(records[0].summary.tokens, 13);
-  assert.equal(records[0].detail.calls[0].state, "failed");
 });
