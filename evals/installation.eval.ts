@@ -1,9 +1,8 @@
 import { defineEval } from "niceeval";
 import { equals } from "niceeval/expect";
-import { assess } from "../src/cases.ts";
-import { command, fixture, seed, snapshot, withWorker } from "../src/graph.ts";
+import { assess, targets } from "../src/cases.ts";
+import { remoteCli, fixture, loadGraph, snapshot, withWorker } from "../src/graph.ts";
 import { codexVersion } from "../src/installation.ts";
-import { runtime } from "../src/runtime.ts";
 
 export default defineEval({
   description: "Check the Instabox runtime and persisted task edits without sending a model request",
@@ -11,14 +10,17 @@ export default defineEval({
     const exec = async (name: string, ...args: string[]) =>
       (await t.sandbox.runCommandOrThrow(name, args)).stdout.trim();
     t.check(await exec("codex", "--version"), equals("codex-cli " + codexVersion)).label("Codex CLI");
-    t.check((await exec("logseq", "--version")).includes("Revision: " + runtime.revision), equals(true))
+    t.check((await exec("logseq", "--version")).includes("Revision: " + t.flags.revision), equals(true))
       .label("Logseq revision");
-    const run = command((...args) => exec("logseq", ...args,
-      "--graph", "Bench", "--root-dir", "/tmp/logseq-bench", "--output", "json"));
+    const run = remoteCli(exec);
     await withWorker(run, async () => {
-      await seed(run);
+      await loadGraph(run);
       const before = await snapshot(run);
-      const { publish, notify } = fixture(before);
+      const { servers } = await run<{ servers: { graph: string; revision: string }[] }>("server", "list");
+      t.check(servers.find(server => server.graph === "Bench")?.revision === t.flags.revision,
+        equals(true)).label("Active DB worker revision");
+      fixture(before);
+      const { publish, notify } = targets(before);
       await run("upsert", "task", "--id", String(publish["db/id"]), "--status", "done");
       await run("upsert", "task", "--id", String(notify["db/id"]), "--status", "doing", "--priority", "high");
       await run("server", "stop");

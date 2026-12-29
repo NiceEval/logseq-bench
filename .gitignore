@@ -1,3 +1,4 @@
 node_modules/
 .niceeval*/
 .env*
+site/dist/

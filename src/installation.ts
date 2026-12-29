@@ -1,4 +1,4 @@
-import { keytarFiles, runtime } from "./runtime.ts";
+import { keytarFiles, lui, releaseFiles, type Release } from "./runtime.ts";
 
 export const codexVersion = "0.178.0";
 const nodeVersion = "26.15.1";
@@ -26,10 +26,12 @@ rmdir "$d"
 test "$(node -v)" = v${nodeVersion}
 test "$(codex --version)" = "codex-cli ${codexVersion}"`;
 
-export const installLogseq = `set -eu
+export function installLogseq(release: Release) {
+  const { runtime } = releaseFiles(release);
+  return `set -eu
 echo "${runtime.cli}  /tmp/logseq-cli.js" | sha256sum -c -
-echo "${runtime.worker}  /tmp/db-worker-node.js" | sha256sum -c -
 echo "${runtime.skillDigest}  /tmp/logseq-skill.md" | sha256sum -c -
+echo "${runtime.worker}  /tmp/db-worker-node.js" | sha256sum -c -
 if ! /sbin/ldconfig -p | grep -q libsecret-1.so.0; then
   apt-get update -qq
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libsecret-1-0
@@ -44,3 +46,17 @@ printf '%s\\n' '#!/bin/sh' 'exec /usr/local/bin/node /opt/logseq/logseq-cli.js "
 chmod 755 /usr/local/bin/logseq
 logseq --version
 logseq skill show > /dev/null`;
+}
+
+export const installNative = `set -eu
+echo "${lui.tarDigest}  /tmp/lui.tar.gz" | sha256sum -c -
+mkdir -p /opt
+tar xzf /tmp/lui.tar.gz --no-same-owner -C /opt
+rm /tmp/lui.tar.gz
+cd /opt/logseq-native
+echo "${lui.worker}  Resources/logseq-db-worker" | sha256sum -c -
+node -e "if(require('./Resources/native-build.json').logseq_revision !== '${lui.commit}') process.exit(1)"
+apt-get update -qq
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends xvfb xauth libgl1 libpangocairo-1.0-0 libpangoft2-1.0-0 libgtk-3-0t64 libsecret-1-0 libgl1-mesa-dri fonts-dejavu-core
+bin/LogseqNative --help
+Resources/logseq-db-worker --version`;

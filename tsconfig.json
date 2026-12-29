@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "evals", "experiments", "niceeval.config.ts"]
+  "include": ["src", "tests", "evals", "experiments", "niceeval.config.ts"]
 }

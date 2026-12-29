@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extractFile } from "@electron/asar";
-import { cli, keytarFiles, linuxKeytar, releaseUrl, runtime, skillFile, worker } from "./runtime.ts";
+import { buildGraph } from "./build-graph.ts";
+import { current, keytarFiles, lui, nativeBundle, releaseFiles, type Release } from "./runtime.ts";
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const valid = (file: URL, digest: string) => existsSync(file) && sha256(readFileSync(file)) === digest;
@@ -12,7 +13,8 @@ function save(file: URL, bytes: Buffer, digest: string) {
   writeFileSync(file, bytes);
 }
 
-function prepareRelease() {
+function prepareRelease(version: Release) {
+  const { cli, worker, runtime, releaseUrl, skillFile, linuxKeytar } = releaseFiles(version);
   const native = Object.entries(keytarFiles);
   if (valid(cli, runtime.cli) && valid(worker, runtime.worker) && valid(skillFile, runtime.skillDigest)
     && native.every(([path, sum]) => valid(new URL(path, linuxKeytar), sum))) return;
@@ -37,7 +39,8 @@ function prepareRelease() {
 }
 
 // The worker eagerly loads keytar 7.9.0 even for offline graphs.
-function prepareHost() {
+function prepareHost(version: Release) {
+  const { cli, linuxKeytar } = releaseFiles(version);
   writeFileSync(new URL("package.json", cli), '{"type":"commonjs"}\n');
   for (const [path, sum] of Object.entries(keytarFiles)) {
     const target = new URL("node_modules/keytar/" + path, cli);
@@ -55,5 +58,35 @@ function prepareHost() {
   }
 }
 
-prepareRelease();
-prepareHost();
+function prepareLui() {
+  if (valid(nativeBundle, lui.tarDigest)) return;
+  const endpoint = `repos/logseq/logseq/actions/artifacts/${lui.artifact}/zip`;
+  const maxBuffer = 128 * 1024 * 1024;
+  const input = execFileSync("gh", ["api", endpoint], { maxBuffer, timeout: 180_000 });
+  if (sha256(input) !== lui.archive) throw new Error("LUI Actions artifact checksum mismatch");
+  const base = "/tmp/agent-runs/logseq-bench";
+  mkdirSync(base, { recursive: true });
+  const cwd = mkdtempSync(base + "/artifact-");
+  try {
+    writeFileSync(cwd + "/lui.zip", input);
+    const tar = execFileSync("unzip", ["-p", "lui.zip", lui.tar], { cwd, maxBuffer });
+    save(nativeBundle, tar, lui.tarDigest);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+if (process.argv.includes("--lui")) {
+  prepareLui();
+} else {
+  const versions: Release[] = process.argv.includes("--versions") ? ["2.0.3", current] : [current];
+  for (const version of versions) {
+    prepareRelease(version);
+    prepareHost(version);
+  }
+  // Allow every release to stop its worker and remove its scratch directory
+  // even if one of the parallel imports fails.
+  const results = await Promise.allSettled(versions.map(buildGraph));
+  const failures = results.filter(result => result.status === "rejected");
+  if (failures.length) throw new AggregateError(failures.map(result => result.reason), "Graph preparation failed");
+}
