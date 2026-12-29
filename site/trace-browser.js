@@ -1,37 +1,41 @@
+import { clientLocale, getHome } from "./src/i18n.ts";
+import { traceListMessages } from "./src/trace-list-messages.ts";
+
+const t = traceListMessages[clientLocale];
 const $ = id => document.getElementById(id);
 const { records, prompts, revision, chartScopes, defaultScope, modelScope } = JSON.parse($("trace-index").textContent);
-const stateLabels = { passed: "通过", failed: "未通过", error: "异常", unknown: "未知", completed: "完成" };
 const symbol = { passed: "✓", failed: "×", error: "!", unknown: "?", completed: "✓" };
 function icon(state) {
-  return '<span class="state ' + state + '" role="img" aria-label="' + stateLabels[state] + '">' + symbol[state] + '</span>';
+  return '<span class="state ' + state + '" role="img" aria-label="' + t.state[state] + '">' + symbol[state] + '</span>';
 }
-const seconds = ms => (ms / 1000).toFixed(1) + " 秒";
 function duration(ms) {
   if (ms == null) return "-";
   const s = Math.round(ms / 1000);
-  return s >= 60 ? Math.floor(s / 60) + " 分 " + s % 60 + " 秒" : seconds(ms);
+  const value = s >= 60 ? `${Math.floor(s / 60)} ${t.minute} ${s % 60}` : (ms / 1000).toFixed(1);
+  return value + " " + t.second;
 }
 function dateText(date) {
-  return date ? new Date(date).toLocaleString("zh-CN", { hour12: false }) : "时间未知";
+  return date ? new Date(date).toLocaleString(clientLocale, { hour12: false }) : t.unknownTime;
 }
 const esc = value => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const version = r => r.version === "lui" ? "LUI " + revision : "Logseq " + r.version;
 const experiment = r => [version(r), r.model, r.reasoning].join(" · ");
-const verdict = state => '<span class="verdict ' + state + '">' + icon(state) + stateLabels[state] + '</span>';
+const verdict = state => '<span class="verdict ' + state + '">' + icon(state) + t.state[state] + '</span>';
 const tokens = r => r?.tokens?.toLocaleString("en-US") ?? "-";
 const cost = r => r?.cost == null ? "-" : "$" + r.cost.toFixed(3);
 const url = new URL(location.href);
 const byModel = url.searchParams.get("compare") === "models";
-const home = new URL("../", location.href);
+const home = new URL(getHome(clientLocale), location.href);
 for (const key of ["compare", "scope"]) {
   if (url.searchParams.has(key)) home.searchParams.set(key, url.searchParams.get(key));
 }
 $("back").href = home + "#scores";
-$("back").textContent = byModel ? "← 返回模型对比" : "← 返回版本对比";
+$("back").textContent = "← " + (byModel ? t.backModels : t.backVersions);
 document.querySelector('nav a[href$="#scores"]').href = $("back").href;
 const chartLink = document.querySelector('nav a[href$="#trends"]');
-chartLink.href = home + "#trends";
-chartLink.hidden = !chartScopes.includes(url.searchParams.get("scope") || (byModel ? modelScope : defaultScope));
+if (chartScopes.includes(url.searchParams.get("scope") || (byModel ? modelScope : defaultScope))) {
+  chartLink.href = home + "#trends";
+}
 
 function start() {
   const picker = $("experiment");
@@ -56,7 +60,7 @@ function start() {
   }
   async function loadDetail(key, signal) {
     if (cache.has(key)) return cache.get(key);
-    const res = await fetch("./" + encodeURIComponent(key) + ".json", { signal });
+    const res = await fetch(import.meta.env.BASE_URL + "traces/" + encodeURIComponent(key) + ".json", { signal });
     if (!res.ok) throw new Error();
     const detail = await res.json();
     if (!signal.aborted) cache.set(key, detail);
@@ -71,7 +75,7 @@ function start() {
     sync(r.run, r.key);
     $("trace-title").textContent = "pilot/" + r.task;
     $("trace-meta").textContent = experiment(r) + " · " + r.run.slice(0,8);
-    body.textContent = "正在读取轨迹…";
+    body.textContent = t.loading;
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     try {
@@ -81,12 +85,12 @@ function start() {
       ]);
       if (signal.aborted) return;
       body.innerHTML = '<div class="metrics">' + verdict(r.verdict) +
-        '<span>' + tokens(r) + ' Token</span><span>' + cost(r) +
-        '</span><span>' + detail.calls.length + ' 次调用</span></div><div class="detail-content"></div>';
+        '<span>' + tokens(r) + ' ' + t.tokens + '</span><span>' + cost(r) +
+        '</span><span>' + t.calls(detail.calls.length) + '</span></div><div class="detail-content"></div>';
       unmount = mountDetail(body.lastElementChild, detail, r.duration);
     } catch {
       if (signal.aborted) return;
-      body.innerHTML = '轨迹加载失败。<button id="retry">重试</button>';
+      body.innerHTML = t.loadError + '<button id="retry">' + t.retry + '</button>';
       $("retry").onclick = () => show(r);
     }
   }
@@ -95,7 +99,7 @@ function start() {
     picker.value = id;
     const cells = runs.get(id);
     if (!cells) {
-      $("summary").textContent = "该运行不在当前评测记录中，请重新选择实验。";
+      $("summary").textContent = t.missingRun;
       $("evals").replaceChildren();
       return;
     }
@@ -105,20 +109,21 @@ function start() {
     const passed = cells.filter(cell => cell.verdict === "passed").length;
     $("summary").innerHTML = '<div><h2>' + esc(r.experiment) + '</h2><div class="meta">' +
       esc(experiment(r)) + ' · ' + dateText(r.date) + ' · ' + id.slice(0,8) +
-      '</div></div><div class="totals">' + (r.state === "active" ? "评测中 · " : "") +
-      tasks.length + ' 道 eval　<span class="passed">' + passed + ' 通过</span>　<span class="failed">' +
-      cells.filter(cell => cell.verdict === "failed").length + ' 未通过</span></div>';
+      '</div></div><div class="totals">' + (r.state === "active" ? t.running + " · " : "") +
+      t.evals(tasks.length) + '　<span class="passed">' + passed + ' ' + t.passed + '</span>　<span class="failed">' +
+      cells.filter(cell => cell.verdict === "failed").length + ' ' + t.failed + '</span></div>';
     const rows = tasks.map((task, i) => {
       const cell = cells.find(c => c.task === task);
       const label = "pilot/" + task;
-      const action = cell ? '<button type="button" data-key="' + esc(cell.key) + '" aria-haspopup="dialog" aria-label="查看' +
-        esc(label) + '轨迹">查看轨迹 <span>›</span></button>' : "-";
-      return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><code>' + esc(label) + '</code><p>' + esc(prompts[task]) + '</p></th>' +
+      const action = cell ? '<button type="button" data-key="' + esc(cell.key) + '" aria-haspopup="dialog" aria-label="' +
+        esc(t.viewTask(label)) + '">' + t.view + ' <span>›</span></button>' : "-";
+      return '<tr><td>' + String(i + 1).padStart(2, "0") + '</td><th scope="row"><code>' + esc(label) + '</code><p lang="zh-CN" translate="no">' + esc(prompts[task]) + '</p></th>' +
         '<td>' + (cell ? verdict(cell.verdict) : "-") + '</td><td>' + duration(cell?.duration) +
-        '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> Token</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>';
+        '</td><td>' + tokens(cell) + (cell?.tokens == null ? "" : '<span class="unit"> ' + t.tokens + '</span>') + '</td><td>' + cost(cell) + '</td><td>' + action + '</td></tr>';
     });
-    $("evals").innerHTML = '<table><thead><tr><th>#</th><th>Eval</th><th>结果</th><th>耗时</th>' +
-      '<th>Token</th><th>花销</th><th>Trace</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>';
+    const headers = ["#", "Eval", t.result, t.duration, t.tokens, t.cost, "Trace"];
+    $("evals").innerHTML = '<table><thead><tr>' + headers.map(h => '<th scope="col">' + h + '</th>').join("") +
+      '</tr></thead><tbody>' + rows.join("") + '</tbody></table>';
   }
   $("evals").onclick = event => {
     const button = event.target.closest("tr")?.querySelector("button[data-key]");
@@ -145,6 +150,6 @@ function start() {
   const initial = requested ?? match?.run ?? (key ? null : fallback?.run);
   list(initial);
   if (match) show(match);
-  else if (key && runs.has(initial)) $("summary").insertAdjacentHTML("afterend", '<p class="warning">该次执行已不可用。</p>');
+  else if (key && runs.has(initial)) $("summary").insertAdjacentHTML("afterend", '<p class="warning">' + t.missingAttempt + '</p>');
 }
 if (records.length) start();

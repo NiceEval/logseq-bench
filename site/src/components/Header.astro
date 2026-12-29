@@ -1,18 +1,26 @@
 ---
-const { traces = false } = Astro.props;
-const home = traces ? import.meta.env.BASE_URL : "";
+import { getHome, getLocale, siteMessages } from "../i18n";
+interface Props { page?: "home" | "traces" | "notebook" }
+const { page = "home" } = Astro.props;
+const locale = getLocale(Astro.url.pathname);
+const t = siteMessages[locale];
+const base = getHome(locale);
+const home = page === "home" ? "" : base;
+const alternate = locale === "en" ? "zh-CN" : "en";
+const switchPath = getHome(alternate) + (page === "home" ? "" : page + "/");
 ---
 <header class="app-headbar">
-  <a href={home || "#top"} class="home-link" aria-label="NiceEval LogseqBench 首页">NiceEval LogseqBench</a>
-  <nav aria-label="站点导航">
-    <button id="menu-toggle" type="button" aria-label="更多导航" aria-expanded="false" aria-controls="menu">
+  <a href={home || "#top"} class="home-link" aria-label={"NiceEval LogseqBench " + t.home}>NiceEval LogseqBench</a>
+  <nav aria-label={t.nav}>
+    <button id="menu-toggle" type="button" aria-label={t.menu} aria-expanded="false" aria-controls="menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div id="menu">
-      <a class="ref" href={home + "#scores"} aria-current={!traces ? "location" : undefined}>排行榜</a>
-      <a class="ref" href={home + "#trends"}>效率对比</a>
-      <a class="ref" id="trace-link" href={import.meta.env.BASE_URL + "traces/"} aria-current={traces ? "page" : undefined}>执行轨迹</a>
-      <a class="ref" id="notebook" href={home + "#graph"}>图谱</a>
+      <a class="ref" href={home + "#scores"} aria-current={page === "home" ? "location" : undefined}>{t.leaderboard}</a>
+      <a class="ref" href={home + "#trends"}>{t.efficiency}</a>
+      <a class="ref" id="trace-link" href={base + "traces/"} aria-current={page === "traces" ? "page" : undefined}>{t.traces}</a>
+      <a class="ref" id="notebook" href={base + "notebook/"} aria-current={page === "notebook" ? "page" : undefined}>{t.graph}</a>
+      <a id="language" href={switchPath} hreflang={alternate} lang={alternate}>{alternate === "en" ? "English" : "中文"}</a>
       <a class="ref" href="https://github.com/NiceEval/logseq-bench">GitHub</a>
     </div>
   </nav>
@@ -20,6 +28,15 @@ const home = traces ? import.meta.env.BASE_URL : "";
 <script>
   const toggle = document.querySelector<HTMLButtonElement>("#menu-toggle")!;
   const menu = document.getElementById("menu")!;
+  const language = document.querySelector<HTMLAnchorElement>("#language")!;
+  // Tabs and trace selection update the URL without a full navigation.
+  function syncLanguageLink() {
+    language.search = location.search;
+    language.hash = location.hash;
+  }
+  language.addEventListener("focus", syncLanguageLink);
+  language.addEventListener("pointerdown", syncLanguageLink);
+  language.addEventListener("click", syncLanguageLink);
   function expand(open: boolean) {
     toggle.setAttribute("aria-expanded", String(open));
   }
@@ -36,24 +53,22 @@ const home = traces ? import.meta.env.BASE_URL : "";
   menu.addEventListener("focusout", event => {
     if (event.relatedTarget && !menu.contains(event.relatedTarget as Node) && event.relatedTarget !== toggle) expand(false);
   });
-  if (document.getElementById("scores")) {
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("nav a[href^='#']")).reverse();
-    const sections = links.map(link => document.querySelector(link.hash)!);
-    let current: HTMLAnchorElement | undefined;
+  const scores = document.getElementById("scores");
+  if (scores) {
+    const trends = document.getElementById("trends")!;
+    const scoresLink = menu.querySelector('a[href$="#scores"]')!;
+    const trendsLink = menu.querySelector('a[href$="#trends"]')!;
     function highlight() {
-      const index = scrollY === 0 ? -1 : sections.findIndex(section =>
-        !section.hasAttribute("hidden") && section.getBoundingClientRect().top <= innerHeight * .35
-      );
-      const active = links.at(index)!;
-      if (active === current) return;
-      current = active;
-      for (const link of links) {
-        if (link === active) link.setAttribute("aria-current", "location");
-        else link.removeAttribute("aria-current");
-      }
+      const atChart = !trends.hidden && ((scrollY > 0 && trends.getBoundingClientRect().top <= innerHeight * .35) ||
+        (location.hash === "#trends" && scrollY + innerHeight >= document.documentElement.scrollHeight - 1));
+      const active = atChart ? trendsLink : scoresLink;
+      if (active.hasAttribute("aria-current")) return;
+      (atChart ? scoresLink : trendsLink).removeAttribute("aria-current");
+      active.setAttribute("aria-current", "location");
     }
-    new ResizeObserver(highlight).observe(document.getElementById("scores")!);
+    new ResizeObserver(highlight).observe(scores);
     window.addEventListener("pageshow", highlight);
+    window.addEventListener("hashchange", highlight);
     window.addEventListener("resize", highlight);
     window.addEventListener("scroll", highlight, { passive: true });
   }

@@ -1,6 +1,7 @@
 // TUFFUI Run Trace, adapted for completed NiceEval spans. See LICENSE.
 import { useEffect, useRef, useState } from "react";
 import { formatMs, lengthMs, type TraceSpan } from "../timing-model";
+import { t } from "../trace-messages";
 
 /** Row per span: one below its parent, pushed further down while it overlaps a sibling. */
 function lanes(spans: TraceSpan[], minDuration: number) {
@@ -60,8 +61,8 @@ export function RunTrace({ spans, elapsedMs }: { spans: TraceSpan[]; elapsedMs: 
       box.current?.focus();
     }
   }}>
-    <div className="zoom-path" aria-label="缩放路径">
-      <button onClick={() => zoomTo()}>完整轨迹</button>
+    <div className="zoom-path" aria-label={t.zoomPath}>
+      <button onClick={() => zoomTo()}>{t.fullTrace}</button>
       {trail.map(s => <span key={s.id}> › <button onClick={() => zoomTo(s)}>{s.name}</button></span>)}
     </div>
     <div className="flame-scale">{[from, (from + to) / 2, to].map(ms =>
@@ -74,21 +75,21 @@ export function RunTrace({ spans, elapsedMs }: { spans: TraceSpan[]; elapsedMs: 
         const px = width / 100 * boxWidth;
         const duration = formatMs(lengthMs(s));
         const error = s.status === "error";
-        const short = s.kind === "agent" ? "Codex" : s.kind === "finish" ? "收尾" : "";
+        const short = s.kind === "agent" ? "Codex" : s.kind === "finish" ? t.finish : "";
         const label = px >= 16 + 12 * s.name.length ? s.name : !s.parentId || s.kind === "agent" ? short : "";
         return <button type="button" key={s.id} data-kind={s.kind} data-error={error}
           style={{ left: `min(${left}%, 100% - 4px)`, width: width + "%", top: (lane.get(s.id)! - top) * 31 }}
           onClick={() => zoomTo(s === zoom ? parent(s) : s)}
           onPointerEnter={() => setHoverId(s.id)} onFocus={() => setHoverId(s.id)} onBlur={() => setHoverId(null)}
-          aria-label={s.name + "，" + duration + (error ? "，异常" : "") + (s === zoom ? "，返回上级" : "，放大")}>
+          aria-label={[s.name, duration, error && t.error, s === zoom ? t.zoomOut : t.zoomIn].filter(Boolean).join(t.separator)}>
           {px > 42 && label && <span>{error && "! "}{label}</span>}
           {px > 95 + s.name.length * 12 && <small>{duration}</small>}
         </button>;
       })}
     </div>
     <div className="flame-info">{focus
-      ? <>{focus.name}　{formatMs(focus.startMs)} – {formatMs(focus.endMs)}　共 {formatMs(lengthMs(focus))}
-        {focus.status === "error" && " · 异常"}</>
-      : "点击色块放大，按 Esc 返回上一级"}</div>
+      ? <>{focus.name}　{formatMs(focus.startMs)} – {formatMs(focus.endMs)}　{t.total} {formatMs(lengthMs(focus))}
+        {focus.status === "error" && " · " + t.error}</>
+      : t.zoomHint}</div>
   </div>;
 }

@@ -1,6 +1,7 @@
 // TUFFUI Tool Call Block, read-only with lazy output and no retry. See LICENSE.
 import { useId, useState } from "react";
 import { CopyAction } from "./streaming-message";
+import { t } from "../trace-messages";
 
 export type ToolCall = {
   sequence: number | null;
@@ -12,7 +13,7 @@ export type ToolCall = {
   outputTruncated?: boolean;
 };
 
-const statuses = { completed: ["✓", "完成"], failed: ["×", "失败"], unknown: ["?", "未知"] };
+const statuses = { completed: ["✓", t.completed], failed: ["×", t.commandFailed], unknown: ["?", t.unknown] };
 
 export function ToolCallBlock({ data }: { data: ToolCall }) {
   const [open, setOpen] = useState(false);
@@ -24,23 +25,23 @@ export function ToolCallBlock({ data }: { data: ToolCall }) {
   return <div className="tool-call">
     <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
       <span className={"state " + state} aria-label={label} role="img">{icon}</span>
-      <code dir="ltr">{preview || "未记录命令"}</code>
-      {(data.truncated || data.outputTruncated) && <small>已截断</small>}
-      {nonzero && <span className="failed">退出码 {data.exitCode}</span>}
+      <code dir="ltr" translate="no">{preview || t.command.missing}</code>
+      {(data.truncated || data.outputTruncated) && <small>{t.truncated}</small>}
+      {nonzero && <span className="failed">{t.exitCode} {data.exitCode}</span>}
       <span aria-hidden="true" className="caret">›</span>
     </button>
     {open && <div id={panelId}>
-      <Section label="命令" value={data.command} truncated={data.truncated} />
-      <Section label="输出" value={data.output} truncated={data.outputTruncated} />
+      <Section label={t.command} value={data.command} truncated={data.truncated} />
+      <Section label={t.output} value={data.output} truncated={data.outputTruncated} />
     </div>}
   </div>;
 }
 
-function Section({ label, value, truncated }: { label: string; value?: string | null; truncated?: boolean }) {
+function Section({ label, value, truncated }: { label: typeof t.command; value?: string | null; truncated?: boolean }) {
   return <section>
-    <header className="tool">{label}{truncated && " · 已截断"}
-      {value && <CopyAction content={value} label={label} />}
+    <header className="tool">{label.title}{truncated && " · " + t.truncated}
+      {value && <CopyAction content={value} label={label.copy} />}
     </header>
-    {value ? <pre dir="ltr" tabIndex={0}>{value}</pre> : <p>{value == null ? "未记录" + label : "无" + label}</p>}
+    {value ? <pre dir="ltr" translate="no" tabIndex={0}>{value}</pre> : <p>{value == null ? label.missing : label.empty}</p>}
   </section>;
 }

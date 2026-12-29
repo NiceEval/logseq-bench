@@ -1,4 +1,6 @@
-import { availableAxes, metrics } from "./efficiency.js";
+import { availableAxes, metricKeys } from "./efficiency.js";
+import { clientLocale, siteMessages } from "./src/i18n.ts";
+import { dashboard as t } from "./src/dashboard-messages.ts";
 
 // Runs have already been filtered by fixture and experiment on the host.
 {
@@ -10,8 +12,9 @@ import { availableAxes, metrics } from "./efficiency.js";
   const palette = { "2.0.3": "#8ea4c8", "2.0.4": "#f29e61", lui: "#55d6be" };
   let activeAxis = "cost";
 
-  const traceLink = $("nav a[href$='/traces/']");
+  const traceLink = $("#trace-link");
   const tracePath = traceLink.href;
+  const chartLink = $("nav a[href='#trends']");
   const tabs = $$(".comparison-tabs button");
   let byModel = false;
   const entries = () => byModel ? data.models : data.groups;
@@ -78,17 +81,18 @@ import { availableAxes, metrics } from "./efficiency.js";
     const rows = currentGroup.rows.map((row, i) => ({ row, i, total: points(row, "total") }));
     rows.sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.i - b.i);
     let rank;
-    const header = ["#", byModel ? "模型" : "Logseq", "通过率", "总花销", "总 Token", "总耗时", "执行轨迹"];
+    const header = ["#", byModel ? t.model : "Logseq", t.passRate,
+      t.metrics.cost.label, t.metrics.tokens.label, t.metrics.speed.label, siteMessages[clientLocale].traces];
     $("#ranking").innerHTML = '<table><thead><tr>' + header.map(h => '<th scope="col">' + h + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(({ row, i, total }, index) => {
         if (!index || rows[index - 1].total !== total) rank = index + 1;
-        const note = total === null ? (row.history.length ? "未完整" : "-") : percent(total);
+        const note = total === null ? (row.history.length ? t.partial : "-") : percent(total);
         const color = colorFor(row, i);
         const run = selected(row) ?? row.history[0];
         const url = new URL(traceLink.href);
         if (run) url.searchParams.set("run", run.id);
-        const link = run ? '<a href="' + esc(url.pathname + url.search) + '" aria-label="查看 ' +
-          esc(row.label) + ' 的执行轨迹"><span class="ref">Trace</span></a>' : "-";
+        const link = run ? '<a href="' + esc(url.pathname + url.search) + '" aria-label="' +
+          esc(t.viewTrace(row.label)) + '"><span class="ref">Trace</span></a>' : "-";
         return '<tr data-row="' + i + '"><td>' + (total === null ? "-" : rank) + '</td><th scope="row">' +
           '<span class="dot" style="background:' + color + '"></span>' + esc(row.label) + '</th>' +
           '<td class="' + (total === null ? "pending" : "earned") + '">' + note + '</td>' +
@@ -105,7 +109,8 @@ import { availableAxes, metrics } from "./efficiency.js";
   async function plot() {
     const request = ++revision;
     const axes = availableAxes(group());
-    $("#trends").hidden = $("nav a[href='#trends']").hidden = !axes.length;
+    $("#trends").hidden = !axes.length;
+    chartLink.href = axes.length ? "#trends" : location.pathname + "#trends";
     if (!axes.length) {
       chart?.destroy();
       $("#plot-labels").replaceChildren();
@@ -119,13 +124,14 @@ import { availableAxes, metrics } from "./efficiency.js";
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
     }
-    const { key, label, direction } = metrics[activeAxis];
+    const key = metricKeys[activeAxis];
+    const { label, direction } = t.metrics[activeAxis];
     $("#usage").textContent = direction + " →";
     // Keep the leaderboard usable while loading the chart, and skip it for single runs.
     const { renderChart } = await import("./efficiency-chart.js");
     if (request !== revision) return;
     const minutes = activeAxis === "speed" && group().rows.some(row => points(row, key) >= 60000);
-    const tick = minutes ? value => value + " 分" : formats[activeAxis];
+    const tick = minutes ? value => value + " " + t.minutes : formats[activeAxis];
     const data = group().rows.flatMap((row, i) => {
       const scores = selected(row)?.scores;
       const tr = $('#ranking tr[data-row="' + i + '"]');
@@ -135,8 +141,8 @@ import { availableAxes, metrics } from "./efficiency.js";
       return [{
         id: i, label: row.label, color: colorFor(row, i), tr,
         x: minutes ? scores[key] / 60000 : scores[key], y: scores.total, rate: percent(scores.total),
-        details: Object.entries(metrics).map(([axis, metric]) =>
-          ({ label: metric.label, value: formats[axis](scores[metric.key]) })),
+        details: Object.entries(metricKeys).map(([axis, scoreKey]) =>
+          ({ label: t.metrics[axis].label, value: formats[axis](scores[scoreKey]) })),
       }];
     });
     chart = renderChart(chart, data, label, tick);

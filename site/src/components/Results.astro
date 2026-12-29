@@ -1,28 +1,32 @@
 ---
 import { readTraces } from "../../traces.js";
 import { comparisons } from "../../scores.js";
+import { getLocale, siteMessages } from "../i18n";
+import { dashboardMessages } from "../dashboard-messages";
+const locale = getLocale(Astro.url.pathname);
+const t = dashboardMessages[locale];
 const data = JSON.stringify(comparisons((await readTraces()).map(r => r.summary))).replaceAll("<", "\\u003c");
 ---
-  <section id="scores" aria-label="排行榜">
+  <section id="scores" aria-label={siteMessages[locale].leaderboard}>
     <div class="comparison-bar">
-      <div class="comparison-tabs" role="tablist" aria-label="实验对比">
-        <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">版本对比</button>
-        <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">模型对比</button>
+      <div class="comparison-tabs" role="tablist" aria-label={t.comparison}>
+        <button type="button" role="tab" id="versions" aria-controls="comparison" aria-selected="true">{t.versions}</button>
+        <button type="button" role="tab" id="models" aria-controls="comparison" aria-selected="false" tabindex="-1">{t.models}</button>
       </div>
-      <select id="model" aria-label="选择实验配置" hidden></select>
+      <select id="model" aria-label={t.configuration} hidden></select>
     </div>
     <div id="comparison" role="tabpanel" aria-labelledby="versions">
       <div id="ranking"></div>
       <div id="trends">
         <div class="filters">
-          <h2>效率对比</h2>
-          <div class="axis-tabs" role="group" aria-label="横轴指标">
-            <button type="button" class="axis-tab active" data-axis="cost" aria-pressed="true">花销</button>
-            <button type="button" class="axis-tab" data-axis="tokens" aria-pressed="false">Token</button>
-            <button type="button" class="axis-tab" data-axis="speed" aria-pressed="false">耗时</button>
+          <h2>{siteMessages[locale].efficiency}</h2>
+          <div class="axis-tabs" role="group" aria-label={t.horizontalAxis}>
+            <button type="button" class="axis-tab active" data-axis="cost" aria-pressed="true">{t.metrics.cost.tab}</button>
+            <button type="button" class="axis-tab" data-axis="tokens" aria-pressed="false">{t.metrics.tokens.tab}</button>
+            <button type="button" class="axis-tab" data-axis="speed" aria-pressed="false">{t.metrics.speed.tab}</button>
           </div>
         </div>
-        <div class="chart-caption"><span>通过率 ↑</span><span id="usage"></span></div>
+        <div class="chart-caption"><span>{t.passRate} ↑</span><span id="usage"></span></div>
         <div class="scatter">
           <div id="plot"></div>
           <div id="plot-labels"></div>

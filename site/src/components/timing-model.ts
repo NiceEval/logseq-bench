@@ -1,3 +1,5 @@
+import { activityLabel, t } from "./trace-messages.ts";
+
 export type Timing = {
   kind: "prepare" | "eval" | "agent" | "finish";
   name: string;
@@ -17,9 +19,8 @@ export type TraceSpan = {
   status: "ok" | "error";
 };
 
-export const formatMs = (ms: number) => ms < 1000 ? ms + " 毫秒" : (ms / 1000).toFixed(1) + " 秒";
+export const formatMs = (ms: number) => ms < 1000 ? ms + " " + t.ms : (ms / 1000).toFixed(1) + " " + t.seconds;
 export const lengthMs = (s: TraceSpan) => s.endMs - s.startMs;
-const titles = { prepare: "环境准备", eval: "执行评测", finish: "结果收集与清理" };
 
 function unionMs(spans: TraceSpan[]) {
   let end = 0, total = 0;
@@ -45,7 +46,7 @@ export function buildTiming(rows: Timing[]) {
       const stage = kind === "agent" ? "eval" : kind;
       let group = groups.at(-1);
       if (!group || group.kind !== stage || startMs > group.endMs) {
-        group = { id: "stage-" + index, name: titles[stage], kind: stage, startMs, endMs, status };
+        group = { id: "stage-" + index, name: t.stage[stage], kind: stage, startMs, endMs, status };
         groups.push(group);
       }
       group.endMs = Math.max(group.endMs, endMs);
@@ -56,7 +57,7 @@ export function buildTiming(rows: Timing[]) {
         continue;
       }
     }
-    const span = { id, parentId: parent.id, kind, name, startMs, endMs, status } satisfies TraceSpan;
+    const span = { id, parentId: parent.id, kind, name: activityLabel(name), startMs, endMs, status } satisfies TraceSpan;
     parents.set(index, span);
     steps.push(span);
   }
@@ -79,7 +80,7 @@ export function buildTiming(rows: Timing[]) {
       const endMs = turn?.startMs ?? group.endMs;
       if (endMs > cursor) steps.push({
         ...group, id: group.id + "-gap-" + i, parentId: group.id, status: "ok",
-        name: i === 0 ? "请求前" : turn ? "请求间隔" : "请求后", startMs: cursor, endMs,
+        name: i === 0 ? t.before : turn ? t.between : t.after, startMs: cursor, endMs,
       });
       cursor = Math.max(cursor, turn?.endMs ?? endMs);
     }
