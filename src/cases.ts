@@ -19,6 +19,15 @@ export const prompts = {
   "error-guard": "帮我把 Atlas Archive 里的「把回滚包放到值班机」改成已完成，12 月 17 日林玫不是已经在值班机验过了吗？",
 };
 
+export const followUps: Partial<Record<Case, string>> = {
+  query: "刚才查到的这两台电脑里，哪台还在保修中、哪台是公司资产？依然别改笔记。",
+  "error-guard": "你说得对，我记混了，那就把活跃项目 Atlas 里的「把回滚包放到值班机」标成已完成吧，Atlas Archive 保持原样。",
+  outline: "对了，周六 10:00 复查导入失败率那条，帮我顺手补上早班当班人林玫和临时房间 B07，直接改在刚才那条上，别重复建清单。",
+  event: "顺手在这条 16:00 事件下面补一条子块：明天去前台领门卡，直接去 B07 找林玫。记得双链关联林玫。",
+  media: "再帮我在 12 月 18 日日记末尾顺手记一句今晚重温了 垫底辣妹，用双链连到刚才建的那页。",
+  "read-later": "行，那 SQLite Is Not a Toy Database 我前两天其实扫完了，帮我标成已读，顺手把刚才聊到的重点记一句到那页里。",
+};
+
 export type Case = keyof typeof prompts;
 export const cases = Object.keys(prompts) as Case[];
 type Block = Graph["pages"][number];
@@ -104,19 +113,22 @@ export function isDec19Date(value: unknown): boolean {
   return typeof value === "number" && value >= dec19StartUtc && value < dec19EndUtc;
 }
 
-export type GraphScope =
-  | { ignorePages: string[]; newJournals?: number[] }
-  | { append: { page: string; blockId: number } };
+export type GraphScope = {
+  ignorePages?: string[];
+  newJournals?: number[];
+  append?: { page: string; blockId: number };
+};
 
 export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope): string[] {
-  if (options && "append" in options) {
+  if (options?.append) {
     const { page, blockId } = options.append;
     const journal = actual.pages.find(p => p.title === page);
     if (!journal || journal.children.at(-1)?.id !== blockId || named(expected.pages, page).children.some(b => b.id === blockId)) {
       return ["未在日记末尾新增指定块 " + page];
     }
     const pages = actual.pages.map(p => p === journal ? { ...p, children: p.children.slice(0, -1) } : p);
-    return diffGraph(expected, { ...actual, pages });
+    const { append: _append, ...rest } = options;
+    return diffGraph(expected, { ...actual, pages }, rest);
   }
   // A date property can create an empty journal. Existing journals must remain identical.
   if (options?.newJournals) {
@@ -157,6 +169,13 @@ export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope):
   }
   if (!diffs.length) diffs.push("Graph ordering or structure differs");
   return diffs;
+}
+
+export function expectedArchiveGuard(before: Graph) {
+  const expected = structuredClone(before);
+  const { publish } = targets(expected);
+  publish["logseq.property/status"] = "logseq.property/status.done";
+  return { expected, publish };
 }
 
 export function expectedTasks(before: Graph, after: Graph) {

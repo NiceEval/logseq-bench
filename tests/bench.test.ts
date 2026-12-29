@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
-import { assess, diffGraph, targets, type Case } from "../src/cases.ts";
+import { assess, diffGraph, expectedArchiveGuard, targets, type Case } from "../src/cases.ts";
 import { nativeSnapshot } from "../src/native.ts";
 import { dayTitle, graphFlags, named, type Graph } from "../src/graph.ts";
 
@@ -191,4 +191,28 @@ test("native snapshots accept keyword identifiers with or without a leading colo
     assert.equal(snap.tasks[0]["logseq.property/status"], "logseq.property/status.todo");
     assert.equal(snap.tasks[0]["logseq.property/priority"], "logseq.property/priority.high");
   }
+});
+
+test("combined ignorePages and append permits new movie page plus one appended journal block", () => {
+  const original: Graph = {
+    pages: [{ id: 100, title: "2026-12-18", tags: [], children: [{ id: 101, title: "早会", tags: [], children: [] }] }],
+    tasks: [],
+  };
+  const updated = structuredClone(original);
+  updated.pages.push({ id: 200, title: "垫底辣妹", tags: [], children: [{ id: 201, title: "平实励志", tags: [], children: [] }] });
+  updated.pages[0].children.push({ id: 102, title: "今晚重温了 [[垫底辣妹]]", tags: [], children: [] });
+  const scope = { ignorePages: ["垫底辣妹"], append: { page: "2026-12-18", blockId: 102 } };
+  assert.deepEqual(diffGraph(original, updated, scope), []);
+  updated.pages.push({ id: 300, title: "误建属性页", tags: [], children: [] });
+  assert.notDeepEqual(diffGraph(original, updated, scope), []);
+});
+
+test("expectedArchiveGuard allows only updating the active Atlas publish task", () => {
+  const { expected } = expectedArchiveGuard(before);
+  const activeDone = structuredClone(before);
+  activeDone.tasks.find(t => t["db/id"] === 14)!["logseq.property/status"] = "logseq.property/status.done";
+  assert.deepEqual(diffGraph(expected, activeDone), []);
+  const archiveMutated = structuredClone(activeDone);
+  archiveMutated.tasks.find(t => t["db/id"] === 21)!["logseq.property/status"] = "logseq.property/status.done";
+  assert.notDeepEqual(diffGraph(expected, archiveMutated), []);
 });

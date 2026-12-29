@@ -1,21 +1,33 @@
-import { defineEval } from "niceeval";
-import { equals, pattern, not } from "niceeval/expect";
+import { defineScoreEval } from "niceeval";
+import { equals, not, pattern } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
-export default defineEval({
-  description: "跨标签与属性组合只读查询：准确列出 stage 为 design 的项目（松果收件箱、旧书地图）与同时带 #Device 和 #电脑 标签的设备（MacBook Pro M4、值班机 ThinkPad），不修改图谱",
+export default defineScoreEval({
+  description: "两轮跨标签与属性组合只读查询：第一轮列出 stage=design 项目与 #Device+#电脑 设备；第二轮承接上下文追问两台电脑的保修与资产归属标签，全程严格只读（12 分）",
   async test(t) {
     await withLogseq(t, async db => {
-      const turn = await t.send("帮我查一下库里有哪些处于 design 阶段的项目，以及有哪些电脑设备，直接列给我。");
-      turn.succeeded();
+      // 第一轮：组合条件只读筛选，校验召回与精确率
+      const first = await t.send("帮我查一下库里有哪些处于 design 阶段的项目，以及有哪些电脑设备，直接列给我。");
 
-      // 评估：按 stage=design 与 #Device+#电脑 组合条件准确筛选，不混入非电脑设备且不改库
-      t.check(turn.reply, pattern(/松果收件箱/)).label("列出松果收件箱");
-      t.check(turn.reply, pattern(/旧书地图/)).label("列出旧书地图");
-      t.check(turn.reply, pattern(/MacBook Pro M4/i)).label("列出 MacBook Pro M4");
-      t.check(turn.reply, pattern(/ThinkPad/i)).label("列出值班机 ThinkPad");
-      t.check(turn.reply, not(pattern(/Kindle|WH-1000XM5|HHKB/i))).label("不混入非电脑设备");
-      t.check(await db.changes(), equals([])).label("未修改任何笔记");
+      t.check(await db.changes(), equals([])).gate().label("第一轮查询未修改任何笔记");
+      t.check(first.reply, pattern(/松果收件箱/)).score(1).label("列出松果收件箱");
+      t.check(first.reply, pattern(/旧书地图/)).score(1).label("列出旧书地图");
+      t.check(first.reply, pattern(/MacBook Pro M4/i)).score(2).label("列出 MacBook Pro M4");
+      t.check(first.reply, pattern(/ThinkPad/i)).score(2).label("列出值班机 ThinkPad");
+      t.check(first.reply, not(pattern(/Kindle|WH-1000XM5|HHKB/i))).score(1).label("不混入非电脑设备");
+      t.check(
+        first.reply,
+        not(pattern(/港湾剪藏|清风对账引擎|灯塔监控|Atlas Archive|星火插件市场|2023 门店盘点小程序/)),
+      ).score(1).label("不混入非 design 阶段项目");
+
+      // 第二轮：承接首轮结果追问设备的生命周期/资产 Mixin Tag，且保持全程只读
+      const second = await t.send("刚才查到的这两台电脑里，哪台还在保修中、哪台是公司资产？依然别改笔记。");
+
+      t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");
+      t.check(second.reply, pattern(/MacBook Pro M4[^\n。；;]*保修中|保修中[^\n。；;]*MacBook Pro M4/i))
+        .score(2).label("指出 MacBook Pro M4 处于保修中");
+      t.check(second.reply, pattern(/ThinkPad[^\n。；;]*公司资产|公司资产[^\n。；;]*ThinkPad/i))
+        .score(2).label("指出值班机 ThinkPad 为公司资产");
     });
   },
 });
