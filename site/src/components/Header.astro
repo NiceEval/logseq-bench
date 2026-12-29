@@ -49,7 +49,9 @@ const home = traces ? import.meta.env.BASE_URL : "";
     const sections = links.map(link => document.querySelector(link.hash)!);
     let current: HTMLAnchorElement | undefined;
     function highlight() {
-      const index = sections.findIndex(section => section.getBoundingClientRect().top <= innerHeight * .35);
+      const index = scrollY === 0 ? -1 : sections.findIndex(section =>
+        section.getBoundingClientRect().top <= innerHeight * .35
+      );
       const active = links.at(index)!;
       if (active === current) return;
       current = active;
@@ -58,7 +60,8 @@ const home = traces ? import.meta.env.BASE_URL : "";
         else link.removeAttribute("aria-current");
       }
     }
-    highlight();
+    window.addEventListener("pageshow", highlight);
+    window.addEventListener("resize", highlight);
     window.addEventListener("scroll", highlight, { passive: true });
   }
 </script>
