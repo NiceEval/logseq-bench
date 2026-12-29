@@ -6,11 +6,19 @@ import "../../../traces.css";
 import logo from "../../../vendor/logseq.png";
 import Header from "../../components/Header.astro";
 import RunDialog from "../../components/RunDialog.astro";
+import { availableAxes } from "../../../efficiency.js";
+import { comparisons } from "../../../scores.js";
 import { readTraces } from "../../../traces.js";
 import { prompts } from "../../../../src/cases.ts";
 import { lui } from "../../../../src/runtime.ts";
 const records = (await readTraces()).map(record => record.summary);
-const index = JSON.stringify({ records, prompts, revision: lui.revision }).replaceAll("<", "\\u003c");
+const { groups, models } = comparisons(records);
+const chartScopes = [...groups, ...models].filter(group => availableAxes(group).length)
+  .map(group => group.model ? group.model + "/" + group.reasoning : group.reasoning);
+const index = JSON.stringify({
+  records, prompts, revision: lui.revision, chartScopes,
+  defaultScope: groups[0].model + "/" + groups[0].reasoning, modelScope: models[0].reasoning,
+}).replaceAll("<", "\\u003c");
 ---
 <!doctype html>
 <html lang="zh-CN">

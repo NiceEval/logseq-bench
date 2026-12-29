@@ -1,3 +1,5 @@
+import { availableAxes, metrics } from "./efficiency.js";
+
 // Runs have already been filtered by fixture and experiment on the host.
 {
   const $ = selector => document.querySelector(selector);
@@ -22,8 +24,8 @@
   const percent = n => n == null ? "-" : Number(n.toFixed(1)) + "%";
   const formatSpeed = ms => {
     if (ms == null) return "-";
-    const s = ms / 1000;
-    return s >= 60 ? Math.floor(s / 60) + "m " + Math.round(s % 60) + "s" : s.toFixed(1) + "s";
+    const s = Math.round(ms / 1000);
+    return s >= 60 ? Math.floor(s / 60) + "m " + (s % 60) + "s" : (ms / 1000).toFixed(1) + "s";
   };
   const formatTokens = n => n == null ? "-" : n >= 1_000_000 ? (n / 1_000_000).toFixed(2) + "M" : n >= 1000 ? Math.round(n).toLocaleString("en-US") : String(Math.round(n));
   const formatCost = usd => usd == null ? "-" : "$" + usd.toFixed(usd >= 1 ? 2 : 3);
@@ -97,88 +99,54 @@
       }).join("") + '</tbody></table>';
   }
 
-  // CursorBench-inspired Score vs Efficiency scatter/line plot.
-  const narrowPlot = matchMedia("(max-width: 620px)");
-  narrowPlot.addEventListener("change", plot);
-  function plot() {
-    const { rows } = group();
-    const axisMap = {
-      cost: { key: "totalCostUsd", fmt: v => formatCost(v), label: "总花销" },
-      tokens: { key: "totalTokens", fmt: v => v >= 1_000_000 ? (v / 1_000_000).toFixed(1) + "M" : v >= 1000 ? (v / 1000).toFixed(0) + "k" : String(Math.round(v)), label: "总 Token" },
-      speed: { key: "totalDurationMs", fmt: v => formatSpeed(v), label: "总耗时" },
-    };
-    const axis = axisMap[activeAxis];
-    const scores = rows.map(row => points(row, "total"));
-    const xVals = rows.map(row => points(row, axis.key));
-    const scoredCount = scores.filter(v => v !== null).length;
-    const hasX = xVals.some(v => v !== null && v > 0);
-    const maxX = hasX ? Math.max(...xVals.filter(v => v !== null)) * 1.15 : 1;
-
-    const narrow = narrowPlot.matches;
-    const W = narrow ? 368 : 760, H = narrow ? 224 : 260;
-    const L = narrow ? 48 : 58, R = W - 40, T = 26, B = H - 48;
-    const y = n => B - (B - T) * (n / 100);
-    const x = (i, val) => {
-      if (hasX && val != null) return R - (R - L) * (val / maxX);
-      return rows.length === 1 ? (L + R) / 2 : L + ((R - L) * i) / (rows.length - 1);
-    };
-
-    const yTicks = [0, 25, 50, 75, 100].map(n =>
-      '<text x="' + (L - 10) + '" y="' + (y(n) + 4) + '" text-anchor="end">' + n + '%</text>' +
-      '<line x1="' + L + '" x2="' + R + '" y1="' + y(n) + '" y2="' + y(n) + '"/>'
-    ).join("");
-
-    const xTicks = hasX
-      ? (narrow ? [1, 0.5, 0] : [1, 0.75, 0.5, 0.25, 0]).map(frac => {
-          const val = maxX * frac;
-          const px = R - (R - L) * frac;
-          return '<text x="' + px + '" y="' + (B + 22) + '" text-anchor="middle">' + esc(axis.fmt(val)) + '</text>';
-        }).join("")
-      : rows.map((row, i) => '<text x="' + x(i, null) + '" y="' + (B + 22) + '" text-anchor="middle">' + esc(row.label) + '</text>').join("");
-
-    let path = "";
-    const marks = rows.map((row, i) => {
-      const s = scores[i];
-      if (s === null) return "";
-      const px = x(i, xVals[i]);
-      const py = y(s);
-      const color = colorFor(row, i);
-      path += (path ? "L" : "M") + px + " " + py;
-      return '<g text-anchor="' + (px < L + 95 ? "start" : px > R - 95 ? "end" : "middle") + '">' +
-        '<circle cx="' + px + '" cy="' + py + '" r="5.5" fill="' + color + '"/>' +
-        '<text class="mark" fill="' + color + '" x="' + px + '" y="' + (py - 12) + '">' + esc(row.label) + ' ' + percent(s) + '</text></g>';
-    }).join("");
-
-    const axisCaption = '<text x="' + ((L + R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + axis.label + '</text>';
-    const summary = rows.map((r, i) => r.label + " " + (scores[i] == null ? "-" : percent(scores[i]))).join("，");
-    $("#plot").innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(summary) + '">' +
-      yTicks + xTicks + '<path d="' + path + '"/>' + marks + axisCaption + '</svg>' +
-      (scoredCount ? "" : '<span>暂无完整成绩</span>');
-
-    // Work in SVG coordinates so tied scores remain legible at any viewport.
-    const occupied = $$("#plot circle").map(circle => circle.getBBox());
-    for (const mark of $$("#plot .mark")) {
-      const box = mark.getBBox();
-      const dx = Math.max(L - box.x, Math.min(0, R - box.x - box.width));
-      const dy = [0, 32, -18, 50, -36, 68].find(offset => {
-        const left = box.x + dx, top = box.y + offset;
-        return top >= 0 && top + box.height <= B + 4 && occupied.every(other =>
-          left > other.x + other.width + 3 || left + box.width + 3 < other.x ||
-          top > other.y + other.height + 2 || top + box.height + 2 < other.y);
-      }) ?? 0;
-      mark.setAttribute("transform", "translate(" + dx + " " + dy + ")");
-      occupied.push({ x: box.x + dx, y: box.y + dy, width: box.width, height: box.height });
+  const formats = { cost: formatCost, tokens: formatTokens, speed: formatSpeed };
+  const buttons = $$(".axis-tab");
+  let chart;
+  let revision = 0;
+  async function plot() {
+    const request = ++revision;
+    const axes = availableAxes(group());
+    $("#trends").hidden = $("nav a[href='#trends']").hidden = !axes.length;
+    if (!axes.length) {
+      chart?.destroy();
+      $("#plot-labels").replaceChildren();
+      chart = undefined;
+      return;
     }
+    if (!axes.includes(activeAxis)) activeAxis = axes[0];
+    for (const btn of buttons) {
+      btn.disabled = !axes.includes(btn.dataset.axis);
+      const active = btn.dataset.axis === activeAxis;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+    const { key, label, direction } = metrics[activeAxis];
+    $("#usage").textContent = direction + " →";
+    // Keep the leaderboard usable while loading the chart, and skip it for single runs.
+    const { renderChart } = await import("./efficiency-chart.js");
+    if (request !== revision) return;
+    const minutes = activeAxis === "speed" && group().rows.some(row => points(row, key) >= 60000);
+    const tick = minutes ? value => value + " 分" : formats[activeAxis];
+    const data = group().rows.flatMap((row, i) => {
+      const scores = selected(row)?.scores;
+      const tr = $('#ranking tr[data-row="' + i + '"]');
+      tr.classList.remove("highlight");
+      tr.onpointerenter = tr.onpointerleave = tr.onfocusin = tr.onfocusout = null;
+      if (!Number.isFinite(scores?.[key]) || !Number.isFinite(scores.total)) return [];
+      return [{
+        id: i, label: row.label, color: colorFor(row, i), tr,
+        value: formats[activeAxis](scores[key]),
+        x: minutes ? scores[key] / 60000 : scores[key], y: scores.total, rate: percent(scores.total),
+        details: Object.entries(metrics).map(([axis, metric]) =>
+          ({ label: metric.label, value: formats[axis](scores[metric.key]) })),
+      }];
+    });
+    chart = renderChart(chart, data, label, tick);
   }
 
-  for (const btn of $$(".axis-tab")) {
+  for (const btn of buttons) {
     btn.onclick = () => {
       activeAxis = btn.dataset.axis;
-      for (const other of $$(".axis-tab")) {
-        const isActive = other === btn;
-        other.classList.toggle("active", isActive);
-        other.setAttribute("aria-pressed", String(isActive));
-      }
       plot();
     };
   }

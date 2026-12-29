@@ -18,6 +18,15 @@ links to its published attempts. Do not request history, include controls,
 or publish unreviewed logs, diagnostics or inspection locators.
 The notebook loads only when its section enters the viewport.
 
+### Score and efficiency chart
+
+The scatter plot uses the same selected runs, colors and trace links as the
+leaderboard. Plot pass rate against cost, tokens or duration, with lower usage
+on the right. Omit missing observations and hide the chart for a comparison
+with fewer than two scored runs. Do not connect independent runs.
+The dashboard owns the selected comparison and metric. The chart module
+owns the TanStack Charts host and releases it when the chart is hidden.
+
 ## Agent traces
 
 A ranking link opens `/traces/?run=<runId>`. Each experiment lists all

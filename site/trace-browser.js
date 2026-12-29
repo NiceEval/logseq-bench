@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const { records, prompts, revision } = JSON.parse($("trace-index").textContent);
+const { records, prompts, revision, chartScopes, defaultScope, modelScope } = JSON.parse($("trace-index").textContent);
 const names = {
   handoff: "调班查询", tasks: "同步待办", outline: "交接清单", tag: "标记决策", research: "研究笔记",
   media: "电影笔记", event: "日记事件", query: "项目与设备", "read-later": "稍后读",
@@ -35,7 +35,9 @@ for (const key of ["compare", "scope"]) {
 $("back").href = home + "#scores";
 $("back").textContent = byModel ? "← 返回模型对比" : "← 返回版本对比";
 document.querySelector('nav a[href$="#scores"]').href = $("back").href;
-document.querySelector('nav a[href$="#trends"]').href = home + "#trends";
+const chartLink = document.querySelector('nav a[href$="#trends"]');
+chartLink.href = home + "#trends";
+chartLink.hidden = !chartScopes.includes(url.searchParams.get("scope") || (byModel ? modelScope : defaultScope));
 
 function copyButton(label) {
   return '<button type="button" class="copy-trace" aria-label="复制' + label + '">复制</button>';

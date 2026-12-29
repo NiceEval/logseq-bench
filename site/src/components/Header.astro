@@ -9,7 +9,7 @@ const home = traces ? import.meta.env.BASE_URL : "";
   </a>
   <nav aria-label="站点导航">
     <a href={home + "#scores"} aria-current={!traces ? "location" : undefined}>排行榜</a>
-    <a href={home + "#trends"}>成绩趋势</a>
+    <a href={home + "#trends"}>效率对比</a>
     <button id="menu-toggle" type="button" aria-label="更多导航" aria-expanded="false" aria-controls="menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
@@ -50,7 +50,7 @@ const home = traces ? import.meta.env.BASE_URL : "";
     let current: HTMLAnchorElement | undefined;
     function highlight() {
       const index = scrollY === 0 ? -1 : sections.findIndex(section =>
-        section.getBoundingClientRect().top <= innerHeight * .35
+        !section.hasAttribute("hidden") && section.getBoundingClientRect().top <= innerHeight * .35
       );
       const active = links.at(index)!;
       if (active === current) return;
@@ -60,6 +60,7 @@ const home = traces ? import.meta.env.BASE_URL : "";
         else link.removeAttribute("aria-current");
       }
     }
+    new ResizeObserver(highlight).observe(document.getElementById("scores")!);
     window.addEventListener("pageshow", highlight);
     window.addEventListener("resize", highlight);
     window.addEventListener("scroll", highlight, { passive: true });

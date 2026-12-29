@@ -15,7 +15,7 @@
 #ranking th,#ranking td{padding:14px 12px;border-bottom:1px solid var(--line)}
 #ranking thead th,#ranking td:first-child{color:var(--muted);font-size:14px;font-weight:400}
 #ranking th:nth-child(2){text-align:left;font-weight:500}
-#ranking tbody tr:has(a):is(:hover,:focus-within){background:#195d6c44}
+#ranking tbody tr:has(a):is(:hover,:focus-within,.highlight){background:#195d6c44}
 #ranking tbody tr:last-child>*{border-bottom:0}
 #ranking .earned{color:var(--active);font-size:17px;font-weight:600}
 #ranking .pending{color:var(--muted)}
@@ -30,13 +30,15 @@
 .axis-tabs{gap:4px}
 .axis-tab{padding:6px 14px;border-radius:6px;font-size:14px;color:var(--muted)}
 .axis-tab.active{color:white;background:#195d6c}
-#plot{position:relative;display:grid;place-items:center;padding:12px 0}
-#plot svg{width:100%;height:auto;max-height:350px;stroke:none;display:block;fill:var(--muted);font-size:12px;font-weight:400}
-#plot line{stroke:var(--line);stroke-width:1;stroke-dasharray:4 4}
-#plot path{stroke:var(--active);fill:none;stroke-width:2.4}
-#plot circle{stroke:#01222a;stroke-width:2}
-#plot .mark{font-weight:600;paint-order:stroke;stroke:#01222a;stroke-width:3px;stroke-linejoin:round}
-#plot span{position:absolute;background:#002b36;padding:6px 12px;color:var(--link);font-size:14px;border-radius:6px}
+.axis-tab:disabled{opacity:.45;cursor:default}
+.chart-caption{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+.scatter{position:relative;margin-top:4px}
+#plot{height:clamp(248px,25vw,310px);font-variant-numeric:tabular-nums;--ts-chart-tooltip-font:500 13px/1.6 system-ui,sans-serif;--ts-chart-tooltip-padding:10px 14px;--ts-chart-tooltip-background:#00333f;--ts-chart-tooltip-border:1px solid #8ec2c244;--ts-chart-tooltip-color:#e0eeee}
+#plot svg{display:block}
+#plot circle{cursor:pointer}
+#plot-labels a{position:absolute;font-size:14px;font-weight:500;line-height:22px;white-space:nowrap;text-shadow:0 0 4px #01222a}
+#plot-labels .ref{font-weight:650}
+#plot-labels a:hover{text-decoration:underline;opacity:1}
 @media(max-width:760px){
   .intro{margin:22px 0 14px;font-size:28px}
   .comparison-tabs{margin-bottom:20px}
@@ -56,5 +58,6 @@
   #ranking .earned{font-size:14px}
   .dot{margin-right:6px}
   #trends{margin-top:32px}
+  #plot-labels a,.chart-caption{font-size:12px}
   .axis-tab{padding:5px 10px;font-size:13px}
 }
