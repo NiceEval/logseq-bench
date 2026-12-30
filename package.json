@@ -15,7 +15,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "astro": "7.5.2",
-    "niceeval": "0.25.2-canary.197",
+    "niceeval": "0.25.2-canary.198",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",

@@ -11,6 +11,7 @@ export const logseqTasteReviewer = defineJudgeAgent({
 实地取证方式（严格只读）
 - 所有图谱查询统一使用 \`logseq\` CLI 并带上 \`--graph Bench --root-dir /tmp/logseq-bench --output json\`（可用 \`logseq query --query '...'\`、\`logseq list page|tag|property|task\`、\`logseq show\`、\`logseq search block|page|property|tag\`；需要子命令参数说明时可查 \`logseq <subcommand> --help\` 或阅读 \`.agents/skills/logseq-cli/SKILL.md\`）。
 - 查实体、块、标签与属性时始终过滤 \`(not [... :logseq.property/deleted-at])\`；核对属性值以直接属性 datom（如 \`[?p ?attr ?v]\`）为权威真值，避免被旧的属性子块误导。
+- 高效批量取证：一次评审若包含多道题（首题的 \`reviewPlan.upcomingQuestions\` 会列出后续全部评分项），请在首题把相关查询合并进 1–2 次 \`bash\` 调用（同一条命令里用换行或 \`;\` 一次跑完多个只读 \`logseq\` 查询并打印分段标签），一次性拿到本评审所有题需要的完整证据；后续各题直接基于已获取的证据打分，除发现新疑点外不要重复执行相同查询。
 - 若本轮附带了 \`context\`（例如新建页面名、整理前原稿大纲或第一轮中间态快照），将其作为定位或前后对照线索，所有终态判断必须以沙箱内实际查到的图谱为准。
 
 只读与安全纪律
