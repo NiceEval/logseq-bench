@@ -51,11 +51,17 @@ export async function openNative(exec: Exec): Promise<{ api: Api; close: () => P
   };
   await exec("bash", "-c", start);
   const close = async () => {
-    await api("App.quit").catch(() => {});
-    await exec("bash", "-c", `for i in {1..60}; do
-      if ! curl -s --max-time 1 http://127.0.0.1:12315/ >/dev/null; then exit 0; fi
-      sleep 0.25
-    done; exit 1`);
+    await exec("bash", "-c", `curl -s --max-time 2 -K ${config} -d '{"method":"logseq.App.quit","args":[]}' >/dev/null 2>&1 || true
+for i in {1..12}; do
+  if ! curl -s --max-time 1 http://127.0.0.1:12315/ >/dev/null 2>&1; then exit 0; fi
+  sleep 0.25
+done
+pkill -TERM -f LogseqNative 2>/dev/null || true
+for i in {1..8}; do
+  if ! curl -s --max-time 1 http://127.0.0.1:12315/ >/dev/null 2>&1; then exit 0; fi
+  sleep 0.25
+done
+pkill -KILL -f LogseqNative 2>/dev/null || true`);
   };
   return { api, close };
 }

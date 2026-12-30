@@ -22,10 +22,11 @@ export default defineScoreEval({
 
       // 第二轮：给「编辑部的故事」加上力荐标签
       await t.send("编辑部的故事挺值得重刷的 标个力荐");
-      const [tvTagsT2, musicTagsT2, artistDirect, artistBlock, tvOutline, musicOutline, tvRefs, musicRefs] = await Promise.all([
+      const [tvTagsT2, musicTagsT2, artistDirect, artistRef, artistBlock, tvOutline, musicOutline, tvRefs, musicRefs] = await Promise.all([
         queryTags("编辑部的故事"),
         queryTags("坂本龙一 Async"),
-        db.query<[unknown][]>('[:find ?v :where [?p :block/title "坂本龙一 Async"] (not [?p :logseq.property/deleted-at]) [?a :block/title "艺术家"] [?a :db/ident ?k] [?p ?k ?v]]'),
+        db.query<[string][]>('[:find ?v :where [?p :block/title "坂本龙一 Async"] (not [?p :logseq.property/deleted-at]) [?a :block/title "艺术家"] [?a :db/ident ?k] [?p ?k ?v] [(string? ?v)]]'),
+        db.query<[string][]>('[:find ?v :where [?p :block/title "坂本龙一 Async"] (not [?p :logseq.property/deleted-at]) [?a :block/title "艺术家"] [?a :db/ident ?k] [?p ?k ?e] (not [?e :logseq.property/deleted-at]) [?e :block/title ?v]]'),
         db.query<[string][]>('[:find ?v :where [?p :block/title "坂本龙一 Async"] (not [?p :logseq.property/deleted-at]) [?a :block/title "艺术家"] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] (not [?b :logseq.property/deleted-at]) [?b :block/title ?v]]'),
         db.outline("编辑部的故事"),
         db.outline("坂本龙一 Async"),
@@ -38,7 +39,7 @@ export default defineScoreEval({
       const scopeChanges = anyMutated
         ? await db.changes({ ignorePages: ["编辑部的故事", "坂本龙一 Async"] })
         : ["未对两页悬空作品执行任何补全操作"];
-      const artistValues = [...new Set([...artistDirect, ...artistBlock].map(([v]) => String(v)))];
+      const artistValues = [...new Set([...artistDirect, ...artistRef, ...artistBlock].map(([v]) => String(v)))];
 
       // 评估硬事实（10 分）
       t.check(tvTagsT1.map(([x]) => x), some(equals("TV"))).score(2).label("编辑部的故事关联 TV 标签");

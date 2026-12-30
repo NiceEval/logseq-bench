@@ -17,11 +17,12 @@ export default defineScoreEval({
          [?tg :block/title ?t]]
       `);
       const queryProp = async (pageTitle: string, propTitle: string) => {
-        const [direct, block] = await Promise.all([
-          db.query<[unknown][]>(`[:find ?v :where [?p :block/title ${JSON.stringify(pageTitle)}] (not [?p :logseq.property/deleted-at]) [?a :block/title ${JSON.stringify(propTitle)}] [?a :db/ident ?k] [?p ?k ?v]]`),
+        const [direct, refRows, block] = await Promise.all([
+          db.query<[unknown][]>(`[:find ?v :where [?p :block/title ${JSON.stringify(pageTitle)}] (not [?p :logseq.property/deleted-at]) [?a :block/title ${JSON.stringify(propTitle)}] [?a :db/ident ?k] [?p ?k ?v] (or [(string? ?v)] [(boolean? ?v)])]`),
+          db.query<[string][]>(`[:find ?v :where [?p :block/title ${JSON.stringify(pageTitle)}] (not [?p :logseq.property/deleted-at]) [?a :block/title ${JSON.stringify(propTitle)}] [?a :db/ident ?k] [?p ?k ?e] (not [?e :logseq.property/deleted-at]) [?e :block/title ?v]]`),
           db.query<[string][]>(`[:find ?v :where [?p :block/title ${JSON.stringify(pageTitle)}] (not [?p :logseq.property/deleted-at]) [?a :block/title ${JSON.stringify(propTitle)}] [?b :block/parent ?p] [?b :logseq.property/created-from-property ?a] (not [?b :logseq.property/deleted-at]) [?b :block/title ?v]]`),
         ]);
-        return [...new Set([...direct, ...block].map(([v]) => String(v)))];
+        return [...new Set([...direct, ...refRows, ...block].map(([v]) => String(v)))];
       };
 
       // 第一轮：新建「青石咖啡」（#Place + #可办公 + 区域/WiFi/插座）并推荐库内适合办公的地点

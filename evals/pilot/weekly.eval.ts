@@ -51,14 +51,15 @@ export default defineScoreEval({
             [?a :block/title "周次"]
             [?b :block/title ?v]]`,
         ),
-        db.query<[unknown][]>(
+        db.query<[string][]>(
           `[:find ?v
             :where
             [?p :block/title ${JSON.stringify(TARGET_PAGE)}]
             (not [?p :logseq.property/deleted-at])
             [?a :block/title "周次"]
             [?a :db/ident ?k]
-            [?p ?k ?v]]`,
+            [?p ?k ?v]
+            [(string? ?v)]]`,
         ),
         db.query<[number, string][]>(
           `[:find ?p ?title
