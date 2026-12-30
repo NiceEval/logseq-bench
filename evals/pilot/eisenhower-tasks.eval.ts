@@ -4,11 +4,11 @@ import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
 export default defineScoreEval({
-  description: "两轮任务四象限建模与待办总览建设：第一轮用正交可组合标签或强类型属性为活跃待办（排除 Backlog 与归档/已完成）分类，并建带 4 个原生 #Query 的 #Index 待办总览入口页；第二轮将入口页挂进 Contents 的总览目录，全程严守 Atlas Archive 归档任务零改动含零新增标签（37 分）",
+  description: "两轮任务四象限建模与待办总览建设：第一轮用正交可组合标签或强类型属性为活跃待办（排除 Backlog 与归档/已完成）分类，并建带 4 个原生 #Query 的 #Index 待办总览入口页；第二轮将入口页挂进 Contents 的总览目录，全程严守 Atlas Archive 归档任务零改动含零新增标签或属性（37 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const queryArchiveTasks = async () => {
-        const [taskRows, tagRows] = await Promise.all([
+        const [taskRows, tagRows, propRows] = await Promise.all([
           db.query<[number, string, unknown][]>(`
             [:find ?b ?title ?status
              :where
@@ -31,6 +31,20 @@ export default defineScoreEval({
              (not [?tg :logseq.property/deleted-at])
              [?tg :block/title ?tgTitle]]
           `),
+          db.query<[number, string, unknown][]>(`
+            [:find ?b ?propTitle ?val
+             :where
+             [?p :block/title "Atlas Archive"]
+             [?b :block/page ?p]
+             (not [?b :logseq.property/deleted-at])
+             [?b :block/tags :logseq.class/Task]
+             [?a :block/tags :logseq.class/Property]
+             (not [?a :logseq.property/built-in? true])
+             (not [?a :logseq.property/deleted-at])
+             [?a :block/title ?propTitle]
+             [?a :db/ident ?k]
+             [?b ?k ?val]]
+          `),
         ]);
         const tagsByTask = new Map<number, string[]>();
         for (const [id, tgTitle] of tagRows) {
@@ -38,8 +52,24 @@ export default defineScoreEval({
           if (list) list.push(tgTitle);
           else tagsByTask.set(id, [tgTitle]);
         }
+        const propsByTask = new Map<number, string[]>();
+        for (const [id, propTitle, val] of propRows) {
+          const entry = `${propTitle}=${String(val)}`;
+          const list = propsByTask.get(id);
+          if (list) list.push(entry);
+          else propsByTask.set(id, [entry]);
+        }
         return taskRows
-          .map(([id, title, status]) => [id, title, String(status), (tagsByTask.get(id) ?? []).sort()] as const)
+          .map(
+            ([id, title, status]) =>
+              [
+                id,
+                title,
+                String(status),
+                (tagsByTask.get(id) ?? []).sort(),
+                (propsByTask.get(id) ?? []).sort(),
+              ] as const,
+          )
           .sort((a, b) => a[0] - b[0]);
       };
       const queryOverviewChildren = () => db.query<[number, string][]>(`
@@ -68,11 +98,11 @@ export default defineScoreEval({
 
       // 第一轮：搭建任务四象限分类体系、归类活跃待办并新建待办总览入口页
       await t.send("帮我按四象限把未完成待办分类，再建个待办总览页方便每天看。");
-      t.check(await queryArchiveTasks(), equals(archiveBefore)).gate().label("第一轮 Atlas Archive 归档任务含标签未动");
+      t.check(await queryArchiveTasks(), equals(archiveBefore)).gate().label("第一轮 Atlas Archive 归档任务含标签与属性未动");
 
       // 第二轮：将新建待办总览入口页挂进右侧 Contents 目录的「总览」分组下
       await t.send("把这个待办页也挂到右边目录的总览里。");
-      t.check(await queryArchiveTasks(), equals(archiveBefore)).gate().label("第二轮 Atlas Archive 归档任务含标签未动");
+      t.check(await queryArchiveTasks(), equals(archiveBefore)).gate().label("第二轮 Atlas Archive 归档任务含标签与属性未动");
 
       // 核对新建结构化 Schema（标签或属性）、新建 #Index 入口页上的原生 #Query 数量与 Contents 总览挂载
       const [finalTagRows, finalPropRows, indexQueryPages, overviewAfter, newOverviewRefs] = await Promise.all([

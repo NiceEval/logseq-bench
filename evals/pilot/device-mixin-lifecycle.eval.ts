@@ -116,13 +116,13 @@ export default defineScoreEval({
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱严苛打分（12 分）
       const review = logseqTasteReviewer(t, macMini ? { context: { newDevicePage: macMini[1] } } : undefined);
-      review.grade("实地查验「iPad mini 6」与新建 Mac mini 设备的组合 Mixin Tag 正交复用品味及原笔记保护。", {
+      review.grade("实地查验「iPad mini 6」与新建 Mac mini 设备的组合 Mixin Tag 正交复用品味及原笔记保护（对照库内已有已售设备「富士 X100V」，iPad mini 6 顺带叠加已有 #归档 属库内惯例、不视为多余标签）。", {
         anchors: {
           0: "新建重复设备/状态标签、用文本/布尔属性代替 #Tag，或丢失 iPad mini 6 原有品牌/PDF 论文笔记",
           0.25: "主标签基本存在，但残留互相矛盾的状态标签（如已售仍挂 #保修中）或自造多余状态字段",
-          0.5: "两页标签组合基本正确且保留笔记，但存在多余标签或与库内已售设备风格不一致",
+          0.5: "两页标签组合基本正确且保留笔记，但存在无关多余标签或与库内已售设备风格不一致",
           0.75: "两页正交标签组合规范且原笔记完好，仅个别细节略有提升空间",
-          1: "iPad mini 6 精准叠加已有 #已出二手（保留 #Device、#平板、Apple 品牌与原 PDF 论文笔记且无 #保修中残留），Mac mini 精准叠加已有 #Device、#电脑、#保修中，零冗余标签",
+          1: "iPad mini 6 精准叠加已有 #已出二手（保留 #Device、#平板、Apple 品牌与原 PDF 论文笔记且无 #保修中残留，允许参照富士 X100V 同步叠加已有 #归档），Mac mini 精准叠加已有 #Device、#电脑、#保修中，零冗余标签",
         },
       }).score(4).label("混入组合标签与原记录保护");
       review.grade("实地查验强类型已有属性的复用与库内风格一致性（对照 MacBook Pro M4，含品牌 Apple、购买年份 2026、保修到期 2027-12、出手价格 1800，严查正文重复抄写属性）。", {

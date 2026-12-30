@@ -2,8 +2,15 @@
 import { formatScore } from "../../score-view.js";
 
 export type CheckState = "passed" | "partial" | "failed" | "unknown";
+export type CheckItem = {
+  passed: boolean; point: string; weight?: number; rationale?: string;
+};
+export type CheckMismatch = {
+  expected?: string; received?: string; detail?: string;
+};
 export type Check = {
-  state: CheckState; name: string; reason?: string;
+  state: CheckState; name: string; reason?: string; rationale?: string;
+  items?: CheckItem[]; mismatch?: CheckMismatch;
   earned?: number | null; points?: number; gate?: boolean; zeroed?: boolean;
 };
 export type Message = {

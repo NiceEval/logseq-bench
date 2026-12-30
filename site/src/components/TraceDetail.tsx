@@ -70,15 +70,33 @@ function TraceDetail({ detail, summary }: { detail: Detail; summary: Summary }) 
     <ul className="checks">{checks.length ? checks.map((c,i) => {
       const rawScore = checkScore(c);
       const score = rawScore ? `${formatScore(c.earned ?? 0)} / ${formatScore(c.points!)} ${t.pointsUnit}` : null;
-      return <li key={i} className={lostPoints(c, scored) ? "lost" : undefined}>
+      const lost = lostPoints(c, scored);
+      const badge = scored ? (c.zeroed ? t.gateZeroed : c.gate ? t.gate : null) : null;
+      return <li key={i} className={lost ? "lost" : undefined}>
         <span className={"state " + c.state} role="img" aria-label={stateLabel(c.state)}>
           {checkStates[c.state][0]}
         </span>
         <div>
           <div className="check-head"><span lang="zh-CN" translate="no">{c.name}</span>
+            {badge && <span className={"gate-badge" + (c.zeroed ? "" : " neutral")}>{badge}</span>}
             {score && <span className="check-score">{score}</span>}
           </div>
-          {c.reason && <p className="failed" lang="zh-CN" translate="no">{c.reason}</p>}
+          {c.rationale && <p className={"check-rationale" + (lost ? " lost-note" : "")} lang="zh-CN" translate="no">{c.rationale}</p>}
+          {c.items && c.items.length > 0 && <ul className="check-items">{c.items.map((item, j) => (
+            <li key={j} className={item.passed ? "item-passed" : "item-failed"}>
+              <span className={"item-mark " + (item.passed ? "passed" : "failed")} aria-hidden="true">{item.passed ? "✓" : "×"}</span>
+              <div>
+                <div className="item-point" lang="zh-CN" translate="no">{item.point}</div>
+                {item.rationale && <p className="check-rationale" lang="zh-CN" translate="no">{item.rationale}</p>}
+              </div>
+            </li>
+          ))}</ul>}
+          {c.mismatch && <div className="check-mismatch">
+            {c.mismatch.expected && <p><span>{t.expected}</span><code lang="zh-CN" translate="no">{c.mismatch.expected}</code></p>}
+            {c.mismatch.received && <p><span>{t.received}</span><code lang="zh-CN" translate="no">{c.mismatch.received}</code></p>}
+            {!c.mismatch.expected && !c.mismatch.received && c.mismatch.detail && <p className="failed" lang="zh-CN" translate="no">{c.mismatch.detail}</p>}
+          </div>}
+          {!c.rationale && !c.items?.length && !c.mismatch && c.reason && <p className="failed" lang="zh-CN" translate="no">{c.reason}</p>}
         </div>
       </li>;
     }) : <li>{t.noChecks}</li>}</ul>

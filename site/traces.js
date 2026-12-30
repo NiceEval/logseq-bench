@@ -7,9 +7,15 @@ import { timingSplit } from "./src/components/timing-model.ts";
 import { redactTraceText, traceRedactionOptions } from "./redact.js";
 import { graphFlags } from "../src/graph.ts";
 import { pilotCases as cases } from "../src/pilot-cases.ts";
-import { eligibleVersion, phases, reasons, readerOptions, root, hasRecord, currentGraph, listSummaries } from "./results.js";
+import { eligibleVersion, phases, readerOptions, root, hasRecord, currentGraph, listSummaries } from "./results.js";
 
-function toUiCheck(assertion, rawLabel, index) {
+function clipText(value, max = 260) {
+  const clean = redactTraceText(String(value ?? "").trim());
+  if (!clean) return undefined;
+  return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
+}
+
+function toUiCheck(assertion, rawItem, index) {
   const label = assertion.label.trim();
   const name = label === "turn succeeded" ? "Agent 完成请求" : (label || "检查项 " + (index + 1));
   const { gate, result, earned, points } = assertion;
@@ -26,8 +32,95 @@ function toUiCheck(assertion, rawLabel, index) {
   const scored = points !== null && points > 0 ? { earned, points } : {};
   const gated = gate === "satisfied" || gate === "failed" ? { gate: true } : {};
   const zeroed = gate === "failed" ? { zeroed: true } : {};
-  const reason = state === "failed" && typeof rawLabel === "string" ? reasons.get(rawLabel) : undefined;
-  return { name, state, ...scored, ...gated, ...zeroed, reason };
+  const rawItems = Array.isArray(rawItem?.items) ? rawItem.items.map(item => ({
+    passed: Boolean(item.passed),
+    point: redactTraceText(String(item.point ?? "").trim()),
+    ...(Number.isFinite(item.weight) && item.weight > 0 ? { weight: item.weight } : {}),
+    ...(typeof item.rationale === "string" && item.rationale.trim()
+      ? { rationale: redactTraceText(item.rationale.trim()) } : {}),
+  })).filter(item => item.point) : [];
+  const items = rawItems.length ? rawItems : undefined;
+  const rationaleText = typeof assertion.rationale === "string" && assertion.rationale.trim()
+    ? assertion.rationale.trim() : undefined;
+  const rationale = items && rationaleText && /^\d+\/\d+\s+criteria satisfied/i.test(rationaleText)
+    ? undefined : rationaleText;
+  const rawMismatch = rawItem?.mismatch;
+  const mismatch = rawMismatch && typeof rawMismatch === "object" ? {
+    ...(rawMismatch.expected ? { expected: clipText(rawMismatch.expected) } : {}),
+    ...(rawMismatch.received ? { received: clipText(rawMismatch.received) } : {}),
+    ...(rawMismatch.detail ? { detail: clipText(rawMismatch.detail) } : {}),
+  } : undefined;
+  const hasMismatch = mismatch && (mismatch.expected || mismatch.received || mismatch.detail);
+  return {
+    name, state, ...scored, ...gated, ...zeroed,
+    ...(rationale ? { rationale } : {}),
+    ...(items ? { items } : {}),
+    ...(hasMismatch ? { mismatch } : {}),
+  };
+}
+
+function fieldMap(node) {
+  const map = new Map();
+  if (node?.observed?.kind !== "fields" || !Array.isArray(node.observed.fields)) return map;
+  for (const field of node.observed.fields) {
+    if (typeof field?.label === "string" && field.value?.kind === "value") {
+      map.set(field.label, field.value.value);
+    }
+  }
+  return map;
+}
+
+function extractChecklistItems(entry) {
+  const audit = entry?.scoreMatchAudit?.audit;
+  if (!audit) return undefined;
+  let criteria = [];
+  try {
+    const parsed = JSON.parse(audit.definition?.config ?? "{}");
+    if (Array.isArray(parsed?.definition?.criteria)) criteria = parsed.definition.criteria;
+  } catch {
+    return undefined;
+  }
+  if (!criteria.length) return undefined;
+  const results = [];
+  for (const call of audit.calls ?? []) {
+    if (call?.state !== "admitted" || call.result?.state !== "completed") continue;
+    try {
+      const output = JSON.parse(call.result.output ?? "{}");
+      if (!Array.isArray(output?.items)) continue;
+      for (const item of output.items) {
+        const idx = Number(item?.id) - 1;
+        const criterion = Number.isInteger(idx) ? criteria[idx] : undefined;
+        const point = typeof criterion?.point === "string" ? criterion.point.trim() : "";
+        if (!point) continue;
+        results.push({
+          passed: item.choice === "satisfied",
+          point: redactTraceText(point),
+          ...(Number.isFinite(criterion?.weight) && criterion.weight > 0 ? { weight: criterion.weight } : {}),
+          ...(typeof item.rationale === "string" && item.rationale.trim()
+            ? { rationale: redactTraceText(item.rationale.trim()) } : {}),
+        });
+      }
+    } catch {
+      continue;
+    }
+  }
+  return results.length ? results : undefined;
+}
+
+function extractMismatch(check) {
+  const diag = (check?.children ?? []).find(child => child?.label === "diagnostic");
+  if (!diag) return undefined;
+  const fields = fieldMap(diag);
+  const expected = fields.get("expected");
+  const received = fields.get("received");
+  const message = fields.get("message");
+  const out = {};
+  if (expected != null && String(expected).trim()) out.expected = clipText(expected);
+  if (received != null && String(received).trim()) out.received = clipText(received);
+  if (!out.expected && !out.received && typeof message === "string" && message.trim()) {
+    out.detail = clipText(message);
+  }
+  return out.expected || out.received || out.detail ? out : undefined;
 }
 
 function normalizeRawAssertion(item, index) {
@@ -41,6 +134,8 @@ function normalizeRawAssertion(item, index) {
     : contribution && typeof contribution.points === "number" ? contribution.points : null;
   return {
     rawLabel,
+    items: item.items,
+    mismatch: item.mismatch,
     assertion: {
       entryId: item.entryId ?? `check-${index}`,
       groupPath: item.groupPath ?? [],
@@ -51,7 +146,7 @@ function normalizeRawAssertion(item, index) {
       earned,
       points,
       state: item.state ?? contribution?.state ?? "unknown",
-      rationale: item.rationale ?? null,
+      rationale: item.rationale ?? item.entry?.detail?.rationale?.value ?? null,
       citations: item.citations ?? [],
       observedSummary: item.observedSummary ?? null,
     },
@@ -125,7 +220,7 @@ function adaptProjection(projected, rawAssertions, activities) {
         },
   );
   const checks = projected.assertions.map((assertion, index) =>
-    toUiCheck(assertion, rawAssertions[index]?.rawLabel, index),
+    toUiCheck(assertion, rawAssertions[index], index),
   );
   return {
     messages,
@@ -188,7 +283,33 @@ export async function loadDetail(reader, locator) {
       detail.timing.totalActivityCount > detail.timing.activities.length) {
     throw new Error("Incomplete NiceEval timing pagination");
   }
-  return projectTrace(detail.trace, detail.assertions, detail.timing.activities);
+  const projected = projectTrace(detail.trace, detail.assertions, detail.timing.activities);
+  if (typeof reader.query?.inspect === "function" && detail.assertions.length) {
+    await Promise.all(detail.assertions.map(async (raw, index) => {
+      const check = projected.checks[index];
+      if (!check || !raw?.entryId) return;
+      const isChecklist = typeof check.rationale === "string" && /^\d+\/\d+\s+criteria satisfied/i.test(check.rationale);
+      const isFailedDet = !check.rationale && (check.state === "failed" || check.zeroed);
+      if (!isChecklist && !isFailedDet) return;
+      try {
+        const res = await reader.query.inspect({ kind: "attempt.assertion.detail", locator, entryId: raw.entryId });
+        if (isChecklist) {
+          const items = extractChecklistItems(res?.assertion?.entry);
+          if (items) {
+            check.items = items;
+            delete check.rationale;
+          }
+        }
+        if (isFailedDet) {
+          const mismatch = extractMismatch(res?.assertion?.check);
+          if (mismatch) check.mismatch = mismatch;
+        }
+      } catch {
+        // Older or mock readers may not serve assertion detail; keep base projection.
+      }
+    }));
+  }
+  return projected;
 }
 
 function firstUserPrompt(detail) {

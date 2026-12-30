@@ -9,7 +9,7 @@
   - `evals/pilot/` 全部采用 NiceEval `defineScoreEval` 并直接使用原生 Logseq Datalog `db.query(...)` 校验结果；只读与归档安全红线采用 `.gate()` 零分门槛，轻量化回复核对采用 `turn.judge(...)` / `turn.grade(...)`，开放式 Logseq Taste 评审统一由只读 Agent-as-Judge（`logseqTasteReviewer = defineJudgeAgent(...)`）进入当前沙箱实地查库并逐项内联打分。
   - `evals/capabilities/`（`page-alias-favorite`、`query-view-control`）用于单独追踪上游 LUI CLI 写入白名单限制（`:block/alias`、`:block/link`、`:logseq.property.view/*`、`:logseq.property.table/*`），不污染 `pilot/` 公平对照主集与模型对比。
 - **统一 Skill 注入与封闭评测环境**：`2.0.4` 与 `LUI` 均在沙箱 `sandbox.prepare` 阶段通过各自版本的 `logseq skill install` 自动安装官方 `logseq-cli` Skill 并校验一致性（`skill: true`）；沙箱内屏蔽 GitHub 公网域名以防上游源码泄露，网页抓取题（`read-later-intake`）通过沙箱内本地确定性 HTTP Fixture（`evals/fixtures/web/server.mjs`）提供零漂移测试页。
-- **可视化站点与只读图谱（`site/`）**：Astro 静态站动态读取 NiceEval 公开结果，支持多 Attempt（默认 `attempts: 3`）均值汇总与透明标注沿用单元格，提供「得分率 vs 总花销 / 总 Token / 总耗时」对比图、计分制排行榜与官方 Logseq 2.0.4 Publish 只读图谱。
+- **可视化站点与只读图谱（`site/`）**：Astro 静态站动态读取 NiceEval 公开结果，支持多 Attempt 均值汇总与透明标注沿用单元格（当前默认 `attempts: 1`），提供「得分率 vs 总花销 / 总 Token / 总耗时」对比图、计分制排行榜与官方 Logseq 2.0.4 Publish 只读图谱。
 
 ## 评测题分组一览
 
@@ -69,18 +69,18 @@ JUDGE_MODEL=...
 ```sh
 pnpm run check:preflight -- --probe  # 检查 Instabox 凭据、模型列表、独立 Judge 守卫并做 1-token 探针
 pnpm run plan                        # 预览版本对比（pilot/2.0.4 与 pilot/lui）
-pnpm run bench                       # 运行评测（默认 attempts=3，可用 -- --attempts 1 快速冒烟）
+pnpm run bench                       # 运行评测（默认 attempts=1）
 ```
 
 `pnpm run bench` 会自动：
 1. 校验并拉取 `2.0.4` 与 `LUI` 运行时产物，并增量生成 `.niceeval-runtime/bench-compact.sqlite`；
-2. 以默认并发 5（`niceeval.config.ts`）在 InstaBox 沙箱中运行 `pilot/2.0.4` 与 `pilot/lui`（33 题 × 3 attempts）；
+2. 以默认并发 10（`niceeval.config.ts`）在 InstaBox 沙箱中运行 `pilot/2.0.4` 与 `pilot/lui`（33 题 × 1 attempt）；
 3. 单独追踪上游 CLI 能力缺口可运行 `pnpm run ne exp --experiment capabilities/`；
 4. 跑完最新完整实验后，执行 `node site/export-results.js` 刷新 `site/published.json`，再执行 `pnpm run build` 发布静态站。
 
 ## LUI 模型对比
 
-`experiments/pilot/models/` 下的 `deepseek-v4.1-flash` 和 `swe-2.1` 各跑同一套 33 道 `pilot/` 题（默认 `attempts: 3`）。两者共用固定的 LUI 构建、Codex 版本、图谱、medium 推理强度和独立裁判。
+`experiments/pilot/models/` 下的 `deepseek-v4.1-flash` 和 `swe-2.1` 各跑同一套 33 道 `pilot/` 题（默认 `attempts: 1`）。两者共用固定的 LUI 构建、Codex 版本、图谱、medium 推理强度和独立裁判。
 
 ```sh
 pnpm run plan:models   # 预览模型对比计划

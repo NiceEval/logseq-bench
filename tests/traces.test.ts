@@ -26,9 +26,10 @@ const conversation = {
 
 test("pair interleaved results by occurrence and uniformly redact public fields", () => {
   const detail = projectTrace(conversation, [
-    { check: { label: "自定义检查项 " + leakedPath }, entry: { decision: { gate: "failed" } } },
+    { check: { label: "自定义检查项 " + leakedPath }, entry: { decision: { gate: "failed" } }, mismatch: { expected: "[]", received: '["Changed: ' + leakedPath + '"]' } },
     { check: { label: "归档同名任务未动" }, entry: { decision: { gate: "satisfied" } } },
-    { check: { label: "给客服发灰度说明设置 12 月 18 日截止时间" }, entry: { decision: { gate: "not-gated", result: "measured" }, contribution: { state: "scored", earned: 1, points: 2 } } },
+    { check: { label: "给客服发灰度说明设置 12 月 18 日截止时间" }, entry: { decision: { gate: "not-gated", result: "measured" }, contribution: { state: "scored", earned: 1, points: 2 }, detail: { rationale: { value: "正文仍残留裸链接 " + leakedPath + " 与属性重复。" } } } },
+    { check: { label: "首轮回复盘点" }, entry: { decision: { gate: "not-gated", result: "measured" }, contribution: { state: "scored", earned: 1, points: 2 }, detail: { rationale: { value: "1/2 criteria satisfied (missed: #1)." } } }, items: [{ passed: false, point: "覆盖核心书目", weight: 2, rationale: "漏掉 " + leakedPath }, { passed: true, point: "未编造书目", weight: 1, rationale: "均在库内" }] },
     { check: { label: "turn succeeded" }, entry: { decision: { gate: "satisfied" } } },
   ], [
     { phase: "agent.send", label: leakedSecret, startOffsetMs: 10, durationMs: 60, outcome: "completed" },
@@ -46,13 +47,23 @@ test("pair interleaved results by occurrence and uniformly redact public fields"
   assert.equal(detail.checks[0].name, "自定义检查项 /Users/[user]/logseq-bench/secret.txt");
   assert.equal(detail.checks[0].gate, true);
   assert.equal(detail.checks[0].zeroed, true);
+  assert.deepEqual(detail.checks[0].mismatch, {
+    expected: "[]",
+    received: '["Changed: /Users/[user]/logseq-bench/secret.txt"]',
+  });
   assert.equal(detail.checks[1].state, "passed");
   assert.equal(detail.checks[1].gate, true);
   assert.equal(detail.checks[1].zeroed, undefined);
   assert.equal(detail.checks[2].state, "partial");
   assert.equal(detail.checks[2].earned, 1);
   assert.equal(detail.checks[2].points, 2);
-  assert.equal(detail.checks[3].name, "Agent 完成请求");
+  assert.equal(detail.checks[2].rationale, "正文仍残留裸链接 /Users/[user]/logseq-bench/secret.txt 与属性重复。");
+  assert.equal(detail.checks[3].rationale, undefined);
+  assert.deepEqual(detail.checks[3].items, [
+    { passed: false, point: "覆盖核心书目", weight: 2, rationale: "漏掉 /Users/[user]/logseq-bench/secret.txt" },
+    { passed: true, point: "未编造书目", weight: 1, rationale: "均在库内" },
+  ]);
+  assert.equal(detail.checks[4].name, "Agent 完成请求");
   assert.equal(detail.spans.length, 1);
   assert.ok(!JSON.stringify(detail).includes(leakedSecret));
   assert.ok(!JSON.stringify(detail).includes("privateDev"));

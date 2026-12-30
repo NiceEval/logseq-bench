@@ -9,7 +9,7 @@
 - `evals/pilot/*.eval.ts`：33 道正式计分制评测主集（`defineScoreEval`），由版本对比和 LUI 模型对比共同执行；`src/pilot-cases.ts` 直接扫描该目录作为唯一题表来源。
 - `evals/capabilities/*.eval.ts`：2 道 CLI 能力探针题（`page-alias-favorite`、`query-view-control`），由 `experiments/capabilities/{2.0.4,lui}.ts` 独立追踪，避免 LUI CLI 写入白名单缺口污染主集对照。
 - `evals/controls/*.eval.ts`：5 道 0 成本本地假 Agent 回归控制题（`defineEval`），供 `experiments/dev/reference.ts` 校验评测锚点与 `snapshot`/`diffGraph` 逻辑。
-- `experiments/pilot/`：云端 InstaBox 正式对比实验（`2.0.4` 与 `lui` 均在沙箱准备阶段通过 `logseq skill install` 自动安装官方 `logseq-cli` Skill，`skill: true`，默认 `attempts: 3`，并在 `/etc/hosts` 屏蔽 GitHub 域名防止源码泄露）。
+- `experiments/pilot/`：云端 InstaBox 正式对比实验（`2.0.4` 与 `lui` 均在沙箱准备阶段通过 `logseq skill install` 自动安装官方 `logseq-cli` Skill，`skill: true`，默认 `attempts: 1`，并在 `/etc/hosts` 屏蔽 GitHub 域名防止源码泄露）。
 - `experiments/pilot/models/`：同一 LUI 上的独立模型对比。文件名与模型 ID 一致，新增模型时同步 `src/lui-models.ts` 并检查 `pnpm run plan:models`。
 - `experiments/dev/`：本地参考控制实验（`reference`）。
 - `src/logseq-db.ts`：图谱评测入口 `withLogseq(t, async db => ...)`，暴露 `db.query(datalog)`、`db.changes(scope)`、`db.resolveRefs(text)` 与 `db.outline(pageTitle)`；`snapshot`/`diffGraph` 同时覆盖页面树、任务与实体自定义/结构化属性（过滤 `deleted-at`），并通过 `t.onCleanup(...)` 在 Agent Judge 评审结束后再关闭 2.0.4 worker 或 LUI 服务。

@@ -49,7 +49,18 @@
 .check-summary>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
 .check-summary strong{color:#fff;font-size:16px;font-weight:600}
 .check-summary .score-bar{max-width:420px}
-.checks li.lost{background:color-mix(in srgb,var(--bad) 6%,transparent);border-radius:6px}
+.checks li.lost{padding:8px 10px;background:color-mix(in srgb,var(--bad) 6%,transparent);border-radius:6px}
+.check-rationale{font-size:13px;color:var(--muted)}
+.check-rationale.lost-note{color:var(--soft)}
+#traces .check-items{margin-top:6px;padding-left:10px;border-left:1px solid var(--line);display:grid;gap:6px}
+#traces .check-items li{display:flex;align-items:flex-start;gap:8px;padding:0;font-size:13px}
+.item-mark{flex:none;font-weight:600;line-height:1.5}
+.item-point{color:var(--soft);line-height:1.5}
+.check-items .item-failed .item-point{color:#f6d2d6}
+.check-mismatch{margin-top:5px;display:grid;gap:3px;font-size:12px}
+#traces .check-mismatch p{margin:0;display:flex;align-items:baseline;gap:6px;color:var(--muted)}
+.check-mismatch span{flex:none;min-width:2.5em}
+.check-mismatch code{padding:1px 5px;border-radius:4px;background:#01232c;color:var(--soft);font:12px/1.5 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}
 .empty{padding:52px;text-align:center}
 .empty p,.warning{margin:16px;color:var(--muted)}
 .empty a{color:var(--active)}

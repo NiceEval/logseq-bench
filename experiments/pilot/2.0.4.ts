@@ -16,7 +16,7 @@ export default defineExperiment({
     skills: [],
   }),
   ...modelConfig,
-  attempts: 3,
+  attempts: 1,
   evals: ["pilot/"],
   flags: { ...runtime, ...graphFlags, skill: true, target: current, codexVersion },
   sandbox,
