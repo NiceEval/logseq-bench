@@ -50,7 +50,7 @@ export default defineScoreEval({
       ).score(2).label("复查导入失败率保持待办并排期至 12 月 19 日");
 
       // 第二轮：复查导入失败率推迟一天并保持/提高优先级，给客服发灰度说明改回待办
-      await t.send("刚收到消息，复查导入失败率推迟一天并提到高优先级，把给客服发灰度说明先改回待办。");
+      await t.send("复查导入失败率推迟一天并提为高优，给客服发灰度说明先改回待办。");
 
       const rowsT2 = await queryTasks();
       const notifyT2 = rowsT2.find(([p, title]) => p === "Atlas" && title === "给客服发灰度说明");

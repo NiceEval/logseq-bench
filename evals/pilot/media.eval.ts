@@ -21,7 +21,7 @@ export default defineScoreEval({
       const initialJournalIds = new Set((await queryJournalTop()).map(([id]) => id));
 
       // 第一轮：按库内电影格式建页
-      const first = await t.send("刚看完 2015 年的电影垫底辣妹，非常推荐，平实励志很适合周末重看，帮我记一下。");
+      const first = await t.send("刚看完 2015 电影垫底辣妹，很推荐，平实励志适合重看，帮我记一下。");
 
       // 查出新建电影页的标签、非属性正文大纲与数值型 year 属性
       const tags = await db.query<[string][]>(

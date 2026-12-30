@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, some } from "niceeval/expect";
+import { and, atLeast, equals, hasLength, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
@@ -61,16 +61,10 @@ export default defineScoreEval({
 
       // 评估：保留原有标签、twitter 属性与人物正文，复用组合 Tag 与已有属性，不污染图谱
       const tagList = tags.map(([tag]) => tag);
-      t.check(
-        {
-          people: tagList.includes("People"),
-          colleague: tagList.includes("同事"),
-          twitterTag: tagList.includes("Twitter"),
-          twitterValue: twitterValues.includes("@luqing_ux"),
-        },
-        equals({ people: true, colleague: true, twitterTag: true, twitterValue: true }),
-      ).score(2).label("保留原有标签与 twitter 属性");
-      t.check(blocks.length, atLeast(3)).score(1).label("保留原有档案正文块");
+      t.check(tagList, and(some(equals("People")), some(equals("同事")), some(equals("Twitter"))))
+        .score(1).label("保留原有 People、同事与 Twitter 标签");
+      t.check(twitterValues, some(equals("@luqing_ux"))).score(1).label("保留原有 twitter 属性");
+      t.check(blocks, hasLength(atLeast(3))).score(1).label("保留原有档案正文块");
       t.check(tagList, some(equals("Telegram"))).score(1).label("关联 Telegram 组合标签");
       t.check(tagList, some(equals("微信"))).score(1).label("关联微信组合标签");
       t.check(tgValues, some(equals("@luqing_design"))).score(1).label("telegram 属性值正确");

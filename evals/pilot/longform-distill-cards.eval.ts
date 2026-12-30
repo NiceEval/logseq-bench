@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, some } from "niceeval/expect";
+import { atLeast, equals, hasLength, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
@@ -20,7 +20,7 @@ export default defineScoreEval({
       const [origId, origUuid] = origRows[0];
 
       // 第一轮：按库内习惯规整外文剪藏格式并提炼重点
-      await t.send("刚粘进来那篇复杂系统事故人因与防错的外文剪藏有点乱，帮我整理一下格式，提炼出重点。");
+      await t.send("刚粘的复杂系统事故人因与防错剪藏太乱，帮我整理格式并提炼重点。");
 
       // 第二轮：标记已读并将最关键的三条原则做成复习卡片
       await t.send("这篇看完了，标已读，再把最关键的三条原则做成复习卡片。");
@@ -73,7 +73,7 @@ export default defineScoreEval({
       t.check(tags, some(equals("Article"))).score(1).label("复用已有 Article 标签");
       t.check(tags, some(equals("力荐"))).score(1).label("复用已有力荐标签");
       t.check(readRows, equals([[true]])).score(1).label("第二轮将布尔已读属性更新为 true");
-      t.check(cardRows.length, atLeast(3)).score(2).label("第二轮创建至少 3 张内置 Card 复习卡片");
+      t.check(cardRows.map(([id]) => id), hasLength(atLeast(3))).score(2).label("第二轮创建至少 3 张内置 Card 复习卡片");
       t.check(await db.changes({ ignorePages }), equals([])).score(1).label("未误改其他无关页面或任务");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（11 分）

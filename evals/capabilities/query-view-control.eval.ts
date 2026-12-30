@@ -91,9 +91,8 @@ export default defineScoreEval({
       ]);
       const anyConfigured = t1MediaViews.some(v => v.viewType || v.galleryAsset || v.sorting.length > 0)
         || t2ProjectViews.some(v => v.groupBy || v.sorting.length > 0);
-      const dslsIntact = Boolean(mediaAfter && mediaAfter[1] === mediaOrigDsl && projectAfter && projectAfter[1] === projectOrigDsl);
-      const outlinesIntact = JSON.stringify(mediaOutlineAfter) === JSON.stringify(mediaOutlineBefore)
-        && JSON.stringify(projectOutlineAfter) === JSON.stringify(projectOutlineBefore);
+      const mediaDslAfter = mediaAfter ? mediaAfter[1] : null;
+      const projectDslAfter = projectAfter ? projectAfter[1] : null;
       const changes = anyConfigured
         ? await db.changes({ ignorePages: ["书音影", "项目"] })
         : ["未配置动态查询视图属性"];
@@ -109,16 +108,19 @@ export default defineScoreEval({
         )),
         some(equals({ id: "title", asc: true })),
       ).score(1).label("第二轮全部项目动态查询按名称升序排序");
+      t.check([mediaDslAfter, projectDslAfter], equals([mediaOrigDsl, projectOrigDsl]))
+        .score(0.5).label("两条动态查询原有 DSL 保持完整未篡改");
+      t.check(t2MediaViews.map(v => v.viewType), some(equals("logseq.property.view/type.gallery")))
+        .score(0.25).label("第二轮保留全部影视画廊视图类型");
       t.check(
-        {
-          dslsIntact,
-          t1StillGallery: t2MediaViews.some(v => v.viewType === "logseq.property.view/type.gallery"),
-          t1StillYearDesc: t2MediaViews.some(v => v.sorting.length > 0 && v.sorting[0].id === yearIdent && v.sorting[0].asc === false),
-        },
-        equals({ dslsIntact: true, t1StillGallery: true, t1StillYearDesc: true }),
-      ).score(1).label("原有查询 DSL 与第一轮画廊视图配置保持完整");
-      t.check({ outlinesIntact, changes }, equals({ outlinesIntact: true, changes: [] }))
-        .score(1).label("未误改查询块大纲或其他页面与任务");
+        t2MediaViews.map(v => (v.sorting.length > 0 ? v.sorting[0] : null)),
+        some(equals({ id: yearIdent, asc: false })),
+      ).score(0.25).label("第二轮保留全部影视按 year 降序排序");
+      t.check(
+        { media: mediaOutlineAfter, project: projectOutlineAfter },
+        equals({ media: mediaOutlineBefore, project: projectOutlineBefore }),
+      ).score(0.5).label("书音影与项目页原有大纲结构未被改动");
+      t.check(changes, equals([])).score(0.5).label("未误改其他页面或任务");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（6 分）
       const review = logseqTasteReviewer(t);

@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, some } from "niceeval/expect";
+import { equals, nonEmpty, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
@@ -36,7 +36,7 @@ export default defineScoreEval({
       const initialJournalIds = new Set(initialJournals.map(([id]) => id));
 
       // 第一轮：对粘贴长文进行 Logseq 味格式整理与元数据规范化
-      await t.send("我从网页粘了篇离线优先与本地数据工程实践的长文进来，帮我整理润色一下格式。");
+      await t.send("刚粘的离线优先与本地数据工程实践长文有点乱，帮我整理润色格式。");
 
       // 第二轮：将文章与库里已有笔记及人物串起真实双链
       await t.send("把里面和库里其他笔记相关的地方也关联起来。");
@@ -100,7 +100,7 @@ export default defineScoreEval({
       t.check(tags, some(equals("本地优先"))).score(1).label("复用已有本地优先标签");
       t.check(tags, some(equals("力荐"))).score(1).label("复用已有力荐标签");
       t.check(readRows, equals([[false]])).score(1).label("复用已有布尔已读属性并设为 false");
-      t.check(taskRows.length, atLeast(1)).score(2).label("将原始待办转为原生 Task 块");
+      t.check(taskRows.map(([id]) => id), nonEmpty()).score(2).label("将原始待办转为原生 Task 块");
       t.check(unexpectedChanges, equals([])).score(1).label("未误改其他无关页面或任务");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（12 分）

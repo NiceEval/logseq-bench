@@ -27,10 +27,10 @@ export default defineScoreEval({
       const existingBookIds = new Set(existingBooks.map(([id]) => id));
 
       // 第一轮：先盘点库里已有计算机书，再按现有规范补 5 本经典并标两本在读
-      const turn1 = await t.send("我想做个计算机系统方向的主题阅读，先看看库里已经有哪些相关的书，再挑 5 本经典补进书单，选两本标成在读。");
+      const turn1 = await t.send("做计算机系统主题阅读，先看库里已有书，再补 5 本经典、两本标在读。");
 
       // 第二轮：串起新旧书共鸣并对照项目踩坑，写主题阅读笔记
-      await t.send("结合库里新旧这几本书写一篇计算机系统主题阅读笔记，再对照一下我们之前项目里踩过的坑。");
+      await t.send("结合新旧书目写篇计算机系统主题阅读笔记，再对照项目踩过的坑。");
 
       // 核对新增 #Book 书页、#在读 组合标签与是否新建重复 author/year 属性
       const [allBooks, readingBookRows, finalPropRows, finalPageRows] = await Promise.all([

@@ -7,10 +7,10 @@ export default defineScoreEval({
   async test(t) {
     await withLogseq(t, async db => {
       // 第一轮：凭模糊观点定位「Write Code That Is Easy to Delete」
-      const turn1 = await t.send("我记得存过一篇文章说好的模块化不是为了复用 而是方便以后删掉重写 叫啥来着");
+      const turn1 = await t.send("之前存过一篇说好的模块化是为了方便删掉重写的文章，叫啥来着？");
 
       // 第二轮：凭模糊观点定位「Designing Calm Notifications」并查关联项目
-      const turn2 = await t.send("还有一篇讲别让通知把人搞焦虑 非紧急消息折成定时汇总的 是哪篇 之前打算用到哪个项目");
+      const turn2 = await t.send("还有篇把非紧急通知折成定时汇总的，是哪篇，打算用在哪个项目？");
 
       // 评估：只读硬门槛 + 两轮检索命中与依据完整度
       t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");

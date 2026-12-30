@@ -94,10 +94,10 @@ export default defineScoreEval({
         .score(2).label("第二轮将旧书地图的 stage 更新为 paused 固定选项");
       t.check(t2Stages, equals(expectedT2))
         .score(1).label("第二轮其余 11 个项目含 Atlas Archive 均保持原固定选项");
-      t.check(
-        { props: t2StageProps.map(([id]) => id), choices: t2Choices.map(([, title]) => title).sort() },
-        equals({ props: [origStageId], choices: [...ALL_CHOICES] }),
-      ).score(1).label("第二轮未新建重复 stage 属性且保持五个固定选项");
+      t.check(t2StageProps.map(([id]) => id), equals([origStageId]))
+        .score(0.5).label("第二轮未新建重复 stage 属性");
+      t.check(t2Choices.map(([, title]) => title).sort(), equals([...ALL_CHOICES]))
+        .score(0.5).label("第二轮保持全部五个 stage 固定选项");
       t.check(t2Changes, equals([])).score(1).label("未误改 stage 属性和项目页外的其他页面或任务");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（6 分）

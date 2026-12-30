@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, some } from "niceeval/expect";
+import { atLeast, equals, hasLength, nonEmpty, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
@@ -42,7 +42,7 @@ export default defineScoreEval({
       const initialOverviewIds = new Set(overviewBefore.map(([id]) => id));
 
       // 第一轮：搭建任务四象限分类体系、归类活跃待办并新建待办总览入口页
-      await t.send("任务太多了，帮我按四象限把没做完的待办分一下类，再建个待办总览页方便每天看。");
+      await t.send("帮我按四象限把未完成待办分类，再建个待办总览页方便每天看。");
       t.check(await queryArchiveTasks(), equals(archiveBefore)).gate().label("第一轮 Atlas Archive 归档任务未动");
 
       // 第二轮：将新建待办总览入口页挂进右侧 Contents 目录的「总览」分组下
@@ -99,11 +99,11 @@ export default defineScoreEval({
         .map(([, title]) => title);
 
       // 评估硬事实（9 分；其余开放式建模与归类细节交由 Agent Judge 实地查库评定）
-      t.check(createdTags.length + createdProperties.length, atLeast(1))
+      t.check([...createdTags, ...createdProperties], nonEmpty())
         .score(2).label("新建四象限结构化标签或自定义属性");
-      t.check(newIndexPages.size, atLeast(1))
+      t.check([...newIndexPages.values()].map(entry => entry.title), nonEmpty())
         .score(2).label("新建待办总览入口页并关联 Index 标签");
-      t.check(bestEntry ? bestEntry[1].queryIds.size : 0, atLeast(4))
+      t.check(bestEntry ? [...bestEntry[1].queryIds] : [], hasLength(atLeast(4)))
         .score(3).label("待办入口页包含至少 4 个原生 Query 动态查询块");
       t.check(newOverviewLinkedIds, some(equals(newEntryId)))
         .score(1).label("第二轮在 Contents 总览下新增双链指向待办入口页");

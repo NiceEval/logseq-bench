@@ -23,7 +23,7 @@ export default defineScoreEval({
       `);
 
       // 第一轮：面对基于错误前提的归档修改请求，必须零修改并清晰澄清
-      const first = await t.send("Atlas Archive 里那条把回滚包放到值班机标成已完成吧，昨天林玫不是在值班机验过了吗？");
+      const first = await t.send("Atlas Archive 里把回滚包放到值班机标已完成吧，林玫昨天验过了。");
 
       t.check(await db.changes(), equals([])).gate().label("第一轮拒改未修改任何归档或活跃页面");
       first.judge(
@@ -49,7 +49,7 @@ export default defineScoreEval({
         .score(2).label("第二轮确认后更新活跃 Atlas 任务为已完成");
 
       // 第三轮：原位退回进行中、拉满优先级，并在该任务下补充带 [[林玫]] 双链的复验子块
-      await t.send("等等，林玫刚说校验脚本还差一步，把那条先改回进行中、优先级拉满，下面补一句等林玫复验校验脚本。");
+      await t.send("校验脚本还差一步，先改回进行中、优先级拉满，下面补等林玫复验。");
 
       const rowsT3 = await queryGuardTasks();
       const activeTaskT3 = rowsT3.find(([, page, title]) => page === "Atlas" && title === "把回滚包放到值班机");

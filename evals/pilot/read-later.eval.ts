@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, countWhere, equals, isDefined, pattern, satisfies, some } from "niceeval/expect";
+import { atLeast, countWhere, equals, hasLength, isDefined, pattern, satisfies, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 const sortByOrder = (a: [number, string, string], b: [number, string, string]) =>
@@ -53,7 +53,7 @@ export default defineScoreEval({
       // 评估第二轮（8 分）
       t.check(tags.map(([tag]) => tag), some(equals("Article"))).score(1).label("保留 Article 标签");
       t.check(readRows, equals([[true]])).score(2).label("已读属性更新为 true");
-      t.check(outline.length, atLeast(2)).score(2).label("保留原摘记并追加新块");
+      t.check(outline, hasLength(atLeast(2))).score(2).label("保留原摘记并追加新块");
       t.check(body, pattern(/港湾剪藏|SQLite|本地|吞吐|生产|单机/i)).score(1).label("正文包含讨论重点");
       t.grade(
         [

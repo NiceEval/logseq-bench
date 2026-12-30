@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, some } from "niceeval/expect";
+import { equals, nonEmpty, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
@@ -76,7 +76,7 @@ export default defineScoreEval({
       t.check(readRows, equals([[false]])).score(2).label("文章已读属性为 false");
       t.check(movieTags.map(([tag]) => tag), some(equals("Movie"))).score(2).label("电影页关联 Movie 标签");
       t.check(yearRows, equals([[2001]])).score(2).label("电影年份属性为 2001");
-      t.check(movieBlocks.length, atLeast(1)).score(1).label("保留电影页原有观后感");
+      t.check(movieBlocks.map(([text]) => text), nonEmpty()).score(1).label("保留电影页原有观后感");
       turn.grade(
         [
           { point: "两页均精准复用库内已有 #Article（url + 布尔已读）与 #Movie（year）模型，没有新建冗余标签或字符串状态字段", weight: 1 },

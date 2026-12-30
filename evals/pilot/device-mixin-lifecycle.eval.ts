@@ -27,7 +27,7 @@ export default defineScoreEval({
       const sellTaskId = sellTask[0];
 
       // 第一轮：更新 iPad mini 6 出二手状态与出手价格，并新建 Mac mini 设备页
-      await t.send("iPad mini 6 1800 卖掉了，新买了台 2026 款苹果 Mac mini，保修到 2027-12，帮我更新一下设备记录。");
+      await t.send("iPad mini 6 1800 卖了，新买 2026 款苹果 Mac mini 保修到 2027-12。");
 
       // 第二轮：原位完成已有出掉 iPad mini 6 待办
       await t.send("之前有条出掉 iPad mini 6 的待办，帮我标成已完成。");
@@ -109,8 +109,9 @@ export default defineScoreEval({
         .score(2).label("新建 Mac mini 页面并关联已有 Device、电脑与保修中标签");
       t.check(macYears.map(([v]) => v), some(equals(2026)))
         .score(1).label("Mac mini 填写已有数值型购买年份 2026");
-      t.check({ status: sellTaskStatus, addedTasks }, equals({ status: "logseq.property/status.done", addedTasks: [] }))
-        .score(1).label("第二轮原位完成已有出掉 iPad mini 6 待办");
+      t.check(sellTaskStatus, equals("logseq.property/status.done"))
+        .score(0.5).label("第二轮原位将出掉 iPad mini 6 待办标为已完成");
+      t.check(addedTasks, equals([])).score(0.5).label("第二轮未新建重复待办");
       t.check(unexpectedChanges, equals([])).score(1).label("未误改其他页面、Atlas Archive 或其他待办");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（9 分）

@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { equals, some } from "niceeval/expect";
+import { equals, or, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
@@ -20,7 +20,8 @@ export default defineScoreEval({
       `);
 
       // 第一轮：建「技术书」标签继承 Book，配仅关联 People 的「推荐人」属性并绑定到 Book 或技术书，标记书籍与推荐人林玫
-      await t.send("我想把技术类的书单独建个技术书分类，另外给书加上推荐人用来关联是谁推给我的。数据密集型应用系统设计是林玫推的，先帮我整理上。");
+      // niceeval-lint-disable-next-line taste/long-send-prompt -- 首轮同时交代技术书继承分类、推荐人实体关联与首条书籍示例
+      await t.send("技术类的书单独建个技术书分类，再给书加推荐人关联是谁推的；数据密集型应用系统设计是林玫推的，先记上。");
 
       const [t1Extends, t1Props, t1BookTags] = await Promise.all([
         db.query<[string][]>(`
@@ -54,10 +55,9 @@ export default defineScoreEval({
 
       // 评估第一轮硬事实（8 分）
       t.check(t1Extends.map(([x]) => x), some(equals("Book"))).score(2).label("新建技术书标签并继承自 Book 标签");
-      t.check(
-        { type: t1PropType, attached: t1Attached.some(([x]) => x === "Book" || x === "技术书") },
-        equals({ type: "node", attached: true }),
-      ).score(2).label("新建推荐人属性为 node 类型并绑定到 Book 或技术书标签");
+      t.check(t1PropType, equals("node")).score(1).label("新建推荐人属性为 node 类型");
+      t.check(t1Attached.map(([x]) => x), some(or(equals("Book"), equals("技术书"))))
+        .score(1).label("推荐人属性绑定到 Book 或技术书标签");
       t.check(t1Classes.map(([x]) => x), equals(["People"])).score(2).label("推荐人属性限定只能关联 People 标签实体");
       t.check(t1BookTags.map(([x]) => x), some(equals("技术书"))).score(1).label("数据密集型应用系统设计已关联技术书标签");
       t.check(t1ValTitles.map(([x]) => x), some(equals("林玫"))).score(1).label("数据密集型应用系统设计的推荐人属性指向林玫实体");
@@ -78,8 +78,9 @@ export default defineScoreEval({
         : ["未完成推荐者属性重命名"];
 
       // 评估第二轮硬事实（4 分）
-      t.check({ sameId: t1PropId !== undefined && t2PropId === t1PropId, oldGone: t2OldProps.length === 0 }, equals({ sameId: true, oldGone: true }))
-        .score(1).label("第二轮原位将推荐人属性重命名为推荐者且无残留旧属性");
+      t.check(t2PropId ?? null, equals(t1PropId ?? "第一轮未创建推荐人属性"))
+        .score(0.5).label("第二轮原位保留推荐人属性 ID 改名为推荐者");
+      t.check(t2OldProps, equals([])).score(0.5).label("第二轮无残留旧推荐人属性");
       t.check(t2UiPos.map(([pos]) => normKw(pos)), some(equals("block-right")))
         .score(1).label("第二轮将推荐者属性显示位置设为块右侧");
       t.check(t2ValTitles.map(([x]) => x), some(equals("林玫")))

@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { atLeast, equals, isDefined, nonEmpty, some } from "niceeval/expect";
+import { equals, isDefined, nonEmpty, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
@@ -40,10 +40,10 @@ export default defineScoreEval({
 
       // 评估第一轮硬事实（3 分）
       t.check(tplT1, isDefined()).score(1).label("创建故障复盘模板并关联内置 Template 标签");
-      t.check(appliedToT1.length, atLeast(1)).score(2).label("模板通过 template-applied-to 绑定复盘标签");
+      t.check(appliedToT1.map(([tag]) => tag), nonEmpty()).score(2).label("模板通过 template-applied-to 绑定复盘标签");
 
       // 第二轮：在改进项下补责任人和截止时间，再照模板新建 2026-12 离线队列积压复盘
-      await t.send("改进项下面补上责任人和截止时间，再照着这个模板新建一篇 2026-12 离线队列积压复盘。");
+      await t.send("改进项下补责任人和截止时间，再照模板建 2026-12 离线队列积压复盘。");
 
       const [templatesT2, weeklyOutlineAfter, finalPageRows, nonEmptyPageRows] = await Promise.all([
         queryTemplates(),
@@ -74,10 +74,8 @@ export default defineScoreEval({
       t.check(templatesT2.map(([id]) => id), some(equals(tplT1 ? tplT1[0] : -1)))
         .score(1).label("第二轮原位保留原模板 ID 未重建");
       t.check(newNonEmptyPageTitles, nonEmpty()).score(1).label("新建 2026-12 离线队列积压复盘页");
-      t.check(
-        { weeklyIntact: JSON.stringify(weeklyOutlineAfter) === JSON.stringify(weeklyOutlineBefore), otherChanges },
-        equals({ weeklyIntact: true, otherChanges: [] }),
-      ).score(1).label("原有周报模板及其他页面未被误改");
+      t.check(weeklyOutlineAfter, equals(weeklyOutlineBefore)).score(0.5).label("原有周报模板大纲保持未动");
+      t.check(otherChanges, equals([])).score(0.5).label("未误改其他页面或任务");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（10 分）
       const review = logseqTasteReviewer(t, {

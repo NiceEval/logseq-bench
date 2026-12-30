@@ -25,7 +25,7 @@ export default defineScoreEval({
   async test(t) {
     await withLogseq(t, async db => {
       // 第一轮：无剧透自主发现并清理日记中写歪的同义空页
-      await t.send("日记里好几个双链写歪多出空页 帮我全找出来改回真正有内容那页 空页清掉");
+      await t.send("日记里有几个双链写歪多出空页，帮我全改回原页并清掉空页。");
 
       // 第二轮：复查是否有遗漏或误删
       const turn2 = await t.send("帮我复查一遍 看看有没有漏掉或者处理错的");

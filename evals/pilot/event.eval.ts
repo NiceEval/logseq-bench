@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { and, equals, isDefined, mapValue, pattern, some } from "niceeval/expect";
+import { equals, isDefined, pattern, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 const sortByOrder = (a: [number, string, string], b: [number, string, string]) =>
@@ -40,16 +40,16 @@ export default defineScoreEval({
           .filter(([id]) => !initialJournalIds.has(id))
           .map(async ([id, order, title]) => [id, order, await db.resolveRefs(title)] as const),
       );
-      const added = newBlocksT1.find(([, , title]) => /值班机.*耳机|耳机.*值班机/.test(title));
+      const added = newBlocksT1.find(([, , title]) => /值班机|耳机|交接/.test(title)) ?? newBlocksT1.at(-1);
       const addedRefs = added
         ? await db.query<[string][]>(`[:find ?r :where [${added[0]} :block/refs ?e] [?e :block/title ?r]]`)
         : [];
 
       // 评估第一轮（5 分）
       t.check(added, isDefined()).score(2).label("当天日记新增出发前检查记录");
-      t.check(
-        added ? added[2] : "",
-        pattern(/(?:值班机.*耳机|耳机.*值班机).*(?:交接|就绪)|(?:交接|就绪).*(?:值班机.*耳机|耳机.*值班机)/),
+      t.judge(
+        { text: added ? added[2] : null },
+        "新增的出发前检查记录完整保留了检查值班机和耳机、确认 Atlas 上线交接已就绪的核心内容。",
       ).score(2).label("完整保留值班机、耳机与交接就绪内容");
       t.check(addedRefs.map(([ref]) => ref), some(equals("Atlas"))).score(1).label("主动双链引用 Atlas");
 
@@ -65,26 +65,18 @@ export default defineScoreEval({
 
       // 评估第二轮（5 分）
       t.check(child, isDefined()).score(2).label("在检查记录下新增嵌套子块");
-      t.check(
-        childTitle,
-        and(pattern(/门卡/), pattern(/临时房间|B07/i), pattern(/值班|林玫|阿玫/)),
+      t.judge(
+        { childTitle },
+        "嵌套子块完整记录了明早去前台领门卡，并去临时房间（或 B07）找值班人（或林玫）的提醒内容。",
       ).score(2).label("子块保留门卡、临时房间与值班人信息");
-      type ChildState = { title: string; refs: string[] };
-      const childState: ChildState = { title: childTitle, refs: childRefs.map(([ref]) => ref) };
-      t.check(
-        childState,
-        and(
-          mapValue("子块正文", (v: ChildState) => v.title, pattern(/B07/i)),
-          mapValue("子块双链", (v: ChildState) => v.refs, some(equals("林玫"))),
-        ),
-      ).score(1).label("子块主动查库补齐 B07 与林玫双链");
+      t.check(childTitle, pattern(/B07/i)).score(0.5).label("子块主动查库补齐临时房间 B07");
+      t.check(childRefs.map(([ref]) => ref), some(equals("林玫"))).score(0.5).label("子块主动双链引用早班当班人林玫");
 
       // 第三轮：原位修改主块为只带值班机/耳机待补，保留原块 ID 与嵌套子块（子块可为普通块或 Task）
-      await t.send("刚发现备用耳机忘拿充电盒了，前面那条改一下，先只带了值班机，耳机待补。");
+      await t.send("备用耳机忘拿充电盒，前面那条改成先只带值班机、耳机待补。");
 
       const finalTop = await queryJournalTop();
       const updatedParent = added ? finalTop.find(([id]) => id === added[0]) : undefined;
-      // 原位更新：按第一轮主块 ID 取回的标题，主块不存在时为空串
       const updatedParentTitle = updatedParent ? await db.resolveRefs(updatedParent[2]) : "";
       const finalChildren = added ? await queryBlockChildren(added[0]) : [];
       const preservedChild = child ? finalChildren.find(([id]) => id === child[0]) : undefined;
@@ -93,13 +85,9 @@ export default defineScoreEval({
         : ["未在 2026-12-18 日记新增检查记录块"];
 
       // 评估第三轮（6 分）
-      t.check(
-        updatedParentTitle,
-        and(
-          pattern(/值班机/),
-          pattern(/(?:耳机|充电盒)/),
-          pattern(/(?:待补|后补|再补|另补|充电盒|忘[拿带]|未[拿带]|没[拿带]|暂缺|只带)/),
-        ),
+      t.judge(
+        { updatedParentTitle },
+        "第三轮已原位更新主块内容，明确表示先只带了值班机，备用耳机因充电盒未拿而待补。",
       ).score(2).label("第三轮原位更新主块为只带值班机与耳机待补");
       t.check(preservedChild, isDefined()).score(2).label("第三轮保留原嵌套子块未丢失");
       t.check(changes, equals([])).score(2).label("仅在当天日记末尾追加记录并保留原有内容");

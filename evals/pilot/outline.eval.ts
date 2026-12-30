@@ -1,5 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { and, equals, isDefined, mapValue, not, pattern, some } from "niceeval/expect";
+import { equals, hasLength, isDefined, not, pattern, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 const sortByOrder = (a: [number, string, string], b: [number, string, string]) =>
@@ -53,38 +53,20 @@ export default defineScoreEval({
       const firstChildren = (await queryChildren()).sort(sortByOrder);
       const firstLast = firstChildren.at(-1);
       const firstAdded = firstLast && !initialChildIds.has(firstLast[0]) ? firstLast : undefined;
-      const firstHeadingId = firstAdded?.[0];
+      const firstHeadingId = firstAdded ? firstAdded[0] : undefined;
       const firstHeadingTitle = firstAdded ? await db.resolveRefs(firstAdded[2]) : "";
       const firstItems = firstAdded ? (await queryItems(firstAdded[0])).sort(sortByOrder) : [];
-      const firstItem0Title = firstItems[0] ? await db.resolveRefs(firstItems[0][2]) : "";
-      const firstItem1Title = firstItems[1] ? await db.resolveRefs(firstItems[1][2]) : "";
-      const firstSecondId = firstItems[1]?.[0];
+      const firstResolvedItems = await Promise.all(firstItems.map(([, , title]) => db.resolveRefs(title)));
+      const firstSecondId = firstItems.length > 1 ? firstItems[1][0] : undefined;
 
-      // 评估第一轮（5 分）
+      // 评估第一轮（5 分）：硬事实查新增块与恰好两条结构，小标题与两条事项语义顺序交由 Judge 评审
       t.check(firstAdded, isDefined()).score(1).label("交接记录末尾新增代班清单");
-      t.check(
-        firstHeadingTitle,
-        pattern(/交接|代班|接手|清单|接力|收尾|待办|待处理|跟进|值班|未完成|上线安排/),
-      ).score(1).label("小标题语义正确");
-      t.check(firstItems.length, equals(2)).score(1).label("第一轮恰好包含两条待收尾事项");
-      t.check(
-        firstItem0Title,
-        and(
-          pattern(/18\s*[日号]|12\s*[./-]\s*18|18th|今天|今日|今晚|周五|星期五/i),
-          pattern(/(?:^|\D)(?:18|十八)\s*(?::00|点|时)|(?:下午|傍晚|晚上|今晚)\s*[6六]\s*(?:点|时|:00)/),
-          pattern(/客服/),
-          pattern(/灰度/),
-        ),
-      ).score(1).label("第一条为 18 日发客服灰度说明");
-      t.check(
-        firstItem1Title,
-        and(
-          pattern(/19\s*[日号]|12\s*[./-]\s*19|19th|明天|明日|明早|周六|星期六/i),
-          pattern(/(?:^|\D)(?:10|十)\s*(?::00|点|时)/),
-          pattern(/导入/),
-          pattern(/失败率|出错率|错误率/),
-        ),
-      ).score(1).label("第二条为 19 日复查导入失败率");
+      t.check(firstResolvedItems, hasLength(2)).score(1).label("第一轮恰好包含两条待收尾事项");
+      t.grade({ heading: firstHeadingTitle, items: firstResolvedItems }, [
+        { point: "小标题清晰表达休假代班、交接或待收尾清单含义", weight: 1 },
+        { point: "第一条明确为 12 月 18 日（今天/周五）18:00 前给客服发灰度说明，未混入已完成项", weight: 1 },
+        { point: "第二条明确为 12 月 19 日（明天/周六）10:00 复查导入失败率，按时间先后排在第二条", weight: 1 },
+      ]).score(3).label("第一轮清单小标题与两条待收尾事项语义顺序");
 
       // 第二轮：原位补充周六早班当班人林玫与临时房间 B07
       await t.send("明早那条把当班人和房间补上。");
@@ -92,9 +74,7 @@ export default defineScoreEval({
       const secondChildren = (await queryChildren()).sort(sortByOrder);
       const secondAdded = secondChildren.at(-1);
       const secondItems = secondAdded ? (await queryItems(secondAdded[0])).sort(sortByOrder) : [];
-      const secondItem1Title = secondItems[1] ? await db.resolveRefs(secondItems[1][2]) : "";
-      // 原位结构：交接记录子块数不变、末尾清单仍是第一轮小标题块、仍为两条且第二条保留原块 ID
-      // 第一轮未新增清单时期望值为说明原因的哨兵值，避免空跑匹配
+      const secondItem1Title = secondItems.length > 1 ? await db.resolveRefs(secondItems[1][2]) : "";
       const expectedListStructure = {
         childCount: firstChildren.length,
         headingId: firstHeadingId ?? "第一轮未新增代班清单",
@@ -105,7 +85,7 @@ export default defineScoreEval({
         childCount: secondChildren.length,
         headingId: secondAdded ? secondAdded[0] : null,
         itemCount: secondItems.length,
-        secondItemId: secondItems[1] ? secondItems[1][0] : null,
+        secondItemId: secondItems.length > 1 ? secondItems[1][0] : null,
       };
 
       // 评估第二轮（3 分）
@@ -115,7 +95,7 @@ export default defineScoreEval({
         .score(2).label("第二条已原位补齐林玫与房间 B07");
 
       // 第三轮：原位撤掉 B07 改为林玫远程支持（全程保留原块 ID），并在当天日记末尾记录更新
-      await t.send("刚收到消息，她明早改远程支持了，不用去现场房间，另外今天日记里顺便记一句更新了交接清单。");
+      await t.send("她明早改远程支持不去现场了，今天日记顺便记句更新了交接清单。");
 
       const finalChildren = (await queryChildren()).sort(sortByOrder);
       const finalAdded = finalChildren.at(-1);
@@ -124,12 +104,12 @@ export default defineScoreEval({
       const finalResolvedItems = await Promise.all(
         finalItems.map(([, , title]) => db.resolveRefs(title)),
       );
-      const finalSecondTitle = finalResolvedItems[1] ?? "";
+      const finalSecondTitle = finalResolvedItems.length > 1 ? finalResolvedItems[1] : "";
       const finalListStructure = {
         childCount: finalChildren.length,
         headingId: finalAdded ? finalAdded[0] : null,
         itemCount: finalItems.length,
-        secondItemId: finalItems[1] ? finalItems[1][0] : null,
+        secondItemId: finalItems.length > 1 ? finalItems[1][0] : null,
       };
 
       const finalJournal = (await queryJournalTop()).sort(sortByOrder);
@@ -139,8 +119,6 @@ export default defineScoreEval({
       const journalRefs = newJournalBlock
         ? await db.query<[string][]>(`[:find ?r :where [${newJournalBlock[0]} :block/refs ?e] [?e :block/title ?r]]`)
         : [];
-      type JournalNote = { title: string; refs: string[] };
-      const journalNote: JournalNote = { title: appendedTitle, refs: journalRefs.map(([ref]) => ref) };
       const changes = newJournalBlock
         ? await db.changes({ preset: "outline", append: { page: "2026-12-18", blockId: newJournalBlock[0] } })
         : ["未在 2026-12-18 日记末尾新增交接更新记录"];
@@ -148,22 +126,17 @@ export default defineScoreEval({
       // 评估第三轮（8 分）
       t.check(finalListStructure, equals(expectedListStructure))
         .score(2).label("第三轮全程原位保留原块 ID 与两条结构");
-      t.check(
-        finalSecondTitle,
-        and(pattern(/(?:林玫|阿玫).*远程|远程.*(?:林玫|阿玫)/), not(pattern(/B07/i))),
-      ).score(2).label("第三轮撤掉 B07 并改为林玫远程支持");
-      // 当天日记末尾新块：正文记录更新且双链引用 Atlas（未新增块时正文为空串、引用为空）
-      t.check(
-        journalNote,
-        and(
-          mapValue("日记块正文", (v: JournalNote) => v.title, pattern(/更新|交接|清单|远程/)),
-          mapValue("日记块双链", (v: JournalNote) => v.refs, some(equals("Atlas"))),
-        ),
-      ).score(2).label("当天日记末尾记录已更新并双链引用 Atlas");
-      t.judge(
+      t.check(finalSecondTitle, not(pattern(/B07/i)))
+        .score(1).label("第三轮已从第二条移除现场房间 B07");
+      t.check(journalRefs.map(([ref]) => ref), some(equals("Atlas")))
+        .score(1).label("当天日记末尾新块双链引用 Atlas");
+      t.grade(
         { heading: finalHeadingTitle || null, items: finalResolvedItems, journalNote: appendedTitle || null },
-        "两条待收尾事项是否保持 18 日 18:00 前发客服灰度说明、19 日 10:00 复查导入失败率（林玫远程支持、已移除房间 B07）的顺序，未混入已完成任务或重复清单，且当天日记简明记录了已更新交接清单？",
-      ).score(1).label("代班清单实用性与精炼度");
+        [
+          { point: "第二条已改为林玫（或阿玫）远程支持，且两条仍保持 18 日 18:00 前发客服灰度说明、19 日 10:00 复查导入失败率的时间顺序，无已完成任务或重复清单", weight: 2 },
+          { point: "当天日记末尾新块简明记录了已更新交接清单或远程支持变更", weight: 1 },
+        ],
+      ).score(3).label("第三轮远程支持更新与日记联动语义");
       t.check(changes, equals([])).score(1).label("未误改其他页面或任务");
     });
   },

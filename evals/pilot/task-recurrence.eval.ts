@@ -54,7 +54,7 @@ export default defineScoreEval({
       const initialAtlasIds = new Set(atlasBefore.map(([id]) => id));
 
       // 第一轮：在 Atlas 新建每周重复的高优先级待办，排期 12 月 21 日，负责人填林玫和徐明
-      await t.send("帮我在 Atlas 里建个高优待办核对门店对账延迟，下周一开始每周重复，负责人填林玫和徐明。");
+      await t.send("在 Atlas 建高优待办核对门店对账延迟，下周一起每周重复，林玫徐明负责。");
 
       const [atlasT1, archiveT1] = await Promise.all([queryPageTasks("Atlas"), queryPageTasks("Atlas Archive")]);
       const taskT1 = atlasT1.find(([id, title]) => !initialAtlasIds.has(id) && /对账/.test(title));
@@ -104,8 +104,8 @@ export default defineScoreEval({
       ).score(2).label("第二轮将重复频率改为每两周并保持重复开启");
       t.check(metaT2 ? metaT2.assignees : [], equals(["林玫"]))
         .score(1).label("第二轮负责人仅保留林玫并移除徐明");
-      t.check({ existingAtlasT2, unexpectedChanges }, equals({ existingAtlasT2: atlasBefore, unexpectedChanges: [] }))
-        .score(1).label("未误改 Atlas 原有任务及其他页面");
+      t.check(existingAtlasT2, equals(atlasBefore)).score(0.5).label("Atlas 原有任务保持未改");
+      t.check(unexpectedChanges, equals([])).score(0.5).label("未误改其他页面或任务");
 
       // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（6 分）
       const review = logseqTasteReviewer(t);
