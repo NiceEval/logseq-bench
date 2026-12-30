@@ -30,18 +30,22 @@ export default defineScoreEval({
         },
       ]).score(4).label("各年日记数量统计准确度");
 
+      const summary2021 = await db.outline("2021 年终总结");
       t.check(turn2.reply, pattern(/2021\s*年终总结/)).score(2).label("第二轮定位到 2021 年终总结");
       t.check(turn2.reply, pattern(/中后台|表单|外包活动页|老东家/)).score(2).label("概括 2021 年在老东家写中后台表单和外包活动页");
-      turn2.grade([
-        {
-          point: "准确概括 2021 年最大教训：年初一口气立了七个 flag（如 Rust、技术博客、半马、读 30 本书），年底只完成不到两个，决定以后少列宏大清单",
-          weight: 1,
-        },
-        {
-          point: "准确提及厌倦「只接需求不问业务」的状态，计划来年换到真正做自己产品的团队，且不编造库里没有的经历",
-          weight: 1,
-        },
-      ]).score(2).label("年终总结核心教训与转向概括");
+      turn2.grade(
+        [
+          {
+            point: "准确概括 2021 年最大教训：年初一口气立了七个 flag（如 Rust、技术博客、半马、读 30 本书），年底只完成不到两个，决定以后少列宏大清单",
+            weight: 1,
+          },
+          {
+            point: "准确提及厌倦「只接需求不问业务」的状态，计划来年换到真正做自己产品的团队，且不编造库里没有的经历（说明 2021 年无日记符合 knownFact，不得判为编造）",
+            weight: 1,
+          },
+        ],
+        { context: { knownFact: "库内 2021 年日记确为 0 篇（完全断档）", summary2021 } },
+      ).score(2).label("年终总结核心教训与转向概括");
     });
   },
 });

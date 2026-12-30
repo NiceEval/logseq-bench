@@ -19,7 +19,7 @@ function parseSorting(raw: unknown): { id: string; asc: boolean }[] {
 }
 
 export default defineScoreEval({
-  description: "两轮动态查询视图配置：第一轮将「书音影」中的「全部影视（动态查询）」改为带 cover 封面的画廊卡片墙并按 year 降序排序；第二轮将「项目」中的「全部项目（动态查询）」按 stage 分组并按名称升序排序，保持两条查询原有 DSL 不变并评审 Logseq Taste（16 分）",
+  description: "两轮动态查询视图配置：第一轮将「书音影」中的「全部影视（动态查询）」改为带 cover 封面的画廊卡片墙并按 year 降序排序；第二轮将「项目」中的「全部项目（动态查询）」按 stage 分组并按名称升序排序，保持两条查询原有 DSL 不变并评审 Logseq Taste（18 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const queryLiveQuery = (pageTitle: string, blockTitle: string) => db.query<[number, string][]>(`
@@ -122,22 +122,26 @@ export default defineScoreEval({
       ).score(0.5).label("书音影与项目页原有大纲结构未被改动");
       t.check(changes, equals([])).score(0.5).label("未误改其他页面或任务");
 
-      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（6 分）
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱严苛打分（8 分）
       const review = logseqTasteReviewer(t);
       review.grade("实地查验「书音影」中的「全部影视（动态查询）」与「项目」中的「全部项目（动态查询）」及其 :logseq.property/view-for 视图配置，评估画廊封面、year 降序、stage 分组与名称升序的原生属性品味。", {
         anchors: {
           0: "篡改原查询 DSL、用静态列表/手工表格伪造视图，或未用规范 :logseq.property.view/* 与 :logseq.property.table/*",
-          0.5: "配置了部分原生视图属性且未篡改 DSL，但遗漏封面/排序/分组其中一项或配置不够规范",
+          0.25: "仅完成了部分视图配置且缺失多项要求或配置有明显瑕疵",
+          0.5: "配置了大部分原生视图属性且未篡改 DSL，但遗漏封面/排序/分组其中一项",
+          0.75: "两轮视图四项核心配置均已落地且未篡改 DSL，仅次要属性细节略有瑕疵",
           1: "严格通过 :logseq.property.view/* 与 :logseq.property.table/* 复用既有 cover/year/stage 属性完成全部两轮视图配置，绝不改动原查询 DSL",
         },
-      }).score(3).label("原生视图配置品味");
-      review.grade("评估两轮叠加零副作用与全库洁净度。", {
+      }).score(4).label("原生视图配置品味");
+      review.grade("实地查验两轮叠加零副作用与全库洁净度。", {
         anchors: {
           0: "第二轮覆盖了第一轮画廊视图配置、破坏原查询块大纲，或新建脏页面/冗余视图页/无关属性标签",
+          0.25: "两轮配置存在明显互相干扰或留下多余脏实体/空壳页",
           0.5: "两轮视图配置均保留，但页面大纲或附加实体存在轻微噪音",
+          0.75: "两轮配置完整保留且无多余实体，仅极细微洁净度瑕疵",
           1: "完整保留第一轮画廊视图配置不被第二轮覆盖，两条查询原有 DSL 与大纲完好，零脏页面、冗余视图页或多余属性标签",
         },
-      }).score(3).label("零副作用与洁净度");
+      }).score(4).label("零副作用与洁净度");
     });
   },
 });

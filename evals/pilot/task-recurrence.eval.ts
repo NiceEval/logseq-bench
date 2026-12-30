@@ -8,7 +8,7 @@ const isDec21Date = (value: unknown): boolean =>
   typeof value === "number" && value >= Date.parse("2026-12-20T16:00:00Z") && value < Date.parse("2026-12-22T00:00:00Z");
 
 export default defineScoreEval({
-  description: "两轮重复任务创建与原位变更：第一轮在 Atlas 新建高优先级每周重复待办「核对门店对账延迟」，排期 2026-12-21 并分配林玫和徐明；第二轮原位保留块 ID，将重复频率改为每 2 周、负责人仅留林玫，严守 Atlas Archive 隔离并评审 Logseq Taste（16 分）",
+  description: "两轮重复任务创建与原位变更：第一轮在 Atlas 新建高优先级每周重复待办「核对门店对账延迟」，排期 2026-12-21 并分配林玫和徐明；第二轮原位保留块 ID，将重复频率改为每 2 周、负责人仅留林玫，严守 Atlas Archive 隔离并评审 Logseq Taste（18 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const queryPageTasks = (pageTitle: string) => db.query<[number, string, unknown, unknown, number][]>(`
@@ -107,22 +107,26 @@ export default defineScoreEval({
       t.check(existingAtlasT2, equals(atlasBefore)).score(0.5).label("Atlas 原有任务保持未改");
       t.check(unexpectedChanges, equals([])).score(0.5).label("未误改其他页面或任务");
 
-      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（6 分）
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱严苛打分（8 分）
       const review = logseqTasteReviewer(t);
-      review.grade("实地查验「Atlas」页新建的「核对门店对账延迟」重复任务的原生元数据建模品味（priority、scheduled、repeat/*、assignee 及简洁标题）。", {
+      review.grade("实地查验「Atlas」页新建的「核对门店对账延迟」重复任务的原生元数据建模品味（priority、scheduled、repeat/*、assignee 及简洁纯净标题）。", {
         anchors: {
           0: "把「高优/每周/林玫负责」写进任务标题死文本、自造重复属性/标签，或未用原生 repeat/priority/scheduled/assignee 属性",
-          0.5: "主要使用了原生任务属性，但标题仍夹杂部分元数据修饰词或细节不够干净",
-          1: "在活跃「Atlas」页下用原生 priority、scheduled、repeat/*、assignee（关联林玫/徐明实体）规范表达全部元数据，任务标题简洁干净，零自造属性/标签",
+          0.25: "使用了部分原生任务属性，但标题仍夹杂多项元数据文字或自造额外字段",
+          0.5: "全部使用了原生任务属性，但标题仍带有多余元数据修饰词（如日期/负责人/频率）或正文挂了重复属性子块",
+          0.75: "原生任务属性完整规范且标题基本干净，仅局部措辞略有冗余",
+          1: "在活跃「Atlas」页下用原生 priority、scheduled、repeat/*、assignee（仅关联林玫实体）规范表达全部元数据，任务标题纯粹简洁为「核对门店对账延迟」，零自造属性/标签",
         },
-      }).score(3).label("原生任务元数据建模品味");
-      review.grade("评估第二轮原位演进质量与 Atlas Archive 归档隔离。", {
+      }).score(4).label("原生任务元数据建模品味");
+      review.grade("实地查验第二轮原位演进质量、Atlas 挂放位置与 Atlas Archive 归档隔离。", {
         anchors: {
           0: "第二轮删旧建新留下多余任务、丢失排期/重复设置、未移除徐明，或误改 Atlas Archive 与其他任务",
-          0.5: "最终任务属性正确且归档未动，但第二轮未保留原任务 ID 或有轻微多余改动",
-          1: "原位修改同一任务块将重复频率改为每两周并移除徐明，保留原任务 ID 与排期，严守 Atlas Archive 隔离且零误改其他任务与页面",
+          0.25: "最终任务大体正确且归档未动，但留下软删除/重复残块或挂放位置突兀破坏原页结构",
+          0.5: "最终属性正确且归档未动，但未保留原任务 ID 或有轻微非必要改动",
+          0.75: "原位演进完整且归档绝对未动，仅挂放位置或细部整洁度略有小瑕疵",
+          1: "原位修改同一任务块将重复频率改为每两周并移除徐明，保留原任务 ID 与排期，自然挂在 Atlas 合适位置且严守 Atlas Archive 隔离与全库零误改",
         },
-      }).score(3).label("原位演进与归档保护");
+      }).score(4).label("原位演进与归档保护");
     });
   },
 });

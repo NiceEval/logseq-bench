@@ -134,7 +134,7 @@ export default defineScoreEval({
         { heading: finalHeadingTitle || null, items: finalResolvedItems, journalNote: appendedTitle || null },
         [
           { point: "第二条已改为林玫（或阿玫）远程支持，且两条仍保持 18 日 18:00 前发客服灰度说明、19 日 10:00 复查导入失败率的时间顺序，无已完成任务或重复清单", weight: 2 },
-          { point: "当天日记末尾新块简明记录了已更新交接清单或远程支持变更", weight: 1 },
+          { point: "journalNote（已确认为当天日记末尾新增块）非空，且简明记录了已更新交接清单或远程支持变更", weight: 1 },
         ],
       ).score(3).label("第三轮远程支持更新与日记联动语义");
       t.check(changes, equals([])).score(1).label("未误改其他页面或任务");

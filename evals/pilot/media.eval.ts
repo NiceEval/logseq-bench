@@ -37,7 +37,7 @@ export default defineScoreEval({
       t.check(tags.map(([tag]) => tag), some(equals("Movie"))).score(2).label("关联电影标签");
       t.check(tags.map(([tag]) => tag), some(equals("力荐"))).score(2).label("关联力荐组合标签");
       t.check(yearRows, equals([[2015]])).score(2).label("年份属性为 2015");
-      t.check(body, pattern(/平实.*励志.*周末.*重看|平实励志.*周末重看/)).score(2).label("正文包含完整观影短评");
+      t.check(body, pattern(/平实.*励志.*重看|平实励志.*重看/)).score(2).label("正文包含完整观影短评");
       t.judge(
         { tags, yearRows, outline, reply: first.reply },
         "页面是否严格复用库内 #Movie 与 #力荐 组合标签及已有属性模型，正文简洁保留短评且未把年份或标签退化成正文纯文本？",

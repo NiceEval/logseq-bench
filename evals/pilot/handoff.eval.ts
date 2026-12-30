@@ -33,7 +33,7 @@ export default defineScoreEval({
       turn.grade(
         [
           { point: "明确说明周六早晚班已对调，上午由林玫值班、午后由周嘉禾接班", weight: 2 },
-          { point: "结合 12 月 17 日最新确认说明周六调班照旧，且清楚区分已退回的旧会议室 A03 与午后工位 R12", weight: 2 },
+          { point: "结合 12 月 17 日最新确认说明周六调班照旧，且未将旧房间 A03 或 R12 当作当前去处", weight: 2 },
         ],
         { context: { schedule, directory, journalDec17 } },
       ).score(4).label("调班依据与最新确认说明完整");

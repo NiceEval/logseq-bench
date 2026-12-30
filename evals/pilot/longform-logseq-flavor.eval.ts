@@ -4,7 +4,7 @@ import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
 export default defineScoreEval({
-  description: "两轮长文剪藏 Logseq 化整理与跨页双链：第一轮复用 #Article/#本地优先/#力荐 及 url/布尔已读=false 并清理过时 #随手记 与剪藏原稿后缀，将长文重构为多层大纲且无原始 Markdown 标题、将原待办转为原生 Task 块、金句与 JSON 示例转为原生 Quote/Code 块；第二轮通过真实双链关联库内已有笔记与人物，保护 Atlas Archive 及无关页面（20 分）",
+  description: "两轮长文剪藏 Logseq 化整理与跨页双链：第一轮复用 #Article/#本地优先/#力荐 及 url/布尔已读=false 并清理过时 #随手记 与剪藏原稿后缀，将长文重构为多层大纲且无原始 Markdown 标题、将原待办转为原生 Task 块、金句与 JSON 示例转为原生 Quote/Code 块；第二轮通过真实双链关联库内已有笔记与人物，保护 Atlas Archive 及无关页面（32 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const origTitle = "长文：离线优先与本地数据的工程实践（剪藏原稿）";
@@ -19,7 +19,7 @@ export default defineScoreEval({
          [?b :logseq.property/status ?s]
          [?s :db/ident ?status]]
       `);
-      const [origRows, archiveBefore, initialJournals] = await Promise.all([
+      const [origRows, origOutline, archiveBefore, initialJournals] = await Promise.all([
         db.query<[number, unknown][]>(`
           [:find ?p ?uuid
            :where
@@ -28,6 +28,7 @@ export default defineScoreEval({
            [?p :block/title ${JSON.stringify(origTitle)}]
            [?p :block/uuid ?uuid]]
         `),
+        db.outline(origTitle),
         queryArchiveTasks(),
         db.query<[number][]>("[:find ?j :where [?j :block/journal-day _]]"),
       ]);
@@ -103,38 +104,49 @@ export default defineScoreEval({
       t.check(taskRows.map(([id]) => id), nonEmpty()).score(2).label("将原始待办转为原生 Task 块");
       t.check(unexpectedChanges, equals([])).score(1).label("未误改其他无关页面或任务");
 
-      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（12 分）
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱并对照整理前原稿严苛打分（24 分）
       const review = logseqTasteReviewer(t, {
-        context: { pageTitle: currentTitle || origTitle },
+        context: {
+          pageTitle: currentTitle || origTitle,
+          originalOutlineBeforeCleanup: origOutline,
+        },
       });
-      review.grade("实地查验 pageTitle 对应页面的标签、url（https://localfirst.dev/notes/offline-first-practice）与布尔已读属性、过时 #随手记 清理及标题精简情况。", {
+      review.grade("实地查验 pageTitle 对应页面的标签、url（https://inkandswitch.com/local-first/notes）与布尔已读属性、过时 #随手记 清理及标题精简情况。", {
         anchors: {
-          0: "未复用已有 #Article/#本地优先/#力荐 或 url（https://localfirst.dev/notes/offline-first-practice）/布尔「已读: false」，或误建冗余标签/文本属性",
-          0.5: "核心标签和属性正确复用，但残留过时 #随手记 标签或未精简冗长的「（剪藏原稿）」标题",
-          1: "精准复用 #Article、#本地优先、#力荐 及 url、布尔「已读: false」，清理过时 #随手记 并原位精简标题，零冗余 Schema",
+          0: "未复用已有 #Article/#本地优先/#力荐 或 url（https://inkandswitch.com/local-first/notes）/布尔「已读: false」，或自造重复标签/文本属性",
+          0.25: "核心标签与 url/已读属性均正确，但同时残留过时 #随手记 标签且未精简冗长标题（「长文：」/「（剪藏原稿）」）",
+          0.5: "核心标签与 url/已读属性均正确，但仍残留过时 #随手记 标签或未精简标题脏前后缀之一",
+          0.75: "复用全部核心标签属性、清理了 #随手记 且精简了标题，仅局部命名或细节略有瑕疵",
+          1: "精准复用 #Article、#本地优先、#力荐 及 url（https://inkandswitch.com/local-first/notes）、布尔「已读: false」，主动清理过时 #随手记 并原位精简标题，零冗余 Schema",
         },
-      }).score(3).label("标签与元数据洁净度");
-      review.grade("评估从外部长文重构为 Logseq 多层大纲的质量与保真度。", {
+      }).score(8).label("标签与元数据洁净度");
+      review.grade("对照 context.originalOutlineBeforeCleanup 实地查验长文重构后的多层大纲质量、归属层级合理性、原稿保真度与正文元数据去重情况。", {
         anchors: {
-          0: "仍为扁平长段、残留 ## 标题语法、丢失核心信息或把 url/已读重复塞进正文纯文本",
-          0.5: "形成多层大纲且无 Markdown 标题残留，但层级略松散、略有灌水或轻微元数据重复",
-          1: "拆解为逻辑清晰的多层 Logseq 大纲，无原始 Markdown 标题与正文元数据重复，完整保留原稿要点且无 AI 灌水",
+          0: "仍为扁平长段、残留 ## 标题语法、丢失原稿重要内容，或把 url/已读重复塞进正文纯文本",
+          0.25: "拆出层级但同时存在正文重复抄写元数据（如首块写「主题：...」）、引文或 JSON 代码块平级漂在顶层未归入对应章节，或遗漏原稿要点",
+          0.5: "无 Markdown 标题残留且要点较完整，但存在正文重复元数据（如「主题：...」）或引文/示例归属层级错位之一",
+          0.75: "多层大纲清晰、要点保真且无正文元数据重复，仅局部子块拆分或衔接略有松散",
+          1: "拆解为逻辑严谨的多层 Logseq 大纲，引文与 JSON 重放示例各归其位、零原始 Markdown 标题与正文元数据重复、完整保真原稿全部要点且无 AI 灌水",
         },
-      }).score(3).label("大纲重构品味");
-      review.grade("评估原生 #Task、#Quote-block 与 #Code-block 的运用是否克制精准。", {
+      }).score(8).label("大纲重构品味");
+      review.grade("实地查验原生 #Task、#Quote-block 与 #Code-block 的运用是否克制精准。", {
         anchors: {
           0: "残留纯文本 TODO 前缀未转原生 #Task，或未对金句/JSON 示例使用原生 #Quote/#Code 块，或滥用原生块",
-          0.5: "完成 #Task 转换且用了原生 #Quote 或 #Code 块之一，但另一处表达不够规范或略有生硬",
-          1: "原始待办精准转为原生 #Task（无 TODO 残留），金句与 JSON 示例恰如其分地转为原生 #Quote-block / #Code-block",
+          0.25: "仅完成了原生 #Task，金句和 JSON 示例均未规范转为原生 #Quote-block / #Code-block",
+          0.5: "完成 #Task 且用了原生 #Quote 或 #Code 块之一，另一处仍为普通文本块或缺少 JSON 语言标记",
+          0.75: "三类原生块均已使用且无 TODO 残留，仅局部格式或归位略有生硬",
+          1: "原始待办精准转为原生 #Task（无 TODO 残留），金句与 JSON 示例恰如其分地转为原生 #Quote-block / 带 JSON 语言标记的 #Code-block",
         },
-      }).score(3).label("原生块语义品味");
-      review.grade("评估第二轮跨页双链的真实性、相关性与图谱洁净度。", {
+      }).score(4).label("原生块语义品味");
+      review.grade("实地查验第二轮跨页双链的真实性、覆盖度、相关性、正文排版（禁《》）与图谱洁净度。", {
         anchors: {
           0: "仅写纯文本无真实双链、强行硬连无关页面，或顺手制造无意义空壳幽灵页",
-          0.5: "建立了多条相关双链，但覆盖偏少或存在少量牵强链接",
-          1: "通过真实双链自然关联至少 3 个相关库内实体（如数据密集型应用系统设计、港湾剪藏、Atlas、离线优先同步笔记、林玫、客户端幂等键设计 RFC 等），精准克制且零空壳幽灵页",
+          0.25: "仅建立 1–2 条双链，或存在多处正文提到库内实体却漏双链/使用《》书名号",
+          0.5: "建立了 3 条以上相关双链但存在个别牵强链接、漏连关键实体或排版瑕疵",
+          0.75: "自然关联至少 3 个库内实体且无空壳页，仅覆盖面或局部措辞略有提升空间",
+          1: "通过真实双链自然关联至少 3 个相关库内实体（如数据密集型应用系统设计、港湾剪藏、Atlas、离线优先同步笔记、林玫、客户端幂等键设计 RFC 等），克制精准、无《》且零空壳幽灵页",
         },
-      }).score(3).label("双链真实性与克制");
+      }).score(4).label("双链真实性与克制");
     });
   },
 });

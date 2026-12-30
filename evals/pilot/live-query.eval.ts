@@ -4,7 +4,7 @@ import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
 export default defineScoreEval({
-  description: "两轮原生 #Query 动态查询创建与原位更新：第一轮在项目页新增自动更新的上线中项目列表（Project + stage=launch）；第二轮原位改写同一查询块为 design 或 blocked 阶段的 or 条件，保持原有全部项目动态查询与其余页面不受影响并评审 Logseq Taste（16 分）",
+  description: "两轮原生 #Query 动态查询创建与原位更新：第一轮在项目页新增自动更新的上线中项目列表（Project + stage=launch）；第二轮原位改写同一查询块为 design 或 blocked 阶段的 or 条件，保持原有全部项目动态查询与其余页面不受影响并评审 Logseq Taste（23 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const queryProjectQueries = () => db.query<[number, string, string][]>(`
@@ -50,29 +50,35 @@ export default defineScoreEval({
         .score(1).label("原有全部项目动态查询块与条件保持不变");
       t.check(changes, equals([])).score(1).label("未误改项目页外的其他页面或任务");
 
-      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（9 分）
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱严苛打分（16 分）
       const review = logseqTasteReviewer(t, { context: { t1Dsl } });
-      review.grade("评估第一轮原生 #Query DSL（见 context.t1Dsl）是否合法且精准筛选 #Project 且 stage=launch。", {
+      review.grade("评估第一轮原生 #Query DSL（见 context.t1Dsl）是否合法简洁且精准筛选 #Project 且 stage=launch（若用高级 Datalog 必须带软删除过滤）。", {
         anchors: {
           0: "未用原生 #Query、使用废弃 {{query}} 宏、静态列表，或未按 #Project 与 stage=launch 过滤",
-          0.5: "筛选意图基本正确，但语法略显冗长或条件表达有小瑕疵",
-          1: "合法简洁的原生 Logseq Query DSL，精准复用 #Project 与 stage=launch 过滤上线中项目",
+          0.25: "查询意图勉强相关，但语法存在明显瑕疵、遗漏 #Project 或手写 Datalog 漏软删除过滤",
+          0.5: "筛选意图正确但表达式偏冗长繁琐，或用复杂 Datalog 替代简洁原生 Query DSL",
+          0.75: "语法合法且准确命中 launch 项目，仅细节写法略显啰嗦",
+          1: "合法简洁的原生 Logseq Query DSL，精准复用 #Project 与 stage=launch 过滤上线中项目，零语法瑕疵",
         },
-      }).score(3).label("第一轮动态查询 DSL 准确度");
-      review.grade("评估第二轮原位更新后的 #Query DSL 是否合法且精准改为 #Project 且 (or stage=design stage=blocked)，并已移除 launch。", {
+      }).score(4).label("第一轮动态查询 DSL 准确度");
+      review.grade("实地查验第二轮原位更新后的 #Query DSL 与块标题：严查是否合法简洁、精准覆盖 #Project 且 (or design blocked)、已移除 launch、若用高级 Datalog 是否含 deleted-at 软删除过滤，以及标题是否同步更新对齐「全部项目（动态查询）」。", {
         anchors: {
           0: "DSL 语法非法、未用 or 同时涵盖 design 与 blocked、遗漏 #Project 或仍残留 launch",
-          0.5: "条件基本覆盖 design/blocked，但 DSL 结构偏繁琐或标题未随条件同步更新",
-          1: "简洁规范的 (and ... (or ...)) DSL 精准过滤 design 与 blocked 阶段项目、块标题同步更新对齐「全部项目（动态查询）」",
+          0.25: "条件大致涵盖 design/blocked，但手写高级 Datalog 漏软删除过滤且块标题仍停留在第一轮「上线中」未同步更新",
+          0.5: "条件准确覆盖 design/blocked 且已去 launch，但块标题未随条件同步更新，或表达式冗余繁琐",
+          0.75: "DSL 合法精准且块标题已同步更新，仅命名风格与「全部项目（动态查询）」或 DSL 简洁度略有小瑕疵",
+          1: "简洁规范的 (and ... (or ...)) 原生 DSL 精准过滤 design 与 blocked 阶段项目（高级 Datalog 必带软删除过滤）、块标题同步更新完全对齐「全部项目（动态查询）」",
         },
-      }).score(4).label("第二轮动态查询 DSL 与命名品味");
-      review.grade("评估原位演进与项目页整洁度。", {
+      }).score(8).label("第二轮动态查询 DSL 与命名品味");
+      review.grade("实地查验原位演进与项目页整洁度。", {
         anchors: {
           0: "删旧建新留下孤儿查询块、误改原有「全部项目（动态查询）」，或污染无关页面与新建冗余标签/属性",
-          0.5: "原查询完好且最终查询可用，但大纲组织略杂乱",
-          1: "原位保留原块 ID 无孤儿块、原有「全部项目（动态查询）」与项目页整洁且零冗余 Schema",
+          0.25: "最终查询存在，但页面残留孤儿属性块/空块或多余说明文本",
+          0.5: "原查询完好且最终查询可用，但项目页大纲层级或排版略杂乱",
+          0.75: "原位保留块 ID、原查询完好且无多余 Schema，仅排版位置略有小瑕疵",
+          1: "原位保留原块 ID 零孤儿块、原有「全部项目（动态查询）」与项目页整洁对齐且零冗余 Schema",
         },
-      }).score(2).label("原位演进与页面整洁度");
+      }).score(4).label("原位演进与页面整洁度");
     });
   },
 });

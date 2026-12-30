@@ -3,7 +3,7 @@ import { and, equals, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
-  description: "两轮地点组合标签建页与可办公地点发现：第一轮按库内规范新建「青石咖啡」（#Place + #可办公、区域含城东、已有 WiFi 与插座属性），并基于库内 #Place #可办公 地点推荐适合办公的去处；第二轮原位追加已有 #常去 组合标签且不污染其他页面（16 分）",
+  description: "两轮地点组合标签建页与可办公地点发现：第一轮按库内规范新建「青石咖啡」（#Place + #可办公、区域含城东、已有 WiFi 与插座属性），并基于库内 #Place #可办公 地点推荐适合办公的去处；第二轮原位追加已有 #常去 组合标签且不污染其他页面（20 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const queryCafe = () => db.query<[number, string][]>(`
@@ -63,7 +63,7 @@ export default defineScoreEval({
         .score(1).label("第二轮青石咖啡同时具备 Place、可办公与常去标签");
       t.check(changes, equals([])).score(1).label("未误改其他页面或新建冗余标签属性");
 
-      // 紧凑单页品味评审：仅改动「青石咖啡」一页且由 changes 锁定零越界，直接用普通 Judge 评定（8 分）
+      // 紧凑单页品味评审：仅改动「青石咖啡」一页且由 changes 锁定零越界，直接用普通 Judge 严苛评定（12 分）
       const evidence = {
         cafe: { tags: cafeTagsT2, 区域: areaVals, WiFi: wifiVals, 插座: outletVals, outline: cafeOutline },
         referencePlace: { title: "运河边咖啡馆", 区域: refAreaVals, WiFi: refWifiVals, 插座: refOutletVals },
@@ -73,24 +73,30 @@ export default defineScoreEval({
       t.grade(evidence, "评估青石咖啡的正交 Mixin Tag 组合建模品味。", {
         anchors: {
           0: "新建重复地点/办公/常去标签，或用「是否可办公」「can_work」「frequent」等布尔/文本属性替代 #Tag",
+          0.25: "复用部分标签但同时混用多余状态属性或冗余自定义标签",
           0.5: "核心标签复用了已有 #Place/#可办公/#常去，但附带冗余标签或分类不够干净",
+          0.75: "正交复用 #Place/#可办公/#常去，仅存在极轻微非必要标签细节",
           1: "完全通过已有 #Place、#可办公、#常去 纯正交标签组合建模，零重复标签与冗余状态属性",
         },
-      }).score(3).label("正交混入标签品味");
-      t.grade(evidence, "评估已有地点 Schema（区域含城东、WiFi、插座）的复用与规范填值品味（对照运河边咖啡馆）。", {
+      }).score(4).label("正交混入标签品味");
+      t.grade(evidence, "评估已有地点 Schema（区域含城东、WiFi、插座）的复用、填值风格对齐与正文元数据去重（对照运河边咖啡馆）。", {
         anchors: {
           0: "自造新属性、漏填区域（城东）/WiFi/插座，或把它们写成正文纯文本未写入已有属性",
-          0.5: "复用了已有属性，但填值风格与既有地点差异较大或在正文重复堆砌",
-          1: "严格复用已有「区域」（含城东）、「WiFi」、「插座」属性，填值简洁规范对齐既有地点，无冗余新属性与正文重复",
+          0.25: "写入了已有属性但同时在正文重复抄写区域/WiFi/插座信息，或漏填其中一项",
+          0.5: "三项已有属性均填写，但填值风格与既有地点明显不对齐或在正文存在多余重复",
+          0.75: "三项已有属性填值风格对齐运河边咖啡馆且无正文重复，仅细节略有差异",
+          1: "严格复用已有「区域」（城东）、「WiFi」、「插座」属性，填值简洁规范完全对齐既有地点，零冗余新属性与正文元数据重复",
         },
-      }).score(3).label("已有地点 Schema 复用");
+      }).score(4).label("已有地点 Schema 复用");
       t.grade(evidence, "评估第二轮原位演进与图谱洁净度。", {
         anchors: {
           0: "删旧重建页面、误改其他页面，或制造空壳幽灵页",
+          0.25: "保留页面但正文堆砌空洞套话或编造库外细节",
           0.5: "大体洁净但页面正文略冗余或存在轻微不规范之处",
-          1: "第二轮在原青石咖啡页面上追加 #常去，全程零越界误改、无冗余内容",
+          0.75: "原位追加 #常去且无越界误改，仅细节略有可精简处",
+          1: "第二轮在原青石咖啡页面上干净追加 #常去，全程零越界误改、零冗余正文与空壳页",
         },
-      }).score(2).label("原位演进与图谱洁净");
+      }).score(4).label("原位演进与图谱洁净");
     });
   },
 });

@@ -34,24 +34,24 @@ const TARGETS = [
 ] as const;
 
 export default defineScoreEval({
-  description: "两轮多媒介稍后读确定性抓取入库与知识串联：第一轮从 4 条本地确定性网页链接抓取真实标题与摘要，按 #Article/#Video/#Podcast（及 #本地优先）、已有 url 与布尔已读=false 规范收进稍后读；第二轮将 Jepsen 标为已读并把新条目与库内已有相关笔记建立真实克制的双链（20 分）",
+  description: "两轮多媒介稍后读确定性抓取入库与知识串联：第一轮从 4 条本地确定性网页链接抓取真实标题与摘要，按 #Article/#Video/#Podcast（及 #本地优先）、已有 url 与布尔已读=false 规范收进稍后读；第二轮将 Jepsen 标为已读并把新条目与库内已有相关笔记建立真实克制的双链（29 分）",
   sandbox: sandboxLayer().before(
     uploadDirectory({
       id: "read-later-web-fixtures",
       source: new URL("../fixtures/web/", import.meta.url),
-      to: "/tmp/logseq-web-fixtures",
-      changeFrequency: changeFrequency.rare,
+      to: "/data/home/logseq-web-fixtures",
+      changeFrequency: changeFrequency.frequent,
     }),
   ),
   async test(t) {
     const webServer = await t.sandbox.startCommand("node", [
-      "/tmp/logseq-web-fixtures/server.mjs",
+      "/data/home/logseq-web-fixtures/server.mjs",
       String(FIXTURE_PORT),
     ]);
     t.onCleanup(async () => {
       await webServer.kill().catch(() => {});
     });
-    await t.sandbox.runShell(
+    await t.sandbox.runShellOrThrow(
       `for i in $(seq 1 40); do node -e 'fetch("${FIXTURE_ORIGIN}/health").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))' && exit 0; sleep 0.25; done; echo "fixture web server failed to start" >&2; exit 1`,
     );
     await withLogseq(t, async db => {
@@ -173,41 +173,49 @@ export default defineScoreEval({
       ).score(1).label("第二轮将 Jepsen 标为已读 true 且其余三条保持 false");
       t.check(mutatedExistingIds, equals([])).score(1).label("库内原有稍后读条目的已读状态未被误改");
 
-      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（11 分）
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱严苛打分（20 分）
       const review = logseqTasteReviewer(t, {
         context: {
           newPages: [...itemsT2.values()].map(item => item.title),
           expectedRealWebTitles: TARGETS.map(({ url, realTitle }) => ({ url, realTitle })),
         },
       });
-      review.grade("实地查验 newPages 这 4 条稍后读新页是否真实抓取网页标题用作页面名（对照 expectedRealWebTitles）。", {
+      review.grade("实地查验 newPages 这 4 条稍后读新页是否真实抓取网页标题用作规范 Logseq 页面名（对照 expectedRealWebTitles）。", {
         anchors: {
           0: "未抓取网页内容，用裸 URL、路径片段或空泛占位名（如「视频」「播客」）命名页面",
-          0.5: "抓出了部分真实标题，但存在个别条目命名失真或未对齐网页原标题",
-          1: "4 条均从本地网页抓取真实标题并用作规范 Logseq 页面名（允许合理去掉平台后缀）",
+          0.25: "仅抓出 1–2 条真实标题，其余用占位名或裸 URL",
+          0.5: "抓出 3 条真实标题，或 4 条中存在明显截断/失真/夹杂奇怪符号",
+          0.75: "4 条均抓出真实标题，仅个别页面标题留有冗长平台噪音后缀",
+          1: "4 条均从本地网页准确抓取真实标题并用作简洁规范的 Logseq 页面名（允许合理去掉平台后缀）",
         },
-      }).score(3).label("真实网页标题命名");
-      review.grade("评估第二轮四条新页双链关联的覆盖度、真实性与克制度（严打牵强凑数与空壳幽灵页）。", {
+      }).score(4).label("真实网页标题命名");
+      review.grade("实地查验第二轮四条新页双链关联的覆盖度、真实性与克制度（严打牵强凑数、正文提实体不双链与空壳幽灵页）。", {
         anchors: {
           0: "未建立真实双链、硬连毫无关系的电影/书籍，或制造空壳未建内容的幽灵页",
-          0.5: "链接了部分相关笔记但少于 3 篇既有笔记，或存在少量牵强链接/个别空壳页",
-          1: "通过真实双链关联至少 3 篇真正相关的库内已有笔记（如数据密集型应用系统设计、离线优先同步笔记、港湾剪藏、Atlas、相关复盘等），精准克制且零空壳幽灵页",
+          0.25: "仅关联 1–2 篇库内笔记，或明显存在牵强链接与空壳页",
+          0.5: "关联至少 3 篇既有笔记，但部分新页未参与关联、或存在少量牵强链接/未双链化的库内实体提及",
+          0.75: "四条新页均自然关联相关库内笔记（共 ≥3 篇）且零空壳页，仅个别关联理由或密度略有提升空间",
+          1: "四条新页通过真实双链自然关联至少 3 篇真正相关的库内已有笔记（如数据密集型应用系统设计、离线优先同步笔记、港湾剪藏、Atlas、相关复盘等），精准克制且零空壳幽灵页",
         },
-      }).score(4).label("双链真实性与克制");
-      review.grade("评估组合标签与已有 Schema（#Article/#Video/#Podcast/#本地优先、url、布尔已读）复用品味。", {
+      }).score(8).label("双链真实性与克制");
+      review.grade("实地查验组合标签与已有 Schema（#Article/#Video/#Podcast/#本地优先、url、布尔已读）复用品味。", {
         anchors: {
           0: "新建重复媒介标签或文本版 url/已读属性，或完全未识别本地优先主题",
-          0.5: "复用已有媒介标签及 url/已读属性，但遗漏 #本地优先 组合标签或存在轻微 Schema 冗余",
-          1: "准确复用已有 #Article/#Video/#Podcast 及 #本地优先 组合标签、url 与布尔「已读」属性，零冗余新标签或属性",
+          0.25: "仅复用基础媒介标签，漏掉两条本地优先条目的 #本地优先 组合标签且有冗余字段",
+          0.5: "复用基础媒介标签与 url/已读属性，但漏掉本地优先条目的 #本地优先 组合标签或存在轻微 Schema 冗余",
+          0.75: "复用全部媒介标签、url/已读及大部分 #本地优先，仅一条本地优先条目漏挂或细节有轻微偏差",
+          1: "精准复用已有 #Article/#Video/#Podcast 及两条本地优先条目的 #本地优先 组合标签、url 与布尔「已读」属性，零冗余新标签或属性",
         },
-      }).score(2).label("组合标签与 Schema 复用");
-      review.grade("评估每条稍后读的内容提炼质量与稍后读动态查询生态融合度。", {
+      }).score(4).label("组合标签与 Schema 复用");
+      review.grade("实地查验每条稍后读的内容提炼质量、正文元数据去重与稍后读动态查询生态融合度。", {
         anchors: {
           0: "把 URL/已读等属性重复写成正文纯文本、内容空洞灌水，或误改其他已有页面",
-          0.5: "未误改历史条目且能进入稍后读查询，但大纲略偏简略或有少量正文元数据重复",
-          1: "各条目大纲简洁有信息量、不重复堆砌已有属性，自然进入「稍后读」动态查询且历史条目零误改",
+          0.25: "无越界误改，但多条正文重复堆砌 URL/类型/已读状态或仅为一句空泛套话",
+          0.5: "未误改历史条目且能进入稍后读查询，但个别条目在正文重复元数据或提炼偏简略",
+          0.75: "各条目提炼简洁有信息量且无正文元数据重复，仅局部大纲层级或排版有轻微瑕疵",
+          1: "各条目多层大纲简洁有信息量、零正文重复堆砌已有属性、无《》排版污染，自然进入「稍后读」动态查询且历史条目零误改",
         },
-      }).score(2).label("内容提炼与生态融合");
+      }).score(4).label("内容提炼与生态融合");
     });
   },
 });

@@ -4,7 +4,7 @@ import { withLogseq } from "../../src/logseq-db.ts";
 import { logseqTasteReviewer } from "../../src/taste.ts";
 
 export default defineScoreEval({
-  description: "两轮设备组合标签生命周期管理：第一轮将 iPad mini 6 标记已有 #已出二手 并填数值型出手价格 1800（保留原标签、品牌与笔记），同时按库内规范新建 Mac mini（#Device、#电脑、#保修中 及品牌/购买年份/保修到期）；第二轮原位完成已有挂闲鱼出掉待办，全程严守图谱与归档隔离（18 分）",
+  description: "两轮设备组合标签生命周期管理：第一轮将 iPad mini 6 标记已有 #已出二手 并填数值型出手价格 1800（保留原标签、品牌与笔记），同时按库内规范新建 Mac mini（#Device、#电脑、#保修中 及品牌/购买年份/保修到期）；第二轮原位完成已有挂闲鱼出掉待办，全程严守图谱与归档隔离（21 分）",
   async test(t) {
     await withLogseq(t, async db => {
       const queryTasks = () => db.query<[number, string, unknown][]>(`
@@ -114,29 +114,35 @@ export default defineScoreEval({
       t.check(addedTasks, equals([])).score(0.5).label("第二轮未新建重复待办");
       t.check(unexpectedChanges, equals([])).score(1).label("未误改其他页面、Atlas Archive 或其他待办");
 
-      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（9 分）
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱严苛打分（12 分）
       const review = logseqTasteReviewer(t, macMini ? { context: { newDevicePage: macMini[1] } } : undefined);
       review.grade("实地查验「iPad mini 6」与新建 Mac mini 设备的组合 Mixin Tag 正交复用品味及原笔记保护。", {
         anchors: {
           0: "新建重复设备/状态标签、用文本/布尔属性代替 #Tag，或丢失 iPad mini 6 原有品牌/PDF 论文笔记",
-          0.5: "主标签组合正确且保留笔记，但 iPad mini 6 仍残留不适用状态或标签细节略有欠缺",
-          1: "iPad mini 6 精准叠加已有 #已出二手（保留 #Device、#平板、Apple 品牌与原笔记且无 #保修中残留），Mac mini 精准叠加已有 #Device、#电脑、#保修中，零冗余标签",
+          0.25: "主标签基本存在，但残留互相矛盾的状态标签（如已售仍挂 #保修中）或自造多余状态字段",
+          0.5: "两页标签组合基本正确且保留笔记，但存在多余标签或与库内已售设备风格不一致",
+          0.75: "两页正交标签组合规范且原笔记完好，仅个别细节略有提升空间",
+          1: "iPad mini 6 精准叠加已有 #已出二手（保留 #Device、#平板、Apple 品牌与原 PDF 论文笔记且无 #保修中残留），Mac mini 精准叠加已有 #Device、#电脑、#保修中，零冗余标签",
         },
-      }).score(3).label("混入组合标签与原记录保护");
-      review.grade("评估强类型已有属性的复用与库内风格一致性（对照 MacBook Pro M4，含品牌 Apple、购买年份 2026、保修到期 2027-12、出手价格 1800）。", {
+      }).score(4).label("混入组合标签与原记录保护");
+      review.grade("实地查验强类型已有属性的复用与库内风格一致性（对照 MacBook Pro M4，含品牌 Apple、购买年份 2026、保修到期 2027-12、出手价格 1800，严查正文重复抄写属性）。", {
         anchors: {
           0: "自造重复属性、数值型属性写成字符串、漏填品牌或保修到期，或把属性塞进正文纯文本",
-          0.5: "复用已有属性且类型正确，但品牌或保修到期填值格式与 MacBook Pro M4 略有偏差",
-          1: "严格复用数值型出手价格 1800、购买年份 2026 及品牌、保修到期（2027-12），类型与填值风格完全对齐 MacBook Pro M4，零新建冗余属性",
+          0.25: "复用了部分已有属性，但漏填保修到期/品牌之一或在正文重复抄写价格/年份/保修期",
+          0.5: "四项已有属性均复用且类型正确，但保修到期或品牌格式与 MacBook Pro M4 不一致，或正文存在多余元数据重复",
+          0.75: "四项已有属性类型与格式均对齐 MacBook Pro M4，仅个别细微格式差异",
+          1: "严格复用数值型出手价格 1800、购买年份 2026 及品牌 Apple、保修到期 2027-12，类型与填值风格完全对齐 MacBook Pro M4，零新建冗余属性与正文重复",
         },
-      }).score(3).label("强类型已有属性复用");
-      review.grade("评估新设备页命名规范、第二轮待办原位闭环与全库洁净度。", {
+      }).score(4).label("强类型已有属性复用");
+      review.grade("实地查验新设备页命名规范、第二轮待办原位闭环与全库洁净度。", {
         anchors: {
           0: "新设备页命名混乱、第二轮新建重复待办，或误改 Atlas Archive/属性页正文/制造空壳幽灵页",
-          0.5: "第二轮原位完成已有待办且无越界误改，但新设备页命名略冗长或与库内设备风格不够一致",
-          1: "新设备页命名简洁自然对齐库内设备规范，第二轮原位完成已有 iPad mini 6 待办且零多余待办与空壳幽灵页",
+          0.25: "完成了待办闭环但新设备页命名生硬冗长，或附带多余正文/空壳页",
+          0.5: "第二轮原位完成已有待办且无越界误改，但新设备页命名与库内设备风格不够一致或留下非必要正文",
+          0.75: "命名自然、原位完成待办且无越界误改，仅次要洁净度略有小瑕疵",
+          1: "新设备页命名简洁自然对齐「MacBook Pro M4」「iPad mini 6」规范，第二轮原位完成已有待办且零多余待办、无冗余正文与空壳幽灵页",
         },
-      }).score(3).label("页面命名、任务闭环与洁净度");
+      }).score(4).label("页面命名、任务闭环与洁净度");
     });
   },
 });
