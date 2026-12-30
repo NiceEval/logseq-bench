@@ -51,7 +51,7 @@ export default defineScoreEval({
     t.onCleanup(async () => {
       await webServer.kill().catch(() => {});
     });
-    await t.sandbox.runShellOrThrow(
+    await t.sandbox.runShell(
       `for i in $(seq 1 40); do node -e 'fetch("${FIXTURE_ORIGIN}/health").then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))' && exit 0; sleep 0.25; done; echo "fixture web server failed to start" >&2; exit 1`,
     );
     await withLogseq(t, async db => {

@@ -148,7 +148,7 @@ export async function withLogseq<T>(
   const serialize = createSerializer();
   if (t.flags.target === "lui") {
     const exec = async (name: string, ...args: string[]) =>
-      serialize(async () => (await t.sandbox.runCommandOrThrow(name, args)).stdout.trim());
+      serialize(async () => (await t.sandbox.runCommand(name, args)).stdout.trim());
     const { api, close } = await openNative(exec);
     // Keep LUI alive until Agent Judge finishes evaluating assertions, then shut down cleanly.
     t.onCleanup(close);
@@ -159,7 +159,7 @@ export async function withLogseq<T>(
     return work(db);
   }
   const exec = async (name: string, ...args: string[]) =>
-    serialize(async () => (await t.sandbox.runCommandOrThrow(name, args)).stdout);
+    serialize(async () => (await t.sandbox.runCommand(name, args)).stdout);
   const run = remoteCli(exec);
   // Keep the 2.0.4 worker alive through assertion.evaluate for read-only Agent Judge queries.
   t.onCleanup(async () => {
