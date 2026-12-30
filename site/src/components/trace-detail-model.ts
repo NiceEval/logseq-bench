@@ -17,6 +17,14 @@ export type Message = {
   sequence: number; turn?: number; role: "user" | "assistant"; prompt?: string | null;
   text?: string; truncated?: boolean;
 };
+export type TraceEvent =
+  | { kind: "skill-load"; sequence: number; turn?: number; skill: string }
+  | { kind: "context-injection"; sequence: number; turn?: number; summary: string }
+  | { kind: "compaction"; sequence: number; turn?: number; summary: string };
+export type TimelineItem<Call = { sequence: number | null }> =
+  | { kind: "message"; sequence: number; message: Message }
+  | { kind: "call"; sequence: number; call: Call; index: number }
+  | { kind: "event"; sequence: number; event: TraceEvent; index: number };
 
 export const checkStates: Record<CheckState, readonly [string, string]> = {
   passed: ["✓", "通过"], partial: ["◐", "部分得分"], failed: ["×", "未通过"], unknown: ["?", "未知"],
@@ -61,4 +69,29 @@ export function summarizeChecks(checks: Check[]) {
 export function lostPoints(check: Check, scored: boolean) {
   if (!scored) return check.state === "failed";
   return Boolean(check.zeroed) || (check.points != null && (check.earned ?? 0) < check.points);
+}
+
+// 按 sequence 交错合并消息、工具调用与轨迹事件，保留同序号项的稳定顺序
+export function buildTimeline<Call extends { sequence: number | null }>(
+  messages: Message[],
+  calls: Call[],
+  events: TraceEvent[] = [],
+): TimelineItem<Call>[] {
+  return [
+    ...messages.map(message => ({ kind: "message" as const, sequence: message.sequence, message })),
+    ...calls.map((call, index) => ({ kind: "call" as const, sequence: call.sequence ?? Infinity, call, index })),
+    ...events.map((event, index) => ({ kind: "event" as const, sequence: event.sequence, event, index })),
+  ].sort((a, b) => a.sequence - b.sequence);
+}
+
+// 生成单行事件摘要预览，并判断多行或超长内容是否需要折叠展开
+export function eventSummaryPreview(summary: string, max = 120) {
+  const trimmed = summary.trim();
+  if (!trimmed) return { preview: "", expandable: false };
+  const firstLine = trimmed.split(/\r?\n/, 1)[0].trim();
+  const multiline = /[\r\n]/.test(trimmed);
+  if (firstLine.length > max) {
+    return { preview: firstLine.slice(0, max - 1) + "…", expandable: true };
+  }
+  return { preview: firstLine, expandable: multiline || trimmed.length > max };
 }

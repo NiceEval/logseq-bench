@@ -153,13 +153,172 @@ function normalizeRawAssertion(item, index) {
   };
 }
 
+const TRACE_ITEM_KIND_PATTERNS = {
+  "skill-load": /"kind"\s*:\s*"skill-load"/,
+  "context-injection": /"kind"\s*:\s*"context-injection"/,
+  compaction: /"kind"\s*:\s*"compaction"/,
+};
+
+const TRUNCATED_JSON_FIELD_PATTERNS = {
+  skill: /(?:^|[,{])\s*"skill"\s*:\s*"/,
+  code: /(?:^|[,{])\s*"code"\s*:\s*"/,
+  summary: /(?:^|[,{])\s*"summary"\s*:\s*"/,
+  reason: /(?:^|[,{])\s*"reason"\s*:\s*"/,
+  text: /(?:^|[,{])\s*"text"\s*:\s*"/,
+};
+
+function parseSerializedTraceItem(text, expectedKind) {
+  if (typeof text !== "string") return null;
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    if (parsed.kind === expectedKind) return parsed;
+    if (expectedKind === "skill-load" && (typeof parsed.skill === "string" || typeof parsed.code === "string")) {
+      return parsed;
+    }
+  } catch {
+    // Fall through to truncated-JSON handling below.
+  }
+  return null;
+}
+
+function isTruncatedSerializedTraceItem(text, expectedKind) {
+  if (typeof text !== "string") return false;
+  const trimmed = text.trim();
+  return trimmed.startsWith("{") && TRACE_ITEM_KIND_PATTERNS[expectedKind].test(trimmed);
+}
+
+function extractTruncatedJsonStringField(text, key) {
+  const match = TRUNCATED_JSON_FIELD_PATTERNS[key].exec(text);
+  if (match === null) return undefined;
+  let index = match.index + match[0].length;
+  let raw = "";
+  let escaped = false;
+  let closed = false;
+  while (index < text.length) {
+    const ch = text[index];
+    if (escaped) {
+      raw += ch;
+      escaped = false;
+      index += 1;
+      continue;
+    }
+    if (ch === "\\") {
+      raw += ch;
+      escaped = true;
+      index += 1;
+      continue;
+    }
+    if (ch === '"') {
+      closed = true;
+      break;
+    }
+    if (ch === "\n" && text.startsWith("\n... [truncated ", index)) {
+      break;
+    }
+    raw += ch;
+    index += 1;
+  }
+  if (escaped && raw.endsWith("\\")) raw = raw.slice(0, -1);
+  raw = raw.replace(/\\u[0-9a-fA-F]{0,3}$/, "");
+  try {
+    const decoded = JSON.parse(`"${raw}"`);
+    if (typeof decoded === "string") return closed ? decoded : `${decoded}…`;
+  } catch {
+    // Ignore malformed escapes in truncated JSON.
+  }
+  return undefined;
+}
+
+function projectFallbackEvents(rawItems, rawTurns) {
+  const turnNumberById = new Map();
+  for (let index = 0; index < rawTurns.length; index += 1) {
+    const turn = rawTurns[index];
+    if (!turn?.turnId) continue;
+    turnNumberById.set(
+      turn.turnId,
+      Number.isSafeInteger(turn.sequence) && turn.sequence > 0 ? turn.sequence : index + 1,
+    );
+  }
+  const resolveTurn = turnId => (turnId == null ? 1 : (turnNumberById.get(turnId) ?? 1));
+  /** @type {import("./src/components/trace-detail-model.ts").TraceEvent[]} */
+  const events = [];
+  for (const item of rawItems) {
+    if (!item || !Number.isFinite(item.sequence)) continue;
+    const turn = resolveTurn(item.turnId ?? null);
+    if (item.kind === "skill-load") {
+      let rawSkill = typeof item.skill === "string" ? item.skill : typeof item.code === "string" ? item.code : undefined;
+      if (rawSkill === undefined && typeof item.text === "string") {
+        const parsed = parseSerializedTraceItem(item.text, "skill-load");
+        if (parsed !== null) {
+          rawSkill = typeof parsed.skill === "string" ? parsed.skill : typeof parsed.code === "string" ? parsed.code : undefined;
+        } else if (isTruncatedSerializedTraceItem(item.text, "skill-load")) {
+          rawSkill = extractTruncatedJsonStringField(item.text, "skill") ?? extractTruncatedJsonStringField(item.text, "code");
+        } else {
+          rawSkill = item.text;
+        }
+      }
+      const trimmed = rawSkill?.trim() ?? "";
+      if (!trimmed) continue;
+      const skill = redactTraceText(trimmed).trim();
+      if (!skill) continue;
+      events.push({ kind: "skill-load", sequence: item.sequence, turn, skill });
+      continue;
+    }
+    if (item.kind === "compaction") {
+      let rawSummary = typeof item.summary === "string" ? item.summary : undefined;
+      if (rawSummary === undefined && typeof item.text === "string") {
+        const parsed = parseSerializedTraceItem(item.text, "compaction");
+        if (parsed !== null) {
+          rawSummary = typeof parsed.summary === "string" ? parsed.summary : typeof parsed.reason === "string" ? parsed.reason : undefined;
+        } else if (isTruncatedSerializedTraceItem(item.text, "compaction")) {
+          rawSummary = extractTruncatedJsonStringField(item.text, "summary") ?? extractTruncatedJsonStringField(item.text, "reason");
+        } else {
+          rawSummary = item.text;
+        }
+      }
+      const trimmed = rawSummary?.trim() ?? "";
+      events.push({
+        kind: "compaction",
+        sequence: item.sequence,
+        turn,
+        summary: redactTraceText(trimmed || "Context compacted."),
+      });
+      continue;
+    }
+    if (item.kind === "context-injection") {
+      let rawSummary = typeof item.summary === "string" ? item.summary : undefined;
+      if (rawSummary === undefined && typeof item.text === "string") {
+        const parsed = parseSerializedTraceItem(item.text, "context-injection");
+        if (parsed !== null) {
+          rawSummary = typeof parsed.summary === "string" ? parsed.summary : typeof parsed.text === "string" ? parsed.text : undefined;
+        } else if (isTruncatedSerializedTraceItem(item.text, "context-injection")) {
+          rawSummary = extractTruncatedJsonStringField(item.text, "summary") ?? extractTruncatedJsonStringField(item.text, "text");
+        } else {
+          rawSummary = item.text;
+        }
+      }
+      if (rawSummary === undefined) continue;
+      events.push({
+        kind: "context-injection",
+        sequence: item.sequence,
+        turn,
+        summary: redactTraceText(rawSummary),
+      });
+    }
+  }
+  return events.sort((left, right) => left.sequence - right.sequence);
+}
+
 function normalizeTraceItem(item, index) {
   const base = {
     itemId: item.itemId ?? `item-${index}`,
     kind: item.kind,
     turnId: item.turnId ?? null,
     sequence: item.sequence,
-    truncated: Boolean(item.truncated ?? item.inputTruncated ?? item.outputTruncated ?? item.textTruncated),
+    truncated: Boolean(item.truncated ?? item.inputTruncated ?? item.outputTruncated ?? item.textTruncated ?? item.summaryTruncated),
   };
   if (item.kind === "tool-call") {
     return {
@@ -177,6 +336,22 @@ function normalizeTraceItem(item, index) {
       outputPreview: item.outputPreview ?? (typeof item.output === "string" ? item.output : undefined),
     };
   }
+  if (item.kind === "skill-load") {
+    return {
+      ...base,
+      ...(typeof item.skill === "string" ? { skill: item.skill } : {}),
+      ...(typeof item.code === "string" ? { code: item.code } : {}),
+      ...(typeof item.summary === "string" ? { summary: item.summary } : {}),
+      ...(typeof item.text === "string" ? { text: item.text } : {}),
+    };
+  }
+  if (item.kind === "context-injection" || item.kind === "compaction") {
+    return {
+      ...base,
+      ...(typeof item.summary === "string" ? { summary: item.summary } : {}),
+      ...(typeof item.text === "string" ? { text: item.text } : {}),
+    };
+  }
   return {
     ...base,
     role: item.role,
@@ -184,7 +359,7 @@ function normalizeTraceItem(item, index) {
   };
 }
 
-function adaptProjection(projected, rawAssertions, activities) {
+function adaptProjection(projected, rawAssertions, activities, rawItems = [], rawTurns = []) {
   const calls = projected.calls.map(call => ({
     ...(call.shell
       ? {
@@ -219,12 +394,17 @@ function adaptProjection(projected, rawAssertions, activities) {
           truncated: msg.truncated,
         },
   );
+  /** @type {import("./src/components/trace-detail-model.ts").TraceEvent[]} */
+  const events = Array.isArray(projected.events)
+    ? projected.events
+    : projectFallbackEvents(rawItems, rawTurns);
   const checks = projected.assertions.map((assertion, index) =>
     toUiCheck(assertion, rawAssertions[index], index),
   );
   return {
     messages,
     calls,
+    ...(events.length ? { events } : {}),
     truncated: projected.truncated,
     checks,
     spans: projectTiming(activities, phases),
@@ -235,6 +415,12 @@ export function projectTrace(conversation, assertions, activities) {
   const rawItems = conversation?.items ?? [];
   const rawTurns = conversation?.turns ?? [];
   const normalizedAssertions = assertions.map(normalizeRawAssertion);
+  const normalizedTurns = rawTurns.map((t, index) => ({
+    turnId: t.turnId,
+    sequence: t.sequence ?? index + 1,
+    outcome: t.outcome ?? "completed",
+  }));
+  const normalizedItems = rawItems.map(normalizeTraceItem);
   const syntheticDetail = {
     locator: "",
     evalId: "",
@@ -252,22 +438,21 @@ export function projectTrace(conversation, assertions, activities) {
     notes: [],
     assertions: normalizedAssertions.map(a => a.assertion),
     trace: {
-      turnCount: rawTurns.length,
-      totalItemCount: rawItems.length + (conversation?.omittedItemCount ?? 0),
+      turnCount: normalizedTurns.length,
+      totalItemCount: normalizedItems.length + (conversation?.omittedItemCount ?? 0),
       omittedItemCount: conversation?.omittedItemCount ?? (conversation?.itemsTruncated ? 1 : 0),
-      turns: rawTurns.map((t, index) => ({
-        turnId: t.turnId,
-        sequence: t.sequence ?? index + 1,
-        outcome: t.outcome ?? "completed",
-      })),
-      items: rawItems.map(normalizeTraceItem),
+      turns: normalizedTurns,
+      items: normalizedItems,
       otlpEventCount: 0,
     },
     timing: { totalActivityCount: activities.length, activities },
     diff: { state: "unavailable", totalFiles: 0, files: [] },
   };
-  const projected = projectPublicAttempt(syntheticDetail, { redaction: traceRedactionOptions });
-  return adaptProjection(projected, normalizedAssertions, activities);
+  const projected = projectPublicAttempt(syntheticDetail, {
+    redaction: traceRedactionOptions,
+    includeContextInjections: true,
+  });
+  return adaptProjection(projected, normalizedAssertions, activities, normalizedItems, normalizedTurns);
 }
 
 export async function loadDetail(reader, locator) {

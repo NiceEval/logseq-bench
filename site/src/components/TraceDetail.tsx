@@ -1,15 +1,16 @@
+import { useId, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AgentStatus } from "./ui/agent-status";
 import { StreamingMessage, UserPrompt } from "./ui/streaming-message";
 import { ToolCallBlock, type ToolCall } from "./ui/tool-call-block";
 import { leaderboardDuration, type Timing } from "./timing-model";
-import { checkScore, checkStates, lostPoints, summarizeChecks,
-  type Check, type Message } from "./trace-detail-model";
+import { buildTimeline, checkScore, checkStates, eventSummaryPreview, lostPoints, summarizeChecks,
+  type Check, type Message, type TraceEvent } from "./trace-detail-model";
 import { t } from "./trace-messages";
 import { formatScore } from "../../score-view.js";
 
 type Detail = {
-  calls: ToolCall[]; messages: Message[]; spans: Timing[]; truncated: boolean; checks: Check[];
+  calls: ToolCall[]; messages: Message[]; events?: TraceEvent[]; spans: Timing[]; truncated: boolean; checks: Check[];
 };
 type Summary = {
   verdict: string; duration: number | null; agentMs?: number | null; prepareMs?: number | null;
@@ -22,6 +23,38 @@ function Conversation({ message: m, label }: { message: Message; label: string }
   return <li className="message assistant">
     <StreamingMessage content={content} truncated={m.truncated} />
   </li>;
+}
+
+function TraceEventBlock({ event }: { event: TraceEvent }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  if (event.kind === "skill-load") {
+    return <div className="trace-event skill-load">
+      <div className="trace-event-row">
+        <span className="event-badge">{t.traceEvent.skillLoad}</span>
+        <code dir="ltr" translate="no">{event.skill}</code>
+      </div>
+    </div>;
+  }
+  const badge = event.kind === "context-injection" ? t.traceEvent.contextInjection : t.traceEvent.compaction;
+  const { preview, expandable } = eventSummaryPreview(event.summary);
+  const display = preview || t.traceEvent.emptySummary;
+  if (!expandable) {
+    return <div className={"trace-event " + event.kind}>
+      <div className="trace-event-row">
+        <span className="event-badge">{badge}</span>
+        <span className="event-summary" dir="auto" translate="no">{display}</span>
+      </div>
+    </div>;
+  }
+  return <div className={"trace-event " + event.kind}>
+    <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+      <span className="event-badge">{badge}</span>
+      <span className="event-summary" dir="auto" translate="no">{display}</span>
+      <span aria-hidden="true" className="caret">›</span>
+    </button>
+    {open && <pre id={panelId} dir="auto" translate="no" tabIndex={0}>{event.summary}</pre>}
+  </div>;
 }
 
 // 判分依据上方的汇总：计分题显示分值合计与扣分项，旧版显示通过项数
@@ -50,21 +83,23 @@ function CheckSummary({ checks, summary }: { checks: Check[]; summary: Summary }
 }
 
 function TraceDetail({ detail, summary }: { detail: Detail; summary: Summary }) {
-  const { checks, calls, messages, spans } = detail;
+  const { checks, calls, messages, events: traceEvents = [], spans } = detail;
   const scored = checks.some(c => c.points != null);
   const multiTurn = messages.filter(m => m.role === "user").length > 1;
   const turnLabel = (m: Message) => multiTurn ? t.turnUser(m.turn ?? 1) : t.user;
   const stateLabel = (s: Check["state"]) => s === "passed" ? t.passed : s === "partial" ? t.partial : s === "failed" ? t.failed : t.unknown;
-  const events = [
-    ...messages.map(m => ({ sequence: m.sequence,
-      node: <Conversation key={"m" + m.sequence} message={m} label={turnLabel(m)} /> })),
-    ...calls.map((c, i) => ({ sequence: c.sequence ?? Infinity, node: <li key={"c" + i}><ToolCallBlock data={c} /></li> })),
-  ].sort((a,b) => a.sequence - b.sequence);
+  const timeline = buildTimeline(messages, calls, traceEvents);
   return <>
     <AgentStatus spans={spans} duration={leaderboardDuration(summary, spans)} />
     <h3>{t.timeline}</h3>
     {detail.truncated && <p className="hint">{t.truncatedTrace}</p>}
-    <ol className="timeline">{events.length ? events.map(e => e.node) : <li>{t.noEvents}</li>}</ol>
+    <ol className="timeline">{timeline.length ? timeline.map(item => (
+      item.kind === "message"
+        ? <Conversation key={"m" + item.message.sequence} message={item.message} label={turnLabel(item.message)} />
+        : item.kind === "call"
+          ? <li key={"c" + item.index}><ToolCallBlock data={item.call} /></li>
+          : <li key={"e" + item.index + "-" + item.sequence}><TraceEventBlock event={item.event} /></li>
+    )) : <li>{t.noEvents}</li>}</ol>
     <h3>{t.checks}</h3>
     {checks.length > 0 && <CheckSummary checks={checks} summary={summary} />}
     <ul className="checks">{checks.length ? checks.map((c,i) => {

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { collectTraces, loadDetail, projectTrace } from "../site/traces.js";
+import { buildTimeline, eventSummaryPreview } from "../site/src/components/trace-detail-model.ts";
 import { graphFlags } from "../src/graph.ts";
 import { current, modelConfig, releases } from "../src/runtime.ts";
 
@@ -181,4 +182,132 @@ test("restore user, shell and assistant text while excluding non-public SDK item
   assert.equal(detail.messages[1].truncated, true);
   assert.ok(!JSON.stringify(detail).includes(hiddenInternal));
   assert.ok(!JSON.stringify(detail).includes(leakedSecret));
+  assert.equal(detail.events, undefined);
+});
+
+test("project skill-load, context-injection and compaction events with redaction and timeline interleaving", async () => {
+  const truncatedContext =
+    '{"itemId":"evt-trunc-id","turnId":"second","sequence":5,"kind":"context-injection","summary":"Injected ' +
+    leakedPath + ' with Bearer ' + leakedSecret + ' and \\"quoted\\" text\n... [truncated 300 chars]';
+  const trace = {
+    turns: [{ turnId: "first", sequence: 1 }, { turnId: "second", sequence: 2 }],
+    items: [
+      { itemId: "m1", kind: "message", role: "user", sequence: 1, turnId: "first", text: "整理待办", truncated: false },
+      {
+        itemId: "e-skill-json",
+        kind: "skill-load",
+        sequence: 2,
+        turnId: "first",
+        text: JSON.stringify({
+          itemId: "e-skill-json",
+          turnId: "first",
+          sequence: 2,
+          kind: "skill-load",
+          code: "logseq-cli",
+          summary: "Skill loaded.",
+          summaryTruncated: false,
+        }),
+        truncated: false,
+      },
+      {
+        itemId: "c1",
+        kind: "tool-call",
+        tool: "command_execution",
+        toolOccurrenceId: "occ-1",
+        sequence: 3,
+        turnId: "first",
+        inputPreview: JSON.stringify({ command: "logseq list task" }),
+        truncated: false,
+      },
+      {
+        itemId: "r1",
+        kind: "tool-result",
+        toolOccurrenceId: "occ-1",
+        sequence: 4,
+        turnId: "first",
+        outcome: "completed",
+        outputPreview: JSON.stringify({ output: "ok", exit_code: 0 }),
+        truncated: false,
+      },
+      {
+        itemId: "e-ctx-trunc",
+        kind: "context-injection",
+        sequence: 5,
+        turnId: "second",
+        text: truncatedContext,
+        truncated: true,
+      },
+      {
+        itemId: "e-skill-direct",
+        kind: "skill-load",
+        sequence: 6,
+        turnId: "second",
+        code: "superpowers:brainstorming?token=" + leakedSecret,
+        truncated: false,
+      },
+      {
+        itemId: "e-compact",
+        kind: "compaction",
+        sequence: 7,
+        turnId: "second",
+        summary: "Compacted " + leakedPath,
+        truncated: false,
+      },
+      {
+        itemId: "e-compact-default",
+        kind: "compaction",
+        sequence: 7.5,
+        turnId: null,
+        truncated: false,
+      },
+      {
+        itemId: "e-skill-blank",
+        kind: "skill-load",
+        sequence: 7.6,
+        turnId: "second",
+        code: "   ",
+        truncated: false,
+      },
+      { itemId: "m2", kind: "message", role: "assistant", sequence: 8, turnId: "second", text: "已完成", truncated: false },
+    ],
+    omittedItemCount: 0,
+  };
+
+  const detail = projectTrace(trace, [], []);
+  assert.deepEqual(detail.events, [
+    { kind: "skill-load", sequence: 2, turn: 1, skill: "logseq-cli" },
+    {
+      kind: "context-injection",
+      sequence: 5,
+      turn: 2,
+      summary: 'Injected /Users/[user]/logseq-bench/secret.txt with Bearer [REDACTED] and "quoted" text…',
+    },
+    { kind: "skill-load", sequence: 6, turn: 2, skill: "superpowers:brainstorming?token=[REDACTED]" },
+    { kind: "compaction", sequence: 7, turn: 2, summary: "Compacted /Users/[user]/logseq-bench/secret.txt" },
+    { kind: "compaction", sequence: 7.5, turn: 1, summary: "Context compacted." },
+  ]);
+
+  const serialized = JSON.stringify(detail);
+  assert.ok(!serialized.includes(leakedSecret));
+  assert.ok(!serialized.includes("privateDev"));
+  assert.ok(!serialized.includes("evt-trunc-id"));
+  assert.ok(!serialized.includes("e-skill-json"));
+
+  const timeline = buildTimeline(detail.messages, detail.calls, detail.events);
+  assert.deepEqual(
+    timeline.map(entry => `${entry.kind}:${entry.sequence}`),
+    ["message:1", "event:2", "call:3", "event:5", "event:6", "event:7", "event:7.5", "message:8"],
+  );
+
+  assert.deepEqual(eventSummaryPreview("Context compacted."), { preview: "Context compacted.", expandable: false });
+  assert.deepEqual(eventSummaryPreview("第一行\n第二行"), { preview: "第一行", expandable: true });
+  assert.deepEqual(eventSummaryPreview("a".repeat(130), 10), { preview: "aaaaaaaaa…", expandable: true });
+
+  const reader = {
+    readAttemptDetail() {
+      return { trace, assertions: [], timing: { totalActivityCount: 0, activities: [] } };
+    },
+  };
+  const loaded = await loadDetail(reader, "@A2");
+  assert.deepEqual(loaded.events, detail.events);
 });

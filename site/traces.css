@@ -102,8 +102,22 @@ html:has(#trace-dialog[open]){overflow:hidden}
 .tool-call section{border-top:1px solid var(--line);padding:8px 12px;color:var(--muted);font-size:13px}
 .tool-call pre{max-height:38dvh;overflow:auto;margin:4px 0;padding:9px 12px;background:#001c23;border-radius:6px;color:var(--soft);font:13px/1.6 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 .copy-trace{font-size:12px;color:var(--link);padding:3px 5px;white-space:nowrap}
-.timeline>li:has(.tool-call){padding:0}
-.timeline>li:has(.tool-call)+li:has(.tool-call){margin-top:3px}
+.trace-event{border-radius:6px;background:#01232c;border:1px solid color-mix(in srgb,var(--event-tone,#75d8cc) 22%,transparent);font-size:12px;color:var(--muted)}
+.trace-event.skill-load{--event-tone:#75d8cc}
+.trace-event.context-injection{--event-tone:#78b5eb}
+.trace-event.compaction{--event-tone:#eac280}
+.trace-event-row,.trace-event>button{padding:7px 10px;display:flex;align-items:center;gap:8px;width:100%;text-align:left;color:var(--muted);font-size:12px}
+.event-badge{flex:none;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;color:var(--event-tone);background:color-mix(in srgb,var(--event-tone) 15%,transparent)}
+#traces .trace-event code{color:var(--soft);font-size:12px;overflow-wrap:anywhere}
+.event-summary{min-width:0;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
+.trace-event .caret{flex:none;font-size:18px;line-height:1}
+.trace-event [aria-expanded=true] .caret{transform:rotate(90deg)}
+.trace-event pre{border-top:1px solid var(--line);max-height:32dvh;overflow:auto;margin:0;padding:8px 12px;background:#001c23;border-radius:0 0 6px 6px;color:var(--soft);font:12px/1.6 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.timeline>li:has(:is(.tool-call,.trace-event)){padding:0}
+.timeline>li:has(:is(.tool-call,.trace-event))+li:has(:is(.tool-call,.trace-event)){margin-top:3px}
+.timeline>li:has(.trace-event.skill-load):before{background:#75d8cc}
+.timeline>li:has(.trace-event.context-injection):before{background:#78b5eb}
+.timeline>li:has(.trace-event.compaction):before{background:#eac280}
 .checks li{padding:6px 0}
 .checks .state{align-self:flex-start;margin-top:2px}
 
@@ -157,7 +171,7 @@ html:has(#trace-dialog[open]){overflow:hidden}
   .steps{padding:6px;font-size:12px}
   .steps strong,.steps>div span:last-child{min-width:66px}
   .steps time{white-space:nowrap}
-  .tool-call>button{padding:10px 8px;gap:6px}
+  .tool-call>button,.trace-event-row,.trace-event>button{padding:10px 8px;gap:6px}
 }
 @media(max-width:950px){
   #evals td,#evals th{padding:13px 8px}
