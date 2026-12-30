@@ -85,14 +85,13 @@ At build time, `traces.js` opens a pinned NiceEval Inspection SDK reader,
 filters scored Codex runs and pairs calls with results by tool occurrence ID.
 The reader closes after projection. The page embeds a summary index and loads
 one static JSON document per selected attempt. Restore shortened previews
-through `attempt.trace.detail` before the reader closes. Keep the recorded
-assistant messages, shell command and associated output as plain text.
-Apply the SDK environment redaction and a second pass for private paths
-and credentials. Never include hidden reasoning, system instructions,
-host diagnostics, raw SDK objects or environment variables. The public site
-uses only the reviewed, sanitized snapshot in `site/published.json`.
-Show a prompt only when verified against the recorded user message. Missing
-results and truncated traces remain explicit. In development, requests for
+through `attempt.trace.detail` before the reader closes. Keep the recorded user prompts, assistant messages, check labels, shell command
+and associated output as plain text. Apply the SDK environment redaction and a
+second pass for private paths and credentials across all public text fields,
+plus a fail-closed leak check on export. Never include hidden reasoning, system
+instructions, host diagnostics, raw SDK objects or environment variables. The
+public site uses only the reviewed, sanitized snapshot in `site/published.json`.
+Missing results and truncated traces remain explicit. In development, requests for
 the index only read run summaries and cells. A detail request resolves one
 approved locator on the host. Static builds generate all details before
 deployment. Rebuild after recording runs.

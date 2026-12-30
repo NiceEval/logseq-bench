@@ -29,7 +29,7 @@ test("each model gets exactly the same LUI pilot conditions and its own experime
     assert.equal(exp.adapter.name, native.adapter!.name);
     assert.equal(exp.reasoningEffort, modelConfig.reasoningEffort);
     assert.deepEqual(exp.evals, ["pilot/"]);
-    assert.equal(exp.attempts, 1);
+    assert.equal(exp.attempts, 3);
     assert.deepEqual(exp.flags, native.flags);
     const runId = "14563d66-9f6b-4ed0-9381-74b324888772";
     const run = {

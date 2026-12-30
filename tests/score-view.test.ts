@@ -6,7 +6,7 @@ import { comparisons, scoreboard } from "../site/scores.js";
 import { projectTrace, publicSummary } from "../site/traces.js";
 import { buildTiming, timingSplit, type Timing } from "../site/src/components/timing-model.ts";
 import { checkBadge, checkScore, lostPoints, summarizeChecks, userLabel, type Check, type Message } from "../site/src/components/trace-detail-model.ts";
-import { allCases as cases, allFollowUps as followUps, allPrompts as prompts } from "../src/all-cases.ts";
+import { pilotCases as cases } from "../src/pilot-cases.ts";
 import { modelConfig } from "../src/runtime.ts";
 
 const legacy = [
@@ -116,6 +116,7 @@ test("the published legacy snapshot exposes prep and agent durations for every t
     assert.equal(summary.prepareMs, groups[0].endMs - groups[0].startMs);
     assert.ok(summary.agentMs > 0 && summary.agentMs < summary.duration);
     assert.equal(summary.verdict, record.summary.verdict);
+    assert.ok(typeof summary.prompt === "string" && summary.prompt.length > 0);
   }
   const bare = { summary: { key: "dev", verdict: "passed" }, detail: null };
   assert.equal(publicSummary(bare), bare.summary);
@@ -126,30 +127,30 @@ test("the published legacy snapshot exposes prep and agent durations for every t
   assert.equal(publicSummary({ summary: bare.summary, detail: { spans: prepOnly } }), bare.summary);
 });
 
-test("multi-turn prompts are labelled by turn and single-turn prompts stay plain", () => {
-  const detail = projectTrace("read-later", { turns: [{ turnId: "a" }, { turnId: "b" }], items: [
-    { kind: "message", role: "user", sequence: 1, turnId: "a", text: prompts["read-later"] },
-    { kind: "message", role: "user", sequence: 2, turnId: "b", text: followUps["read-later"]![0] },
+test("multi-turn prompts are projected directly from trace items and labelled by turn", () => {
+  const turn1 = "稍后读里还有哪些没看的文章和视频？";
+  const turn2 = "把第一篇标成已读，顺便记一下重点。";
+  const turn3 = "今天日记里也记一句看完了。";
+  const detail = projectTrace({ turns: [{ turnId: "a" }, { turnId: "b" }], items: [
+    { kind: "message", role: "user", sequence: 1, turnId: "a", text: turn1 },
+    { kind: "message", role: "user", sequence: 2, turnId: "b", text: turn2 },
   ] }, [], []);
   const messages: Message[] = detail.messages;
-  assert.equal(detail.followUp, followUps["read-later"]![0]);
-  assert.deepEqual(detail.followUps, [followUps["read-later"]![0]]);
   assert.deepEqual(messages.map(m => userLabel(messages, m)), ["第 1 轮 · 用户", "第 2 轮 · 用户"]);
-  assert.equal(messages[1].prompt, followUps["read-later"]![0]);
+  assert.equal(messages[0].prompt, turn1);
+  assert.equal(messages[1].prompt, turn2);
 
-  const threeTurn = projectTrace("read-later", { turns: [{ turnId: "a" }, { turnId: "b" }, { turnId: "c" }], items: [
-    { kind: "message", role: "user", sequence: 1, turnId: "a", text: prompts["read-later"] },
-    { kind: "message", role: "user", sequence: 2, turnId: "b", text: followUps["read-later"]![0] },
-    { kind: "message", role: "user", sequence: 3, turnId: "c", text: followUps["read-later"]![1] },
+  const threeTurn = projectTrace({ turns: [{ turnId: "a" }, { turnId: "b" }, { turnId: "c" }], items: [
+    { kind: "message", role: "user", sequence: 1, turnId: "a", text: turn1 },
+    { kind: "message", role: "user", sequence: 2, turnId: "b", text: turn2 },
+    { kind: "message", role: "user", sequence: 3, turnId: "c", text: turn3 },
   ] }, [], []);
   const threeMessages: Message[] = threeTurn.messages;
-  assert.equal(threeTurn.followUp, followUps["read-later"]![0]);
-  assert.deepEqual(threeTurn.followUps, [...followUps["read-later"]!]);
   assert.deepEqual(threeMessages.map(m => userLabel(threeMessages, m)), ["第 1 轮 · 用户", "第 2 轮 · 用户", "第 3 轮 · 用户"]);
-  assert.equal(threeMessages[1].prompt, followUps["read-later"]![0]);
-  assert.equal(threeMessages[2].prompt, followUps["read-later"]![1]);
+  assert.equal(threeMessages[1].prompt, turn2);
+  assert.equal(threeMessages[2].prompt, turn3);
 
-  const single: Message[] = [{ sequence: 1, turn: 1, role: "user", prompt: prompts.handoff }];
+  const single: Message[] = [{ sequence: 1, turn: 1, role: "user", prompt: turn1 }];
   assert.equal(userLabel(single, single[0]), "用户");
 });
 

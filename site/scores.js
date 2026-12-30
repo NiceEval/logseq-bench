@@ -1,6 +1,6 @@
 import { lui, modelConfig, releases } from "../src/runtime.ts";
 import { luiModels } from "../src/lui-models.ts";
-import { allCases as cases } from "../src/all-cases.ts";
+import { pilotCases as cases } from "../src/pilot-cases.ts";
 
 const versions = Object.keys(releases).sort((a,b) => a.localeCompare(b,"en",{numeric:true}));
 export const targets = [
@@ -15,7 +15,8 @@ const roundScore = value => {
 
 function score(run) {
   if (run.state && run.state !== "completed") return null;
-  if (run.cases.length !== cases.length) return null;
+  if (!cases.length || run.cases.length === 0 || run.cases.length % cases.length !== 0) return null;
+  const expectedAttempts = run.cases.length / cases.length;
   const values = {};
   let passed = 0;
   let earnedSum = 0;
@@ -36,38 +37,51 @@ function score(run) {
   let deducted = 0;
   for (const id of cases) {
     const attempts = run.cases.filter(item => item.id === id);
-    if (attempts.length !== 1) return null;
-    const item = attempts[0];
-    if (item.verdict === "scored") {
-      if (!Number.isFinite(item.earned) || !Number.isFinite(item.possible) || item.possible <= 0) return null;
-      hasScored = true;
-      earnedSum += item.earned;
-      rawEarnedSum += Number.isFinite(item.rawEarned) ? item.rawEarned : item.earned;
-      possibleSum += item.possible;
-      if (item.zeroedByGate) zeroedByGate += 1;
-      if (item.earned >= item.possible) passed += 1;
-      else deducted += 1;
-      values[id] = (item.earned * 100) / item.possible;
-    } else if (item.verdict === "passed" || item.verdict === "failed") {
-      hasPassFail = true;
-      const point = item.verdict === "passed" ? 1 : 0;
-      earnedSum += point;
-      rawEarnedSum += point;
-      possibleSum += 1;
-      passed += point;
-      deducted += 1 - point;
-      values[id] = point * 100;
-    } else {
-      return null;
+    if (attempts.length !== expectedAttempts) return null;
+    let caseEarned = 0;
+    let caseRawEarned = 0;
+    let casePossible = 0;
+    let casePassed = 0;
+    let caseDeducted = 0;
+    for (const item of attempts) {
+      if (item.verdict === "scored") {
+        if (!Number.isFinite(item.earned) || !Number.isFinite(item.possible) || item.possible <= 0) return null;
+        hasScored = true;
+        caseEarned += item.earned;
+        caseRawEarned += Number.isFinite(item.rawEarned) ? item.rawEarned : item.earned;
+        casePossible += item.possible;
+        if (item.zeroedByGate) zeroedByGate += 1;
+        if (item.earned >= item.possible) casePassed += 1;
+        else caseDeducted += 1;
+      } else if (item.verdict === "passed" || item.verdict === "failed") {
+        hasPassFail = true;
+        const point = item.verdict === "passed" ? 1 : 0;
+        caseEarned += point;
+        caseRawEarned += point;
+        casePossible += 1;
+        casePassed += point;
+        caseDeducted += 1 - point;
+      } else {
+        return null;
+      }
+      if (Number.isFinite(item.durationMs)) { durationSum += item.durationMs; durationCount += 1; }
+      if (Number.isFinite(item.tokens)) { tokenSum += item.tokens; tokenCount += 1; }
+      if (Number.isFinite(item.costUsd)) { costSum += item.costUsd; costCount += 1; }
+      if (Number.isFinite(item.agentMs) && Number.isFinite(item.prepareMs)) {
+        agentSum += item.agentMs;
+        prepareSum += item.prepareMs;
+        splitCount += 1;
+      }
     }
-    if (Number.isFinite(item.durationMs)) { durationSum += item.durationMs; durationCount += 1; }
-    if (Number.isFinite(item.tokens)) { tokenSum += item.tokens; tokenCount += 1; }
-    if (Number.isFinite(item.costUsd)) { costSum += item.costUsd; costCount += 1; }
-    if (Number.isFinite(item.agentMs) && Number.isFinite(item.prepareMs)) {
-      agentSum += item.agentMs;
-      prepareSum += item.prepareMs;
-      splitCount += 1;
-    }
+    const meanEarned = caseEarned / expectedAttempts;
+    const meanRawEarned = caseRawEarned / expectedAttempts;
+    const meanPossible = casePossible / expectedAttempts;
+    earnedSum += meanEarned;
+    rawEarnedSum += meanRawEarned;
+    possibleSum += meanPossible;
+    passed += casePassed / expectedAttempts;
+    deducted += caseDeducted / expectedAttempts;
+    values[id] = (meanEarned * 100) / meanPossible;
   }
   if (hasScored && hasPassFail) return null;
   values.total = possibleSum > 0 ? (earnedSum * 100) / possibleSum : 0;
@@ -77,15 +91,17 @@ function score(run) {
   values.possible = roundScore(possibleSum);
   values.zeroedByGate = zeroedByGate;
   values.scored = hasScored;
-  values.passed = passed;
-  values.deducted = deducted;
+  values.passed = roundScore(passed);
+  values.deducted = roundScore(deducted);
   values.caseCount = cases.length;
-  values.totalDurationMs = durationCount ? durationSum : null;
-  values.totalTokens = tokenCount ? tokenSum : null;
-  values.totalCostUsd = costCount ? costSum : null;
-  // 只有每题都带阶段明细时才汇总拆分耗时，避免部分求和误导
-  values.totalAgentMs = splitCount === cases.length ? agentSum : null;
-  values.totalPrepareMs = splitCount === cases.length ? prepareSum : null;
+  values.attempts = expectedAttempts;
+  // 按单轮完整评测套件的均值汇总开销，使 attempts=1 与 attempts=3 的效率图横向可比
+  values.totalDurationMs = durationCount ? durationSum / expectedAttempts : null;
+  values.totalTokens = tokenCount ? tokenSum / expectedAttempts : null;
+  values.totalCostUsd = costCount ? costSum / expectedAttempts : null;
+  // 只有每条 attempt 都带阶段明细时才汇总拆分耗时，避免部分求和误导
+  values.totalAgentMs = splitCount === run.cases.length ? agentSum / expectedAttempts : null;
+  values.totalPrepareMs = splitCount === run.cases.length ? prepareSum / expectedAttempts : null;
   return values;
 }
 

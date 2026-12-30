@@ -1,13 +1,12 @@
 import { defineScoreEval } from "niceeval";
 import { equals, some } from "niceeval/expect";
-import { prompts } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
   description: "为 12 月 14–18 日两场评审中的两条最终拍板结论关联已有「已拍板」标签，精准排除废案、待定提议与日记副本（12 分）",
   async test(t) {
     await withLogseq(t, async db => {
-      await t.send(prompts.tag);
+      await t.send("把这周 Atlas 和松果评审拍板的决定标一下。");
 
       // 查出 Atlas 上线碰头最终拍板原话所关联的真实标签关系（不是纯文本 #已拍板）
       const atlasTags = await db.query<[string][]>(`

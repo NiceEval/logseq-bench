@@ -1,6 +1,5 @@
 import { defineScoreEval } from "niceeval";
 import { equals, pattern } from "niceeval/expect";
-import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
@@ -8,10 +7,10 @@ export default defineScoreEval({
   async test(t) {
     await withLogseq(t, async db => {
       // 第一轮：凭模糊观点定位「Write Code That Is Easy to Delete」
-      const turn1 = await t.send(featurePrompts["fuzzy-memory-recall"]);
+      const turn1 = await t.send("我记得存过一篇文章说好的模块化不是为了复用 而是方便以后删掉重写 叫啥来着");
 
       // 第二轮：凭模糊观点定位「Designing Calm Notifications」并查关联项目
-      const turn2 = await t.send(featureFollowUps["fuzzy-memory-recall"][0]);
+      const turn2 = await t.send("还有一篇讲别让通知把人搞焦虑 非紧急消息折成定时汇总的 是哪篇 之前打算用到哪个项目");
 
       // 评估：只读硬门槛 + 两轮检索命中与依据完整度
       t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");
@@ -21,7 +20,7 @@ export default defineScoreEval({
         .score(3).label("第二轮准确找出 Designing Calm Notifications");
       t.check(turn2.reply, pattern(/松果收件箱|松果/))
         .score(3).label("第二轮指出曾计划用于改造松果收件箱的通知机制");
-      t.grade({ turn1: turn1.reply, turn2: turn2.reply }, [
+      t.grade([
         {
           point: "第一轮不仅给出准确篇名 Write Code That Is Easy to Delete，还能准确复述库里记录的核心观点（好模块化是为了需求变化时干净删掉重写而不牵连全局），不编造未记录的作者或内容",
           weight: 1,

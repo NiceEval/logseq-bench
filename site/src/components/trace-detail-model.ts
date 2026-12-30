@@ -7,8 +7,8 @@ export type Check = {
   earned?: number | null; points?: number; gate?: boolean; zeroed?: boolean;
 };
 export type Message = {
-  sequence: number; turn?: number; role: "user" | "assistant"; prompt?: string;
-  text?: string; truncated?: boolean; terms?: string[];
+  sequence: number; turn?: number; role: "user" | "assistant"; prompt?: string | null;
+  text?: string; truncated?: boolean;
 };
 
 export const checkStates: Record<CheckState, readonly [string, string]> = {

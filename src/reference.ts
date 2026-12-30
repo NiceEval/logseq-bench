@@ -63,7 +63,12 @@ export const reference = defineAdapter({
             fileURLToPath(cli), ...args, "--graph", "Bench", "--root-dir", dir + "/data", "--output", "json",
           ], {
             cwd: dir, maxBuffer: 32_000_000, timeout: 150_000, signal,
-            env: { HOME: dir, PATH: dirname(process.execPath) + ":/usr/bin:/bin", TZ: "UTC" },
+            env: {
+              HOME: dir,
+              PATH: dirname(process.execPath) + ":/usr/bin:/bin",
+              TZ: "UTC",
+              ...(process.env.LD_LIBRARY_PATH ? { LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH } : {}),
+            },
           });
           return stdout;
         };

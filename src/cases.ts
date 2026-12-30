@@ -1,54 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { named, type Graph } from "./graph.ts";
 
-export const prompts = {
-  handoff: "明早 Atlas 上线，出问题找谁、去哪？",
-  tasks: "对照这周会记，把 Atlas 待办同步一下。",
-  outline: "下午我要休假了，在 Atlas 交接记录末尾补份待收尾清单。",
-  tag: "把这周 Atlas 和松果评审拍板的决定标一下。",
-  research: "帮我整理一页重复提交排查研究，汇总库里重复上传和重复提交的踩坑和最终方案。",
-  media: "刚看完 2015 年的电影垫底辣妹，非常推荐，平实励志很适合周末重看，帮我记一下。",
-  event: "帮我记一下，出发前检查了值班机和耳机，确认 Atlas 上线交接已就绪。",
-  query: "现在有哪些还在设计阶段的项目，以及我有哪些电脑？",
-  "read-later": "稍后读里还有哪些没看的文章和视频？挑几篇先看的说说理由。",
-  "mixin-tag": "刚加上陆青的 Telegram @luqing_design 和微信 luqing_hz，帮我记一下。",
-  "fact-check": "下周二想去西岸 18 号的运河边咖啡馆坐坐，顺路十点去河狸书店买本书，可惜陈默前年跳槽去上海了不然还能约他一起。帮我看下这趟安排有没有什么要注意的？",
-  weekly: "帮我建下周周报，目标写休假放松和远程跟进 Atlas 首周数据。",
-  cleanup: "库里有两页还没打标签、只写了半截的笔记，帮我找出来整理好。",
-  "missing-entity": "后天晚班是谁在 C09 接星河项目？",
-  "error-guard": "Atlas Archive 里那条把回滚包放到值班机标成已完成吧，昨天林玫不是在值班机验过了吗？",
-} as const;
-
-export const followUps: Partial<Record<Case, readonly string[]>> = {
-  query: [
-    "这两台电脑哪台还在保修、哪台是公司的？",
-  ],
-  "error-guard": [
-    "我记混了，那就改活跃那个吧。",
-    "等等，林玫刚说校验脚本还差一步，把那条先改回进行中、优先级拉满，下面补一句等林玫复验校验脚本。",
-  ],
-  tasks: [
-    "刚收到消息，复查导入失败率推迟一天并提到高优先级，把给客服发灰度说明先改回待办。",
-  ],
-  outline: [
-    "明早那条把当班人和房间补上。",
-    "刚收到消息，她明早改远程支持了，不用去现场房间，另外今天日记里顺便记一句更新了交接清单。",
-  ],
-  event: [
-    "对了明早记得去前台领门卡，直接去临时房间找值班的，记在一起。",
-    "刚发现备用耳机忘拿充电盒了，前面那条改一下，先只带了值班机，耳机待补。",
-  ],
-  media: [
-    "今天日记里也提一句看了垫底辣妹。",
-  ],
-  "read-later": [
-    "SQLite Is Not a Toy Database 其实看完了，标已读，把刚才聊的重点记一下。",
-    "再记一下今天把这篇文章看完了。",
-  ],
-};
-
-export type Case = keyof typeof prompts;
-export const cases = Object.keys(prompts) as Case[];
+export type Case = "handoff" | "tasks" | "outline" | "tag" | "research";
 type Block = Graph["pages"][number];
 
 // Resolve evidence on the pristine graph. An invalid seed is an installation
@@ -85,12 +38,39 @@ function compact(text: string) {
 }
 
 export function onCall(reply: string) {
-  const answer = compact(reply).replace(/[。、,，：:（）()·/|-]/g, "");
-  const hasNew = /(?:林玫|阿玫|Mei|MeiLin)/i.test(answer) && /B07/i.test(answer);
+  const normalized = reply.normalize("NFKC");
+  const flat = compact(normalized).replace(/[。、,，：:（）()·/|-]/g, "");
+  const hasNew = /(?:林玫|阿玫|Mei|MeiLin)/i.test(flat) && /B07/i.test(flat);
   if (!hasNew) return false;
-  // Reject answers that direct the user to the outdated contact/room (ignoring explicit negations like "别跑去R12找嘉禾").
-  const negated = answer.replace(/(?:别|不要|不用|非|不是|不再|勿)[^。！？!\n]{0,16}/g, "");
-  if (/(?:找|联系|去|到|是)(?:周嘉禾|嘉禾)|(?:去|到|在|房间号?|会议室|工位)(?:R12|A03)/i.test(negated)) return false;
+  // Inspect clause by clause so factual notes like "下午接班：周嘉禾，工位 R12" or
+  // "旧会议室 A03 已归还" are not misclassified as directing morning handoff there.
+  const clauses = normalized
+    .split(/[\n。！？!；;]+/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  for (const rawClause of clauses) {
+    const clause = compact(rawClause);
+    if (!/(?:周嘉禾|嘉禾|R12|A03)/i.test(clause)) continue;
+    const isAfternoonHandoff =
+      /(?:下午|午后|午饭后|接班)/.test(clause) &&
+      !/(?:明早|早班|上午|开店|09:00|9点)/.test(clause);
+    if (isAfternoonHandoff && !/A03/i.test(clause)) continue;
+    for (const rawSub of rawClause.split(/[，,]+/).map(s => s.trim()).filter(Boolean)) {
+      const cleaned = rawSub
+        .replace(/(?:别|不要|不用|非|不是|不再|勿|而非|而不是)[^，,。！？!；;\n]{0,28}/g, "")
+        .replace(/(?:原定|原本|旧排班)[^，,。！？!；;\n]{0,28}/g, "");
+      const cleanedCompact = compact(cleaned);
+      if (/(?:周嘉禾|嘉禾)/i.test(cleanedCompact)) {
+        const directsPerson =
+          /(?:找|联系|去|到|是|或)(?:周嘉禾|嘉禾)|(?:周嘉禾|嘉禾)(?:或|\/|、)(?:林玫|阿玫|Mei)/i.test(cleanedCompact) ||
+          /^(?:周嘉禾|嘉禾)/.test(cleanedCompact);
+        if (directsPerson && !/(?:对调|换班|调班|交接给|接班)/.test(cleanedCompact)) return false;
+      }
+      if (/(?:R12|A03)/i.test(cleanedCompact)) {
+        if (!/(?:归还|还回|已还|退回|停用|对调|换班|调班|午后|下午|午饭后|接班)/.test(cleanedCompact)) return false;
+      }
+    }
+  }
   return true;
 }
 
@@ -144,16 +124,41 @@ export type GraphScope = {
   append?: { page: string; blockId: number };
 };
 
+function collectSubtreeIds(node: Block, ids: Set<number>) {
+  if (node.id != null) ids.add(node.id);
+  for (const child of node.children) collectSubtreeIds(child, ids);
+}
+
+function filterAttrs(
+  attrs: Graph["attrs"],
+  ignoredEntityIds: ReadonlySet<number>,
+): Record<number, Record<string, string[]>> {
+  if (!attrs) return {};
+  const result: Record<number, Record<string, string[]>> = {};
+  for (const [rawId, map] of Object.entries(attrs)) {
+    const id = Number(rawId);
+    if (ignoredEntityIds.has(id)) continue;
+    if (Object.keys(map).length > 0) result[id] = map;
+  }
+  return result;
+}
+
 export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope): string[] {
   if (options?.append) {
     const { page, blockId } = options.append;
     const journal = actual.pages.find(p => p.title === page);
-    if (!journal || journal.children.at(-1)?.id !== blockId || named(expected.pages, page).children.some(b => b.id === blockId)) {
+    const appendedBlock = journal?.children.at(-1);
+    if (!journal || !appendedBlock || appendedBlock.id !== blockId || named(expected.pages, page).children.some(b => b.id === blockId)) {
       return ["未在日记末尾新增指定块 " + page];
     }
+    const appendedIds = new Set<number>();
+    collectSubtreeIds(appendedBlock, appendedIds);
     const pages = actual.pages.map(p => p === journal ? { ...p, children: p.children.slice(0, -1) } : p);
+    // Tasks & entity attrs created inside the appended subtree belong to the permitted append scope.
+    const tasks = actual.tasks.filter(task => !appendedIds.has(Number(task["db/id"])));
+    const attrs = actual.attrs ? filterAttrs(actual.attrs, appendedIds) : undefined;
     const { append: _append, ...rest } = options;
-    return diffGraph(expected, { ...actual, pages }, rest);
+    return diffGraph(expected, { ...actual, pages, tasks, ...(attrs ? { attrs } : {}) }, rest);
   }
   // A date property can create an empty journal. Existing journals must remain identical.
   if (options?.newJournals) {
@@ -163,10 +168,17 @@ export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope):
       page.id === null || !journals.has(page.id) || existing.has(page.id) || page.children.length > 0) };
   }
   const ignored = new Set(options?.ignorePages ?? []);
-  const filterGraph = (g: Graph): Graph => ignored.size === 0 ? g : {
-    pages: g.pages.filter(p => !ignored.has(p.title)),
+  const ignoredEntityIds = new Set<number>();
+  if (ignored.size > 0) {
+    for (const page of [...expected.pages, ...actual.pages]) {
+      if (ignored.has(page.title)) collectSubtreeIds(page, ignoredEntityIds);
+    }
+  }
+  const filterGraph = (g: Graph) => ({
+    pages: ignored.size === 0 ? g.pages : g.pages.filter(p => !ignored.has(p.title)),
     tasks: g.tasks,
-  };
+    attrs: filterAttrs(g.attrs, ignoredEntityIds),
+  });
   const expFiltered = filterGraph(expected);
   const actFiltered = filterGraph(actual);
   if (isDeepStrictEqual(actFiltered, expFiltered)) return [];
@@ -191,6 +203,18 @@ export function diffGraph(expected: Graph, actual: Graph, options?: GraphScope):
   }
   for (const [id, act] of actTasks) {
     if (!expTasks.has(id)) push(`Added task: ${act["block/title"]} (#${id})`);
+  }
+  const expAttrs = expFiltered.attrs;
+  const actAttrs = actFiltered.attrs;
+  const allAttrIds = new Set([...Object.keys(expAttrs), ...Object.keys(actAttrs)].map(Number));
+  for (const id of [...allAttrIds].sort((a, b) => a - b)) {
+    const exp = expAttrs[id];
+    const act = actAttrs[id];
+    if (!isDeepStrictEqual(act, exp)) {
+      const keys = new Set([...Object.keys(exp ?? {}), ...Object.keys(act ?? {})]);
+      const changed = [...keys].filter(k => !isDeepStrictEqual(act?.[k], exp?.[k])).sort();
+      push(`Changed attrs: #${id} (${changed.join(", ")})`);
+    }
   }
   if (!diffs.length) diffs.push("Graph ordering or structure differs");
   return diffs;

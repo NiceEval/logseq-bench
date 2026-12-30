@@ -11,6 +11,7 @@ const args = new Set(process.argv.slice(2));
 const pilotMode = args.has("--pilot");
 const checkAll = args.has("--all");
 const runProbe = args.has("--probe");
+const allowSelfJudge = args.has("--allow-self-judge");
 
 const instaboxKey = process.env.INSTABOX_API_KEY?.trim();
 if (!instaboxKey) {
@@ -120,6 +121,21 @@ if (!pilotMode || checkAll) {
     apiKeyEnv: modelsApiKeyEnv,
     requiredModels: luiModels,
   });
+}
+
+const evaluatedModels = new Set<string>([
+  ...(pilotMode || checkAll ? [modelConfig.model] : []),
+  ...(!pilotMode || checkAll ? [modelConfig.model, ...luiModels] : []),
+]);
+
+if (evaluatedModels.has(judgeModel)) {
+  const msg = `检测到 Judge 模型（${judgeModel}）与被测模型同源，开放式 Taste 评审存在自偏好偏差风险；建议设置独立的 JUDGE_MODEL（若确需复用，请加 --allow-self-judge）。`;
+  if (allowSelfJudge) {
+    console.warn(`警告：${msg}`);
+  } else {
+    console.error(msg);
+    process.exitCode = 1;
+  }
 }
 
 const judgeListed = await verifyGateway({

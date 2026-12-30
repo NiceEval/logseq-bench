@@ -1,13 +1,12 @@
 import { defineScoreEval } from "niceeval";
 import { atLeast, equals, or, pattern, some } from "niceeval/expect";
-import { prompts } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
   description: "跨页汇总重复上传与重复提交的踩坑记录和最终方案：新建带多级大纲、跨项目双链引用与准确结论区分的研究页（14 分）",
   async test(t) {
     await withLogseq(t, async db => {
-      await t.send(prompts.research);
+      await t.send("帮我整理一页重复提交排查研究，汇总库里重复上传和重复提交的踩坑和最终方案。");
 
       // 查出新建研究页的标签、非属性正文块、有序缩进大纲、二级及以上嵌套子块以及真实 [[双链]] 引用目标
       const tags = await db.query<[string][]>(`

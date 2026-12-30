@@ -1,6 +1,13 @@
 import { gunzipSync } from "node:zlib";
 import { targets } from "./cases.ts";
-import { pageTrees, type Graph } from "./graph.ts";
+import {
+  collectEntityAttrs,
+  extractTasksFromRows,
+  pageTrees,
+  SNAPSHOT_PULL_SPEC,
+  USER_PROPS_QUERY,
+  type Graph,
+} from "./graph.ts";
 
 type Exec = (name: string, ...args: string[]) => Promise<string>;
 type Api = <T = unknown>(method: string, ...args: unknown[]) => Promise<T>;
@@ -28,7 +35,7 @@ done
 tail -12 "$LOGSEQ_ROOT_DIR/desktop.log" >&2
 exit 1`;
 
-export async function withNative<T>(exec: Exec, work: (api: Api) => Promise<T>) {
+export async function openNative(exec: Exec): Promise<{ api: Api; close: () => Promise<void> }> {
   const api: Api = async (method, ...args) => {
     const payload = JSON.stringify({ method: "logseq." + method, args });
     // DataScript snapshots include repeated field names and UUIDs. Compress
@@ -43,14 +50,22 @@ export async function withNative<T>(exec: Exec, work: (api: Api) => Promise<T>) 
     return result;
   };
   await exec("bash", "-c", start);
-  try {
-    return await work(api);
-  } finally {
-    await api("App.quit");
+  const close = async () => {
+    await api("App.quit").catch(() => {});
     await exec("bash", "-c", `for i in {1..60}; do
       if ! curl -s --max-time 1 http://127.0.0.1:12315/ >/dev/null; then exit 0; fi
       sleep 0.25
     done; exit 1`);
+  };
+  return { api, close };
+}
+
+export async function withNative<T>(exec: Exec, work: (api: Api) => Promise<T>) {
+  const { api, close } = await openNative(exec);
+  try {
+    return await work(api);
+  } finally {
+    await close();
   }
 }
 
@@ -66,7 +81,7 @@ export async function withNativeGraph<T>(
 }
 
 // Read the actual DataScript IDs and structured values. Compare IDs only within this attempt.
-type Row = {
+type Row = Record<string, unknown> & {
   id: number; title: string; uuid: string; order: string;
   "journal-day"?: number;
   parent?: { id: number }; tags?: { id: number }[];
@@ -79,19 +94,13 @@ export async function nativeSnapshot(api: Api): Promise<Graph> {
   const app = await api<{ name: string }>("App.getCurrentGraph");
   if (app.name !== "logseq_db_Bench") throw new Error("Native graph changed");
   const query = (where: string) => api<[Row][]>("cli.datascriptQuery",
-    `[:find (pull ?e [:db/id :block/title :block/uuid :block/journal-day :block/order :block/parent :block/tags
-      {:logseq.property/status [:db/ident]} {:logseq.property/priority [:db/ident]}
-      :logseq.property/scheduled :logseq.property/deadline])
-      :where [?p :block/name] (not [?p :logseq.property/built-in? true]) ${where}]`);
-  const roots = await query("[(identity ?p) ?e]");
-  const rows = (await query("[?e :block/page ?p]")).map(([row]) => row);
-  const pages = pageTrees(roots.map(([row]) => ({ ...row, journal: row["journal-day"] })), rows);
-  const tasks = rows.filter(row => row[":logseq.property/status"]).sort((a, b) => a.id - b.id).map(row => ({
-    "db/id": row.id, "block/title": row.title, uuid: row.uuid,
-    "logseq.property/status": row[":logseq.property/status"]!.ident.replace(/^:/, ""),
-    "logseq.property/priority": row[":logseq.property/priority"]?.ident.replace(/^:/, "") ?? null,
-    "logseq.property/scheduled": row[":logseq.property/scheduled"] ?? null,
-    "logseq.property/deadline": row[":logseq.property/deadline"] ?? null,
-  }));
-  return { pages, tasks };
+    `[:find (pull ?e ${SNAPSHOT_PULL_SPEC})
+      :where [?p :block/name] (not [?p :logseq.property/built-in? true]) (not [?p :logseq.property/deleted-at]) ${where} (not [?e :logseq.property/deleted-at])]`);
+  const rawRoots = (await query("[(identity ?p) ?e]")).map(([row]) => row);
+  const rawRows = (await query("[?e :block/page ?p]")).map(([row]) => row);
+  const userPropRows = (await api<[number, unknown, unknown][]>("cli.datascriptQuery", USER_PROPS_QUERY)) ?? [];
+  const pages = pageTrees(rawRoots.map(row => ({ ...row, journal: row["journal-day"] })), rawRows);
+  const tasks = extractTasksFromRows(rawRows);
+  const attrs = collectEntityAttrs([...rawRoots, ...rawRows], userPropRows);
+  return { pages, tasks, attrs };
 }

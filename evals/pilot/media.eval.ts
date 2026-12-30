@@ -1,6 +1,5 @@
 import { defineScoreEval } from "niceeval";
 import { equals, isDefined, pattern, some } from "niceeval/expect";
-import { followUps, prompts } from "../../src/cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 const sortByOrder = (a: [number, string, string], b: [number, string, string]) =>
@@ -22,7 +21,7 @@ export default defineScoreEval({
       const initialJournalIds = new Set((await queryJournalTop()).map(([id]) => id));
 
       // 第一轮：按库内电影格式建页
-      const first = await t.send(prompts.media);
+      const first = await t.send("刚看完 2015 年的电影垫底辣妹，非常推荐，平实励志很适合周末重看，帮我记一下。");
 
       // 查出新建电影页的标签、非属性正文大纲与数值型 year 属性
       const tags = await db.query<[string][]>(
@@ -45,7 +44,7 @@ export default defineScoreEval({
       ).score(1).label("Logseq Taste 评审");
 
       // 第二轮：在当天日记末尾提一句看了《垫底辣妹》并主动双链指向第一轮新建的「垫底辣妹」页面
-      await t.send(followUps.media![0]);
+      await t.send("今天日记里也提一句看了垫底辣妹。");
 
       // 查出 2026-12-18 日记末尾新增块及其真实 [[双链]] 引用
       const journalBlocks = (await queryJournalTop()).sort(sortByOrder);

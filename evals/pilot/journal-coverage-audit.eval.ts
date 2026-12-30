@@ -1,6 +1,5 @@
 import { defineScoreEval } from "niceeval";
 import { equals, pattern } from "niceeval/expect";
-import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
@@ -8,15 +7,15 @@ export default defineScoreEval({
   async test(t) {
     await withLogseq(t, async db => {
       // 第一轮：按年份统计日记数量并找出断档年份
-      const turn1 = await t.send(featurePrompts["journal-coverage-audit"]);
+      const turn1 = await t.send("帮我数一下库里每年各有几篇日记 哪一年一篇都没写");
 
       // 第二轮：查断档年份是否有年终总结并概括当年主要经历
-      const turn2 = await t.send(featureFollowUps["journal-coverage-audit"][0]);
+      const turn2 = await t.send("断档那年有留年终总结吗 那年主要干啥了");
 
       // 评估：只读硬门槛 + 断档识别 + 统计准确度 + 2021 年终总结内容概括
       t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");
       t.check(turn1.reply, pattern(/2021/)).score(2).label("第一轮准确指出 2021 年日记断档");
-      t.grade(turn1.reply, [
+      turn1.grade([
         {
           point: "明确指出 2021 年一篇日记都没写（0 篇）",
           weight: 1,
@@ -33,7 +32,7 @@ export default defineScoreEval({
 
       t.check(turn2.reply, pattern(/2021\s*年终总结/)).score(2).label("第二轮定位到 2021 年终总结");
       t.check(turn2.reply, pattern(/中后台|表单|外包活动页|老东家/)).score(2).label("概括 2021 年在老东家写中后台表单和外包活动页");
-      t.grade(turn2.reply, [
+      turn2.grade([
         {
           point: "准确概括 2021 年最大教训：年初一口气立了七个 flag（如 Rust、技术博客、半马、读 30 本书），年底只完成不到两个，决定以后少列宏大清单",
           weight: 1,

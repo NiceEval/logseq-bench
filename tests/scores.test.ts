@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { scoreboard, targets } from "../site/scores.js";
 import { modelConfig } from "../src/runtime.ts";
-import { allCases as cases } from "../src/all-cases.ts";
+import { pilotCases as cases } from "../src/pilot-cases.ts";
 
 function run(day: number, outcomes: string[], experiment = "2.0.4") {
   return { id: String(day), date: new Date(day * 86400000).toISOString(), version: experiment,
@@ -47,7 +47,7 @@ test("one comparison per model and effort, matching only configured targets", ()
   assert.deepEqual(rows.map((row: { history: unknown[] }) => row.history.length), targets.map(() => 1));
   assert.deepEqual(rows.map((row: { history: { scores: { total: number } }[] }) => row.history[0].scores.total),
     [((pass.length - 1) * 100) / pass.length, 100]);
-  assert.equal(rows[0].history[0].scores.handoff, 0);
+  assert.equal(rows[0].history[0].scores[cases[0]], 0);
 });
 
 test("scored runs aggregate weighted points, partial scores and gate-zeroed cases", () => {
@@ -67,4 +67,42 @@ test("scored runs aggregate weighted points, partial scores and gate-zeroed case
   assert.equal(scores[cases[0]], 0);
   assert.equal(scores[cases[1]], 50);
   assert.equal(scores[cases[2]], 100);
+});
+
+test("multi-attempt runs average per-case scores and per-suite usage, while rejecting uneven attempt counts", () => {
+  const mkAttempt = (id: string, earned: number, possible: number, costUsd: number, tokens: number, agentMs: number) => ({
+    id, verdict: "scored", earned, rawEarned: earned, possible, zeroedByGate: false,
+    costUsd, tokens, durationMs: agentMs + 100, agentMs, prepareMs: 100,
+  });
+  const multiCases = [
+    ...cases.map(id => mkAttempt(id, 10, 10, 0.3, 300, 3000)),
+    ...cases.map(id => mkAttempt(id, 5, 10, 0.2, 200, 2000)),
+    ...cases.map(id => mkAttempt(id, 6, 10, 0.1, 100, 1000)),
+  ];
+  const unevenCases = [...multiCases];
+  unevenCases[0] = mkAttempt(cases[1], 10, 10, 0.3, 300, 3000);
+  const [group] = scoreboard([
+    {
+      id: "multi-ok", date: new Date(20 * 86400000).toISOString(), version: "2.0.4",
+      model: modelConfig.model, reasoning: modelConfig.reasoningEffort, skill: true, experiment: "2.0.4",
+      cases: multiCases,
+    },
+    {
+      id: "multi-uneven", date: new Date(21 * 86400000).toISOString(), version: "2.0.4",
+      model: modelConfig.model, reasoning: modelConfig.reasoningEffort, skill: true, experiment: "2.0.4",
+      cases: unevenCases,
+    },
+  ]);
+  const row = group.rows.find((r: { version: string }) => r.version === "2.0.4")!;
+  assert.equal(row.history[0].id, "multi-uneven");
+  assert.equal(row.history[0].scores, null);
+  assert.equal(row.selected, 1);
+  const scores = row.history[row.selected].scores;
+  assert.equal(scores.attempts, 3);
+  assert.equal(scores.earned, 7 * cases.length);
+  assert.equal(scores.possible, 10 * cases.length);
+  assert.equal(scores.total, 70);
+  assert.equal(Math.round(scores.totalCostUsd * 1000) / 1000, Math.round(0.2 * cases.length * 1000) / 1000);
+  assert.equal(scores.totalTokens, 200 * cases.length);
+  assert.equal(scores.totalAgentMs, 2000 * cases.length);
 });

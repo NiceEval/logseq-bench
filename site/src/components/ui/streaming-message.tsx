@@ -41,8 +41,8 @@ export function StreamingMessage({ content, truncated }: {
   </article>;
 }
 
-// 用户题面：多轮题标注轮次，只展示与题库一致的已核实文本
-export function UserPrompt({ label, prompt }: { label: string; prompt?: string }) {
+// 用户指令：多轮题标注轮次，展示经统一脱敏的真实发送内容
+export function UserPrompt({ label, prompt }: { label: string; prompt?: string | null }) {
   return <>
     <header className="tool"><b>{label}</b>
       {prompt && <CopyAction content={prompt} label={t.copyMessage} />}</header>

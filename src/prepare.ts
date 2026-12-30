@@ -10,7 +10,7 @@ import { compactDatabase, current, keytarFiles, lui, nativeBundle, releaseFiles,
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const valid = (file: URL, digest: string) => existsSync(file) && sha256(readFileSync(file)) === digest;
 
-// Auto-flush live local LogseqBench edits in-place (preserving any symlink) before reading fixtureDigest.
+// Explicit opt-in only (--sync-local): never silently overwrite the checked-in fixture during dev/build/bench.
 function syncLocalGraph() {
   const localDir = resolve(homedir(), "logseq/graphs/LogseqBench");
   const cli = fileURLToPath(releaseFiles(current).cli);
@@ -46,32 +46,48 @@ function prepareCompactGraph() {
   const sourceDigest = sha256(readFileSync(source));
   if (existsSync(compact) && existsSync(stamp) && readFileSync(stamp, "utf8") === sourceDigest) return;
   const tmpDir = mkdtempSync("/tmp/logseq-bench-compact-");
+  const stopGraph = (graph: string) => {
+    try {
+      execFileSync(process.execPath, [
+        cli, "server", "stop", "--graph", graph, "--root-dir", tmpDir, "--output", "json",
+      ], { stdio: "ignore", timeout: 15_000 });
+    } catch {
+      // Ignore if worker was not started or already exited.
+    }
+  };
   try {
     mkdirSync(resolve(tmpDir, "graphs/Src"), { recursive: true });
     writeFileSync(resolve(tmpDir, "graphs/Src/db.sqlite"), readFileSync(source));
     const edn = resolve(tmpDir, "graph.edn");
+    const outSqlite = resolve(tmpDir, "out.sqlite");
     execFileSync(process.execPath, [
       cli, "graph", "export", "--type", "edn", "--file", edn,
       "--graph", "Src", "--root-dir", tmpDir, "--output", "json",
-    ], { stdio: "ignore", timeout: 30_000 });
+    ], { stdio: "ignore", timeout: 60_000 });
+    stopGraph("Src");
     execFileSync(process.execPath, [
       cli, "graph", "import", "--type", "edn", "--input", edn,
+      "--graph", "Out", "--root-dir", tmpDir, "--timeout-ms", "180000", "--output", "json",
+    ], { stdio: "ignore", timeout: 180_000 });
+    execFileSync(process.execPath, [
+      cli, "graph", "export", "--type", "sqlite", "--file", outSqlite,
       "--graph", "Out", "--root-dir", tmpDir, "--output", "json",
     ], { stdio: "ignore", timeout: 60_000 });
+    stopGraph("Out");
     mkdirSync(resolve(compact, ".."), { recursive: true });
-    writeFileSync(compact, readFileSync(resolve(tmpDir, "graphs/Out/db.sqlite")));
+    writeFileSync(compact, readFileSync(outSqlite));
     writeFileSync(stamp, sourceDigest);
     console.log("Compacted bench.sqlite -> .niceeval-runtime/bench-compact.sqlite");
   } finally {
+    stopGraph("Src");
+    stopGraph("Out");
     rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 
-// Releases publish only the checked-in fixture. Never import desktop edits or
-// prepare an unrelated sandbox upload during the site build.
-if (process.env.LOGSEQ_BENCH_RELEASE !== "1") {
+// Releases publish only the checked-in fixture. Local desktop sync requires explicit --sync-local.
+if (process.env.LOGSEQ_BENCH_RELEASE !== "1" && process.argv.includes("--sync-local")) {
   syncLocalGraph();
-  prepareCompactGraph();
 }
 
 const { graphFlags } = await import("./graph.ts");
@@ -169,6 +185,9 @@ if (process.argv.includes("--lui")) {
   for (const version of versions) {
     prepareRelease(version);
     prepareHost(version);
+  }
+  if (process.env.LOGSEQ_BENCH_RELEASE !== "1" && !process.argv.includes("--publish")) {
+    prepareCompactGraph();
   }
   if (needsPublish) {
     mkdirSync("/tmp/agent-runs/logseq-bench", { recursive: true });

@@ -17,8 +17,8 @@ type Summary = {
 };
 
 function Conversation({ message: m, label }: { message: Message; label: string }) {
-  if (m.role === "user") return <li className="message user"><UserPrompt label={label} prompt={m.prompt} /></li>;
-  const content = m.text ?? (m.terms?.length ? t.mentions(m.terms) : t.missingReply);
+  if (m.role === "user") return <li className="message user"><UserPrompt label={label} prompt={m.prompt ?? m.text} /></li>;
+  const content = m.text ?? t.missingReply;
   return <li className="message assistant">
     <StreamingMessage content={content} truncated={m.truncated} />
   </li>;

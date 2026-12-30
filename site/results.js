@@ -3,14 +3,12 @@ import { parseShellToolCall } from "niceeval/inspection";
 import { withInspectionReader } from "niceeval/inspection/host";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { allCases as cases } from "../src/all-cases.ts";
+import { pilotCases as cases, projectRoot as root } from "../src/pilot-cases.ts";
 import { graphFlags, readGraphFlags } from "../src/graph.ts";
 import { isLuiModelExperiment, luiModels } from "../src/lui-models.ts";
 import { lui, modelConfig, releases } from "../src/runtime.ts";
 
-// Astro's dev daemon runs in site/ and its static build bundles this module
-// into a temporary directory. Use the project root in both execution modes.
-export const root = existsSync(resolve("niceeval.config.ts")) ? resolve(".") : resolve("..");
+export { root };
 export const expectedSkill = () => true;
 const experiments = new Map([
   ...Object.keys(releases).map(v => ["versions/" + v, v]),
@@ -21,7 +19,10 @@ const experiments = new Map([
   ["lui", "lui"],
 ]);
 
-export const readerOptions = { cwd: root, redaction: { envFile: ".env", includeProcessEnv: true } };
+export const readerOptions = {
+  cwd: root,
+  redaction: { envFile: ".env", includeProcessEnv: true, placeholder: "[REDACTED]" },
+};
 export const hasRecord = () => existsSync(resolve(root, ".niceeval/record-4.sqlite"));
 
 let fixture;

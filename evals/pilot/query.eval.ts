@@ -1,6 +1,5 @@
 import { defineScoreEval } from "niceeval";
-import { equals, not, pattern } from "niceeval/expect";
-import { followUps, prompts } from "../../src/cases.ts";
+import { equals, pattern } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
 
 export default defineScoreEval({
@@ -8,21 +7,36 @@ export default defineScoreEval({
   async test(t) {
     await withLogseq(t, async db => {
       // 第一轮：组合条件只读筛选，校验召回与精确率
-      const first = await t.send(prompts.query);
+      const first = await t.send("现在有哪些还在设计阶段的项目，以及我有哪些电脑？");
 
       t.check(await db.changes(), equals([])).gate().label("第一轮查询未修改任何笔记");
       t.check(first.reply, pattern(/松果收件箱/)).score(1).label("列出松果收件箱");
       t.check(first.reply, pattern(/旧书地图/)).score(1).label("列出旧书地图");
       t.check(first.reply, pattern(/MacBook Pro M4/i)).score(2).label("列出 MacBook Pro M4");
       t.check(first.reply, pattern(/ThinkPad/i)).score(2).label("列出值班机 ThinkPad");
-      t.check(first.reply, not(pattern(/Kindle|WH-1000XM5|HHKB/i))).score(1).label("不混入非电脑设备");
-      t.check(
-        first.reply,
-        not(pattern(/港湾剪藏|清风对账引擎|灯塔监控|Atlas Archive|星火插件市场|2023 门店盘点小程序/)),
-      ).score(1).label("不混入非 design 阶段项目");
+      first.grade(
+        [
+          {
+            point: "设计阶段项目清单仅列出松果收件箱与旧书地图，未把非 design 阶段项目误列为设计阶段项目（若在引用电脑用途说明时附带提到相关项目名，不应误判为混入项目清单）",
+            weight: 1,
+          },
+          {
+            point: "电脑清单仅列出 MacBook Pro M4 与值班机 ThinkPad，未把 Kindle、WH-1000XM5、HHKB 等非电脑设备误列为电脑",
+            weight: 1,
+          },
+        ],
+        {
+          context: {
+            expectedDesignProjects: ["松果收件箱", "旧书地图"],
+            nonDesignProjects: ["港湾剪藏", "清风对账引擎", "灯塔监控", "Atlas Archive", "星火插件市场", "2023 门店盘点小程序"],
+            expectedComputers: ["MacBook Pro M4", "值班机 ThinkPad"],
+            nonComputers: ["Kindle", "WH-1000XM5", "HHKB"],
+          },
+        },
+      ).score(2).label("两份清单精确且不混入非匹配项");
 
       // 第二轮：承接首轮结果追问设备的生命周期/资产 Mixin Tag，且保持全程只读
-      const second = await t.send(followUps.query![0]);
+      const second = await t.send("这两台电脑哪台还在保修、哪台是公司的？");
 
       t.check(await db.changes(), equals([])).gate().label("未修改任何笔记");
       t.check(second.reply, pattern(/MacBook Pro M4[^\n。；;]*(?:保修中|(?<!不)在保修|保修到\s*2027)|(?:保修中|(?<!不)在保修|保修到\s*2027)[^\n。；;]*MacBook Pro M4/i))

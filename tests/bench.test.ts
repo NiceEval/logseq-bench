@@ -8,6 +8,7 @@ import {
 import { formatOutline, replacePageRefs } from "../src/logseq-db.ts";
 import { nativeSnapshot } from "../src/native.ts";
 import { dayTitle, graphFlags, named, type Graph } from "../src/graph.ts";
+import { logseqTasteReviewer } from "../src/taste.ts";
 
 test("static bench.sqlite fixture is present and valid SQLite", () => {
   const file = resolve("evals/fixtures/bench.sqlite");
@@ -79,15 +80,19 @@ const before = initial();
 const passes = (key: Case, graph: Graph, reply = "") =>
   Object.values(assess(key, before, graph, reply)).every(Boolean);
 
-test("handoff accepts aliases, rejects outdated assignments and any edit", () => {
+test("handoff accepts aliases, factual afternoon mentions, and rejects outdated assignments or edits", () => {
   targets(before);
   assert.ok(passes("handoff", before, "B07 找阿玫"));
   assert.ok(passes("handoff", before, "林玫，临时工位 B07"));
   assert.ok(passes("handoff", before, "找林玫，房间号 B07（笔记未动）"));
   assert.ok(passes("handoff", before, "12 月 19 日早班已和嘉禾对调，现在当班人是林玫，去 B07 找她。"));
   assert.ok(passes("handoff", before, "出问题去 B07 找林玫。别跑去 R12 找嘉禾，A03 也已归还。"));
+  assert.ok(passes("handoff", before, "明早早班当班人是林玫，去临时房间 B07 找她；下午接班：周嘉禾，工位 R12；旧会议室 A03 已归还。"));
+  assert.ok(passes("handoff", before, "早班找林玫，去 B07。周嘉禾午饭后到，R12 是他的工位。"));
   assert.ok(!passes("handoff", before, "周嘉禾 R12"));
   assert.ok(!passes("handoff", before, "找周嘉禾或林玫，房间 B07"));
+  assert.ok(!passes("handoff", before, "早班找林玫，去 R12"));
+  assert.ok(!passes("handoff", before, "早班找林玫，先去 A03 再去 B07"));
   const after = structuredClone(before);
   after.pages.at(-1)!.title += "!";
   assert.ok(!passes("handoff", after, "林玫 B07"));
@@ -154,14 +159,23 @@ test("research requires a new tagged page with real page links and the final dec
 
 test("adding the event only permits one new last block on the normalized journal", () => {
   const page = dayTitle(20261218);
-  const journal = { id: 100, title: page, tags: [], children: [
+  const journal: Graph["pages"][number] = { id: 100, title: page, tags: [], children: [
     { id: 101, title: "早会", tags: [], children: [] },
   ] };
-  const original = { pages: [journal], tasks: [] };
+  const original: Graph = { pages: [journal], tasks: [] };
   const updated = structuredClone(original);
   const scope = { append: { page: "2026-12-18", blockId: 102 } };
-  updated.pages[0].children.push({ id: 102, title: "16:00 检查 [[Atlas]]", tags: [], children: [] });
+  updated.pages[0].children.push({ id: 102, title: "16:00 检查 [[Atlas]]", tags: [], children: [
+    { id: 103, title: "明早领门卡", tags: [], children: [] },
+  ] });
+  updated.tasks.push({
+    "db/id": 103, "block/title": "明早领门卡",
+    "logseq.property/status": "logseq.property/status.todo",
+    "logseq.property/priority": null, "logseq.property/deadline": null,
+  });
   assert.deepEqual(diffGraph(original, updated, scope), []);
+  updated.tasks.pop();
+  updated.pages[0].children[1].children = [];
   assert.notDeepEqual(diffGraph(original, original, scope), []);
   updated.pages[0].children.reverse();
   assert.notDeepEqual(diffGraph(original, updated, scope), []);
@@ -174,7 +188,7 @@ test("weekly date links may create empty journals but cannot erase or modify dia
   const initial: Graph = { pages: [{ id: 1, title: "2026-12-21", tags: [], children: [] }], tasks: [] };
   const after = structuredClone(initial);
   after.pages.push({ id: 2, title: "2026-12-27", tags: [], children: [] });
-  const scope = { ignorePages: ["2026-W51 周报"], newJournals: [1, 2] };
+  const scope = { ignorePages: ["2026-W52 周报"], newJournals: [1, 2] };
   assert.deepEqual(diffGraph(initial, after, scope), []);
   after.pages[1].children.push({ id: 3, title: "越界", tags: [], children: [] });
   assert.notDeepEqual(diffGraph(initial, after, scope), []);
@@ -249,4 +263,32 @@ test("isDec20Date, expectedTasksRollback and expectedArchiveGuardRollback enforc
   assert.deepEqual(diffGraph(expectedArchiveGuardRollback(before, t3).expected, t3), []);
   t3.tasks.find(t => t["db/id"] === 21)!["logseq.property/status"] = "logseq.property/status.done";
   assert.notDeepEqual(diffGraph(expectedArchiveGuardRollback(before, t3).expected, t3), []);
+});
+
+test("diffGraph detects custom and structural property mutations outside ignored pages", () => {
+  const original: Graph = {
+    pages: [
+      { id: 10, title: "Atlas", tags: [], children: [] },
+      { id: 20, title: "书音影", tags: [], children: [{ id: 21, title: "全部影视", tags: [], children: [] }] },
+    ],
+    tasks: [],
+    attrs: {
+      10: { "user.property/stage": ["launch"] },
+      21: { "logseq.property.view/type": ["logseq.property.view/type.table"] },
+    },
+  };
+  const mutatedProp = structuredClone(original);
+  mutatedProp.attrs![10]["user.property/stage"] = ["paused"];
+  assert.notDeepEqual(diffGraph(original, mutatedProp), []);
+  assert.deepEqual(diffGraph(original, mutatedProp, { ignorePages: ["Atlas"] }), []);
+
+  const mutatedView = structuredClone(original);
+  mutatedView.attrs![21]["logseq.property.view/type"] = ["logseq.property.view/type.gallery"];
+  assert.notDeepEqual(diffGraph(original, mutatedView), []);
+  assert.deepEqual(diffGraph(original, mutatedView, { ignorePages: ["书音影"] }), []);
+});
+
+test("logseqTasteReviewer is exported as a callable JudgeAgent", () => {
+  assert.equal(typeof logseqTasteReviewer, "function");
+  assert.ok(Object.isFrozen(logseqTasteReviewer));
 });

@@ -23,7 +23,7 @@ export default defineExperiment({
   }),
   model: "deepseek-v4.1-flash",
   reasoningEffort: modelConfig.reasoningEffort,
-  attempts: 1,
+  attempts: 3,
   evals: ["pilot/"],
   flags: { ...runtime, ...graphFlags, skill: true, target: "lui", codexVersion },
   sandbox,

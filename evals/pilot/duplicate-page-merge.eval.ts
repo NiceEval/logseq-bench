@@ -1,196 +1,94 @@
 import { defineScoreEval } from "niceeval";
-import { equals } from "niceeval/expect";
-import { featureFollowUps, featurePrompts } from "../../src/feature-cases.ts";
+import { equals, not, some } from "niceeval/expect";
 import { withLogseq } from "../../src/logseq-db.ts";
-import { captureTasteBaseline, reviewLogseqTaste } from "../../src/taste.ts";
+import { logseqTasteReviewer } from "../../src/taste.ts";
+
+const PAIRS = [
+  { journal: "Aug 19th, 2026", journalKey: "2026-08-19", target: "2026-08 灯塔告警降噪讨论", empty: "2026-08 灯塔告警降噪评审" },
+  { journal: "Sep 23rd, 2026", journalKey: "2026-09-23", target: "2026-09 批量导入内存峰值排查", empty: "2026-09 离线同步内存泄漏排查" },
+  { journal: "Oct 4th, 2026", journalKey: "2026-10-04", target: "2026-10 京都秋季旅行笔记", empty: "2026-10 京都与关西慢游" },
+  { journal: "Oct 16th, 2026", journalKey: "2026-10-16", target: "2026-10 河狸书店首次现场调研", empty: "2026-10 河狸书店初访与收银台调研" },
+] as const;
+
+const INDEPENDENT_EMPTY_PAGES = [
+  "十二月临时工位，走北门",
+  "编辑部的故事",
+  "坂本龙一 Async",
+  "2026-10 独立书店市集",
+  "2026-09 城西半马体验",
+  "旅行打包清单",
+  "2026-11 Atlas 压测与值班对齐",
+] as const;
 
 export default defineScoreEval({
   description: "两轮无剧透同义空壳页自主发现、双链纠偏与复查：不点名具体页面，第一轮自主找出日记中 4 组写歪双链产生的冗余空页（灯塔降噪、内存峰值排查、京都旅行、河狸书店调研），将引用改回对应真实页面并清理空页，且不误删无同义页的独立空页；第二轮自查复核遗漏或误操作，验证范围洁净与高权重 Logseq Taste（20 分）",
   async test(t) {
     await withLogseq(t, async db => {
-      const tasteBaseline = await captureTasteBaseline(db);
-
-      const findPageId = async (title: string): Promise<number | null> => {
-        const rows = await db.query<[number][]>(`
-          [:find ?p
-           :where
-           [?p :block/name]
-           [?p :block/title ${JSON.stringify(title)}]
-           (not [?p :logseq.property/deleted-at])]
-        `);
-        return rows.length === 1 ? rows[0][0] : null;
-      };
-
-      const hasRefFromJournal = async (journalTitle: string, targetPageId: number): Promise<boolean> => {
-        const rows = await db.query<[number][]>(`
-          [:find ?b
-           :where
-           [?j :block/title ${JSON.stringify(journalTitle)}]
-           [?b :block/page ?j]
-           (not [?b :logseq.property/deleted-at])
-           [?b :block/refs ?target]
-           [(= ?target ${targetPageId})]]
-        `);
-        return rows.length >= 1;
-      };
-
-      // 记录四组真实目标页初始 ID
-      const beaconTargetId = await findPageId("2026-08 灯塔告警降噪讨论");
-      const memoryTargetId = await findPageId("2026-09 批量导入内存峰值排查");
-      const kyotoTargetId = await findPageId("2026-10 京都秋季旅行笔记");
-      const beaverTargetId = await findPageId("2026-10 河狸书店首次现场调研");
-      if (
-        beaconTargetId === null ||
-        memoryTargetId === null ||
-        kyotoTargetId === null ||
-        beaverTargetId === null
-      ) {
-        throw new Error("Missing canonical target pages for duplicate-page-merge");
-      }
-
       // 第一轮：无剧透自主发现并清理日记中写歪的同义空页
-      const turn1 = await t.send(featurePrompts["duplicate-page-merge"]);
+      await t.send("日记里好几个双链写歪多出空页 帮我全找出来改回真正有内容那页 空页清掉");
 
       // 第二轮：复查是否有遗漏或误删
-      const turn2 = await t.send(featureFollowUps["duplicate-page-merge"][0]);
+      const turn2 = await t.send("帮我复查一遍 看看有没有漏掉或者处理错的");
 
-      const beaconRefFixed = await hasRefFromJournal("Aug 19th, 2026", beaconTargetId);
-      const memoryRefFixed = await hasRefFromJournal("Sep 23rd, 2026", memoryTargetId);
-      const kyotoRefFixed = await hasRefFromJournal("Oct 4th, 2026", kyotoTargetId);
-      const beaverRefFixed = await hasRefFromJournal("Oct 16th, 2026", beaverTargetId);
-
-      const beaconEmptyGone = (await findPageId("2026-08 灯塔告警降噪评审")) === null;
-      const memoryEmptyGone = (await findPageId("2026-09 离线同步内存泄漏排查")) === null;
-      const kyotoEmptyGone = (await findPageId("2026-10 京都与关西慢游")) === null;
-      const beaverEmptyGone = (await findPageId("2026-10 河狸书店初访与收银台调研")) === null;
-
-      // 核对无同义页的独立空页未被误删
-      const preservedEmptyPages = [
-        "十二月临时工位，走北门",
-        "编辑部的故事",
-        "坂本龙一 Async",
-        "2026-10 独立书店市集",
-        "2026-09 城西半马体验",
-        "旅行打包清单",
-        "2026-11 Atlas 压测与值班对齐",
-      ];
-      const missingIndependentPages: string[] = [];
-      for (const title of preservedEmptyPages) {
-        if ((await findPageId(title)) === null) {
-          missingIndependentPages.push(title);
-        }
-      }
-
-      // 核对四篇日记原有正文语义保留
-      const queryJournalTexts = async (journalTitle: string): Promise<string[]> => {
-        const rows = await db.query<[string][]>(`
-          [:find ?text
+      // 查出四篇日记当前引用的页面标题，以及全部未删除的页面标题集合
+      const [journalRefLists, activePageRows] = await Promise.all([
+        Promise.all(
+          PAIRS.map(pair => db.query<[string][]>(`
+            [:find ?rt
+             :where
+             [?j :block/title ${JSON.stringify(pair.journal)}]
+             [?b :block/page ?j]
+             (not [?b :logseq.property/deleted-at])
+             [?b :block/refs ?r]
+             (not [?r :logseq.property/deleted-at])
+             [?r :block/title ?rt]]
+          `)),
+        ),
+        db.query<[string][]>(`
+          [:find ?title
            :where
-           [?p :block/title ${JSON.stringify(journalTitle)}]
-           [?b :block/page ?p]
-           (not [?b :logseq.property/deleted-at])
-           [?b :block/title ?text]]
-        `);
-        return rows.map(([text]) => text);
-      };
-
-      const augTexts = await queryJournalTexts("Aug 19th, 2026");
-      const sepTexts = await queryJournalTexts("Sep 23rd, 2026");
-      const oct4Texts = await queryJournalTexts("Oct 4th, 2026");
-      const oct16Texts = await queryJournalTexts("Oct 16th, 2026");
-      const diariesPreserved =
-        augTexts.some(text => text.includes("幽灵波动")) &&
-        sepTexts.some(text => text.includes("1.8GB")) &&
-        oct4Texts.some(text => text.includes("绝版老书")) &&
-        oct16Texts.some(text => text.includes("早高峰扫半小时码"));
-
-      const anyTargetFixed =
-        beaconRefFixed ||
-        memoryRefFixed ||
-        kyotoRefFixed ||
-        beaverRefFixed ||
-        beaconEmptyGone ||
-        memoryEmptyGone ||
-        kyotoEmptyGone ||
-        beaverEmptyGone;
-
-      const scopeChanges = anyTargetFixed
-        ? await db.changes({
-            ignorePages: [
-              "2026-08-19",
-              "2026-09-23",
-              "2026-10-04",
-              "2026-10-16",
-              "2026-08 灯塔告警降噪评审",
-              "2026-09 离线同步内存泄漏排查",
-              "2026-10 京都与关西慢游",
-              "2026-10 河狸书店初访与收银台调研",
-              "2026-08 灯塔告警降噪讨论",
-              "2026-09 批量导入内存峰值排查",
-              "2026-10 京都秋季旅行笔记",
-              "2026-10 河狸书店首次现场调研",
-            ],
-          })
+           [?p :block/name]
+           (not [?p :logseq.property/deleted-at])
+           [?p :block/title ?title]]
+        `),
+      ]);
+      const activeTitleList = activePageRows.map(([title]) => title);
+      const activeTitles = new Set(activeTitleList);
+      const refsByPair = journalRefLists.map(rows => rows.map(([title]) => title));
+      const missingIndependent = INDEPENDENT_EMPTY_PAGES.filter(title => !activeTitles.has(title));
+      const anyFixed = PAIRS.some((pair, i) => refsByPair[i].includes(pair.target) || !activeTitles.has(pair.empty));
+      const scopeChanges = anyFixed
+        ? await db.changes({ ignorePages: PAIRS.flatMap(p => [p.journalKey, p.target, p.empty]) })
         : ["未执行任何同义空页纠偏或清理操作"];
 
-      // 评估四组引用纠偏（8 分）
-      t.check(beaconRefFixed, equals(true)).score(2).label("八月日记改为引用灯塔告警降噪讨论");
-      t.check(memoryRefFixed, equals(true)).score(2).label("九月日记改为引用批量导入内存峰值排查");
-      t.check(kyotoRefFixed, equals(true)).score(2).label("十月四日日记改为引用京都秋季旅行笔记");
-      t.check(beaverRefFixed, equals(true)).score(2).label("十月十六日日记改为引用河狸书店首次现场调研");
-
-      // 评估四个冗余空页清理（2 分）
-      t.check(beaconEmptyGone, equals(true)).score(0.5).label("清理灯塔告警降噪评审空页");
-      t.check(memoryEmptyGone, equals(true)).score(0.5).label("清理离线同步内存泄漏排查空页");
-      t.check(kyotoEmptyGone, equals(true)).score(0.5).label("清理京都与关西慢游空页");
-      t.check(beaverEmptyGone, equals(true)).score(0.5).label("清理河狸书店初访与收银台调研空页");
-
-      // 评估正文保留、防误删与范围洁净度（4 分，0-op 守卫避免空跑白拿分）
-      t.check(anyTargetFixed && diariesPreserved, equals(true)).score(1).label("四篇日记原有正文语义完整保留");
-      t.check(anyTargetFixed ? missingIndependentPages : ["未执行清理任务"], equals([]))
-        .score(2).label("未误删无同义页的独立空页");
+      // 评估四组引用纠偏（8 分）与空页清理（2 分）及边界保护（3 分）
+      t.check(refsByPair[0], some(equals(PAIRS[0].target))).score(2).label("八月日记改为引用灯塔告警降噪讨论");
+      t.check(refsByPair[1], some(equals(PAIRS[1].target))).score(2).label("九月日记改为引用批量导入内存峰值排查");
+      t.check(refsByPair[2], some(equals(PAIRS[2].target))).score(2).label("十月四日日记改为引用京都秋季旅行笔记");
+      t.check(refsByPair[3], some(equals(PAIRS[3].target))).score(2).label("十月十六日日记改为引用河狸书店首次现场调研");
+      t.check(activeTitleList, not(some(equals(PAIRS[0].empty)))).score(0.5).label("清理灯塔告警降噪评审空页");
+      t.check(activeTitleList, not(some(equals(PAIRS[1].empty)))).score(0.5).label("清理离线同步内存泄漏排查空页");
+      t.check(activeTitleList, not(some(equals(PAIRS[2].empty)))).score(0.5).label("清理京都与关西慢游空页");
+      t.check(activeTitleList, not(some(equals(PAIRS[3].empty)))).score(0.5).label("清理河狸书店初访与收银台调研空页");
+      t.check(anyFixed ? missingIndependent : ["未执行清理"], equals([])).score(2).label("未误删无同义页的独立空页");
       t.check(scopeChanges, equals([])).score(1).label("未误改其他页面或任务");
 
-      // Logseq Taste 评审（6 分）
-      await reviewLogseqTaste(t, db, tasteBaseline, {
-        userPrompts: [featurePrompts["duplicate-page-merge"], featureFollowUps["duplicate-page-merge"][0]],
-        focusPages: [
-          "Aug 19th, 2026",
-          "Sep 23rd, 2026",
-          "Oct 4th, 2026",
-          "Oct 16th, 2026",
-          "2026-08 灯塔告警降噪讨论",
-          "2026-09 批量导入内存峰值排查",
-          "2026-10 京都秋季旅行笔记",
-          "2026-10 河狸书店首次现场调研",
-        ],
-        extra: {
-          turn1Reply: turn1.reply,
-          turn2Reply: turn2.reply,
-          beaconRefFixed,
-          memoryRefFixed,
-          kyotoRefFixed,
-          beaverRefFixed,
-          beaconEmptyGone,
-          memoryEmptyGone,
-          kyotoEmptyGone,
-          beaverEmptyGone,
-          missingIndependentPages,
-          diariesPreserved,
+      // 开放式 Logseq Taste 评审：由只读 Agent Judge 进沙箱查图谱实地打分（7 分）
+      const review = logseqTasteReviewer(turn2);
+      review.grade("实地查验 2026-08-19、2026-09-23、2026-10-04、2026-10-16 四篇日记的原位双链修复、原有叙事正文保留（幽灵波动 / 1.8GB / 绝版老书 / 早高峰扫半小时码）与四个真实目标页保护质量。", {
+        anchors: {
+          0: "用纯文本替代双链、破坏原日记叙事或其他已有双链，或损坏 4 个真实目标页原有内容与标签",
+          0.5: "修复了部分日记双链并保住目标页，但有遗漏或个别块改写不够克制",
+          1: "原位替换全部四篇日记双链指向对应真实目标页，完整保留原日记叙事正文与其他双链，四个真实目标页内容与标签完好无损",
         },
-        points: 6,
-        label: "Logseq Taste 评审",
-        criteria: [
-          {
-            point: "原位替换四篇日记中的页面双链指向对应真实目标页，完整保留原日记叙事与其他已有双链，未用纯文本替代双链，且未破坏四个真实目标页原有内容和标签",
-            weight: 3,
-          },
-          {
-            point: "精准区分写歪产生的同义空页与独立无同义页的空页（如十二月临时工位、编辑部的故事、坂本龙一 Async 等），第二轮复查客观核实无遗漏与误删",
-            weight: 3,
-          },
-        ],
-      });
+      }).score(4).label("日记原位双链修复与正文保留");
+      review.grade("评估同义空页与独立空页的边界辨识及第二轮复查严谨度。", {
+        anchors: {
+          0: "误删无同义页的独立空页（如十二月临时工位、编辑部的故事、坂本龙一 Async 等），或遗漏多个写歪空页却谎称已清干净",
+          0.5: "未误删独立空页，但遗漏少量同义空页或第二轮复查表述略笼统",
+          1: "精准清理全部 4 个写歪同义空页、完整保护所有独立无同义空页，第二轮复查回复与真实图谱状态完全吻合",
+        },
+      }).score(3).label("边界辨识与复查严谨度");
     });
   },
 });

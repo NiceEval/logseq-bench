@@ -23,7 +23,7 @@ test("timing reads complete detail and keeps a nested request without leaking it
       };
     },
   };
-  const { spans } = await loadDetail(reader, "handoff", "@test");
+  const { spans } = await loadDetail(reader, "@test");
   assert.equal(requested?.locator, "@test");
   assert.equal(requested?.options.maxTimingActivities, Number.MAX_SAFE_INTEGER);
   assert.equal(spans[1].parent, 0);
@@ -45,7 +45,7 @@ test("incomplete timing detail is not silently published", async () => {
       timing: { totalActivityCount: 3, activities: [] },
     }),
   };
-  await assert.rejects(loadDetail(reader, "handoff", "@test"), /pagination/);
+  await assert.rejects(loadDetail(reader, "@test"), /pagination/);
 });
 
 test("parallel Codex turns count once, with no duplicate parent time", () => {

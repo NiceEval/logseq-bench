@@ -75,6 +75,137 @@ type Block = {
   children: Block[];
 };
 
+export type EntityAttrs = Record<string, string[]>;
+
+const STRUCTURAL_ATTR_SPECS: readonly (readonly [string, readonly string[]])[] = [
+  ["block/alias", ["block/alias", ":block/alias", "alias"]],
+  ["block/link", ["block/link", ":block/link", "link"]],
+  ["logseq.property/assignee", ["logseq.property/assignee", ":logseq.property/assignee"]],
+  ["logseq.property/template-applied-to", ["logseq.property/template-applied-to", ":logseq.property/template-applied-to"]],
+  ["logseq.property.repeat/repeated?", ["logseq.property.repeat/repeated?", ":logseq.property.repeat/repeated?"]],
+  ["logseq.property.repeat/recur-unit", ["logseq.property.repeat/recur-unit", ":logseq.property.repeat/recur-unit"]],
+  ["logseq.property.repeat/recur-frequency", ["logseq.property.repeat/recur-frequency", ":logseq.property.repeat/recur-frequency"]],
+  ["logseq.property.view/type", ["logseq.property.view/type", ":logseq.property.view/type"]],
+  ["logseq.property.view/gallery-asset-property", ["logseq.property.view/gallery-asset-property", ":logseq.property.view/gallery-asset-property"]],
+  ["logseq.property.view/group-by-property", ["logseq.property.view/group-by-property", ":logseq.property.view/group-by-property"]],
+  ["logseq.property.table/sorting", ["logseq.property.table/sorting", ":logseq.property.table/sorting"]],
+  ["logseq.property.class/extends", ["logseq.property.class/extends", ":logseq.property.class/extends"]],
+  ["logseq.property.class/properties", ["logseq.property.class/properties", ":logseq.property.class/properties"]],
+  ["logseq.property/classes", ["logseq.property/classes", ":logseq.property/classes"]],
+  ["logseq.property/ui-position", ["logseq.property/ui-position", ":logseq.property/ui-position"]],
+  ["block/closed-value-property", ["block/closed-value-property", ":block/closed-value-property", "closed-value-property"]],
+];
+
+export const SNAPSHOT_PULL_SPEC = `[:db/id :block/title :block/uuid :block/journal-day :block/order :block/parent :block/tags
+  {:logseq.property/status [:db/ident]} {:logseq.property/priority [:db/ident]}
+  :logseq.property/scheduled :logseq.property/deadline
+  :block/alias :block/link :logseq.property/assignee :logseq.property/template-applied-to
+  :logseq.property.repeat/repeated? {:logseq.property.repeat/recur-unit [:db/ident]}
+  {:logseq.property.repeat/recur-frequency [:logseq.property/value]}
+  {:logseq.property.view/type [:db/ident]}
+  {:logseq.property.view/gallery-asset-property [:db/ident]}
+  {:logseq.property.view/group-by-property [:db/ident]}
+  :logseq.property.table/sorting
+  :logseq.property.class/extends :logseq.property.class/properties
+  :logseq.property/classes :logseq.property/ui-position
+  :block/closed-value-property]`;
+
+export const USER_PROPS_QUERY = `[:find ?e ?attr ?v
+  :where
+  [?prop :block/tags :logseq.class/Property]
+  (not [?prop :logseq.property/built-in? true])
+  (not [?prop :logseq.property/deleted-at])
+  [?prop :db/ident ?attr]
+  [?e ?attr ?v]
+  (not [?e :logseq.property/deleted-at])]`;
+
+function normKw(value: unknown): string {
+  return String(value ?? "").replace(/^:/, "");
+}
+
+function serializeAttrItem(val: unknown): string {
+  if (val == null) return "";
+  if (typeof val === "string") return val.replace(/^:/, "");
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (Array.isArray(val)) return JSON.stringify(val.map(serializeAttrItem));
+  if (typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    const ident = obj["db/ident"] ?? obj[":db/ident"] ?? obj["ident"];
+    if (typeof ident === "string") return normKw(ident);
+    const numVal = obj["logseq.property/value"] ?? obj[":logseq.property/value"] ?? obj["value"];
+    if (numVal !== undefined) return String(numVal);
+    const dbId = obj["db/id"] ?? obj[":db/id"] ?? obj["id"];
+    if (typeof dbId === "number") return "#" + dbId;
+    const keys = Object.keys(obj).sort();
+    return "{" + keys.map(k => normKw(k) + ":" + serializeAttrItem(obj[k])).join(",") + "}";
+  }
+  return String(val);
+}
+
+function addAttrValues(target: Record<number, EntityAttrs>, entityId: number, attrName: string, rawVal: unknown) {
+  if (rawVal === undefined || rawVal === null) return;
+  const items = Array.isArray(rawVal) && attrName !== "logseq.property.table/sorting"
+    ? rawVal.map(serializeAttrItem).filter(Boolean)
+    : [serializeAttrItem(rawVal)].filter(Boolean);
+  if (items.length === 0) return;
+  const bucket = (target[entityId] ??= {});
+  const merged = new Set([...(bucket[attrName] ?? []), ...items]);
+  bucket[attrName] = [...merged].sort();
+}
+
+export function collectEntityAttrs(
+  rawEntities: readonly Record<string, unknown>[],
+  userPropRows: readonly [number, unknown, unknown][] = [],
+): Record<number, EntityAttrs> {
+  const attrs: Record<number, EntityAttrs> = {};
+  const knownIds = new Set<number>();
+  for (const row of rawEntities) {
+    const id = Number(row["db/id"] ?? row["id"]);
+    if (!Number.isFinite(id)) continue;
+    knownIds.add(id);
+    for (const [canonical, keys] of STRUCTURAL_ATTR_SPECS) {
+      for (const key of keys) {
+        if (row[key] !== undefined) {
+          addAttrValues(attrs, id, canonical, row[key]);
+          break;
+        }
+      }
+    }
+  }
+  for (const [entityId, rawAttr, rawVal] of userPropRows) {
+    if (!knownIds.has(entityId)) continue;
+    addAttrValues(attrs, entityId, normKw(rawAttr), rawVal);
+  }
+  return attrs;
+}
+
+export function extractTasksFromRows(rows: readonly Record<string, unknown>[]) {
+  type Task = Record<string, string | number | null>;
+  const tasks: Task[] = [];
+  for (const row of rows) {
+    const rawStatus = (row["logseq.property/status"] ?? row[":logseq.property/status"]) as Record<string, unknown> | undefined;
+    const statusIdent = rawStatus?.["db/ident"] ?? rawStatus?.[":db/ident"] ?? rawStatus?.["ident"];
+    if (typeof statusIdent !== "string") continue;
+    const rawPriority = (row["logseq.property/priority"] ?? row[":logseq.property/priority"]) as Record<string, unknown> | undefined;
+    const priorityIdent = rawPriority?.["db/ident"] ?? rawPriority?.[":db/ident"] ?? rawPriority?.["ident"];
+    const id = Number(row["db/id"] ?? row["id"]);
+    const title = String(row["block/title"] ?? row["title"] ?? "");
+    const uuid = String(row["block/uuid"] ?? row["uuid"] ?? "");
+    const scheduled = (row["logseq.property/scheduled"] ?? row[":logseq.property/scheduled"] ?? null) as number | null;
+    const deadline = (row["logseq.property/deadline"] ?? row[":logseq.property/deadline"] ?? null) as number | null;
+    tasks.push({
+      "db/id": id,
+      "block/title": title,
+      uuid,
+      "logseq.property/status": normKw(statusIdent),
+      "logseq.property/priority": typeof priorityIdent === "string" ? normKw(priorityIdent) : null,
+      "logseq.property/scheduled": typeof scheduled === "number" ? scheduled : null,
+      "logseq.property/deadline": typeof deadline === "number" ? deadline : null,
+    });
+  }
+  return tasks.sort((a, b) => Number(a["db/id"]) - Number(b["db/id"]));
+}
+
 export async function loadGraph(run: Run, path = "/data/home/personal.sqlite") {
   await run("graph", "import", "--type", "sqlite", "--input", path, "--timeout-ms", "120000");
 }
@@ -109,33 +240,37 @@ export function pageTrees(roots: TreeNode[], rows: TreeNode[]): Block[] {
   return roots.sort((a, b) => a.id - b.id).map(block);
 }
 
-type Row = {
+type Row = Record<string, unknown> & {
   "db/id": number; "block/title": string; "block/order": string; "block/uuid": string; "block/journal-day"?: number;
   "block/parent"?: { "db/id": number }; "block/tags"?: { "db/id": number }[];
 };
 
-export async function snapshot(run: Run) {
+export async function snapshot(run: Run): Promise<Graph> {
   const query = async (where: string) => {
     const { result } = await run<{ result: [Row][] }>("query", "--query",
-      `[:find (pull ?e [:db/id :block/title :block/uuid :block/journal-day :block/order :block/parent :block/tags])
-        :where [?p :block/name] (not [?p :logseq.property/built-in? true]) ${where}]`);
-    return result.map(([r]) => ({
-      journal: r["block/journal-day"], id: r["db/id"], title: r["block/title"], uuid: r["block/uuid"], order: r["block/order"],
-      parent: r["block/parent"] && { id: r["block/parent"]["db/id"] },
-      tags: r["block/tags"]?.map(t => ({ id: t["db/id"] })),
-    }));
+      `[:find (pull ?e ${SNAPSHOT_PULL_SPEC})
+        :where [?p :block/name] (not [?p :logseq.property/built-in? true]) (not [?p :logseq.property/deleted-at]) ${where} (not [?e :logseq.property/deleted-at])]`);
+    return result.map(([r]) => r);
   };
-  const roots = await query("[(identity ?p) ?e]");
-  const rows = await query("[?e :block/page ?p]");
-  const pages = pageTrees(roots, rows);
-  type Task = Record<string, string | number | null>;
-  const { items: tasks } = await run<{ items: Task[] }>(
-    "list", "task", "--fields", "id,title,status,priority,scheduled,deadline",
-    "--sort", "id", "--limit", "10000");
-  return { pages, tasks };
+  const toTree = (r: Row): TreeNode => ({
+    journal: r["block/journal-day"], id: r["db/id"], title: r["block/title"], uuid: r["block/uuid"], order: r["block/order"],
+    parent: r["block/parent"] && { id: r["block/parent"]["db/id"] },
+    tags: r["block/tags"]?.map(t => ({ id: t["db/id"] })),
+  });
+  const rawRoots = await query("[(identity ?p) ?e]");
+  const rawRows = await query("[?e :block/page ?p]");
+  const { result: userPropRows } = await run<{ result: [number, unknown, unknown][] }>("query", "--query", USER_PROPS_QUERY);
+  const pages = pageTrees(rawRoots.map(toTree), rawRows.map(toTree));
+  const tasks = extractTasksFromRows(rawRows);
+  const attrs = collectEntityAttrs([...rawRoots, ...rawRows], userPropRows ?? []);
+  return { pages, tasks, attrs };
 }
 
-export type Graph = Awaited<ReturnType<typeof snapshot>>;
+export type Graph = {
+  pages: Block[];
+  tasks: Record<string, string | number | null>[];
+  attrs?: Record<number, EntityAttrs>;
+};
 
 export function named(nodes: Block[], title: string) {
   const matches = nodes.filter(node => node.title === title);

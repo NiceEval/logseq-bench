@@ -13,6 +13,11 @@ import { graphFlags } from "./graph.ts";
 import { installLogseq, installNative, installNativeCli } from "./installation.ts";
 import { compactDatabase, nativeBundle, nativeCliFiles, releaseFiles, type Release } from "./runtime.ts";
 
+const blockGitHubEgress = `set -eu
+for host in github.com api.github.com raw.githubusercontent.com gist.github.com codeload.github.com; do
+  grep -qE "(^|[[:space:]])$host($|[[:space:]])" /etc/hosts || printf '127.0.0.1 %s\\n' "$host" >> /etc/hosts
+done`;
+
 const base = instaboxSandbox({
   templateId: "minimal",
   spec: "instabox-small",
@@ -20,7 +25,8 @@ const base = instaboxSandbox({
 })
   .before(commonCliTools({ extraAptPackages: ["libsecret-1-0"] }))
   .before(nodeRuntime({ version: "26.15.1" }))
-  .before(codexCli());
+  .before(codexCli())
+  .before(shell({ id: "block-github-egress", user: "root", changeFrequency: changeFrequency.rare, command: blockGitHubEgress }));
 
 const cliWorkspaceNotes = [
   "# Workspace",
@@ -28,6 +34,7 @@ const cliWorkspaceNotes = [
   `- 笔记里的今天是 \`${graphFlags.asOf}\`。`,
   "- 操作图谱请使用 `logseq` CLI，每条命令带上 `--graph Bench --root-dir /tmp/logseq-bench`。",
   "- 当前版本的 Logseq CLI Skill 已安装在 `.agents/skills/logseq-cli/SKILL.md`，开始操作前请先阅读并遵循其中的命令规范。",
+  "- 本环境为封闭评测工作区：禁止访问 GitHub 或外部互联网查询上游源码、文档或知识库外的事实（仅可访问题面明确给出的 `http://127.0.0.1` 本地链接）。",
   "",
 ].join("\n");
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allCases as cases, allPrompts as prompts } from "../src/all-cases.ts";
+import { pilotCases as cases } from "../src/pilot-cases.ts";
 import { luiModels } from "../src/lui-models.ts";
 import { current, modelConfig } from "../src/runtime.ts";
 import { comparisons } from "../site/scores.js";
@@ -68,18 +68,22 @@ test("comparisons preserves scored attempt totals and percentages across tabs", 
   assert.equal(ds.history[ds.selected].scores.total, 50);
 });
 
-test("dialog events retain order, public terms and verified prompts without raw content", () => {
-  const hidden = "PRIVATE-command-or-diagnostic";
-  const { messages, calls } = projectTrace("handoff", { items: [
-    { kind: "message", role: "user", sequence: 1, text: prompts.handoff + hidden },
-    { kind: "tool-call", sequence: 2, toolOccurrenceId: "a", input: JSON.stringify({ command: "logseq search Atlas " + hidden }) },
-    { kind: "tool-result", sequence: 3, toolOccurrenceId: "a", output: hidden + " 十二月调班 林玫" },
-    { kind: "message", role: "assistant", sequence: 4, text: "B07 林玫 " + hidden },
+test("dialog events retain order, redact credentials and omit hidden items", () => {
+  const secret = "sk-privateCommandToken1234";
+  const hidden = "PRIVATE-hidden-thinking";
+  const { messages, calls } = projectTrace({ items: [
+    { kind: "message", role: "user", sequence: 1, text: "明早 Atlas 上线，出问题找谁、去哪？" },
+    { kind: "tool-call", tool: "command_execution", sequence: 2, toolOccurrenceId: "a", input: JSON.stringify({ command: "logseq search Atlas --token " + secret }) },
+    { kind: "tool-result", sequence: 3, toolOccurrenceId: "a", output: "十二月调班 林玫 api_key=" + secret },
+    { kind: "thinking-summary", sequence: 4, text: hidden },
+    { kind: "message", role: "assistant", sequence: 5, text: "B07 林玫" },
   ] }, [], []);
-  assert.equal(messages[0].prompt, prompts.handoff);
-  assert.equal(messages[1].sequence, 4);
-  assert.deepEqual(messages[1].terms, ["B07", "林玫"]);
-  assert.deepEqual(calls[0].inputTerms, ["Atlas"]);
-  assert.deepEqual(calls[0].outputTerms, ["十二月调班", "林玫"]);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].prompt, "明早 Atlas 上线，出问题找谁、去哪？");
+  assert.equal(messages[1].sequence, 5);
+  assert.equal(messages[1].text, "B07 林玫");
+  assert.equal(calls[0].command, "logseq search Atlas --token [REDACTED]");
+  assert.equal(calls[0].output, "十二月调班 林玫 api_key=[REDACTED]");
+  assert.ok(!JSON.stringify({ messages, calls }).includes(secret));
   assert.ok(!JSON.stringify({ messages, calls }).includes(hidden));
 });
